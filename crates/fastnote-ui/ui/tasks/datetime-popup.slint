@@ -116,7 +116,7 @@ export component TaskDateTimePopup inherits PopupWindow {
                 }
                 Rectangle { horizontal-stretch: 1; }
                 TaskIconButton {
-                    icon: @image-url("../../../../ui/icons/arrow-left.svg"); label: "上个月";
+                    icon: @image-url("../../../../ui/icons/chevron-left.svg"); label: "上个月";
                     focus-key: root.focus-key + ":previous";
                     enabled: root.view-year > TaskStyle.picker-first-year || root.view-month > 1;
                     activated => { root.show-month(-1); }

@@ -87,6 +87,17 @@ fn test_add_date_priority_and_destructive_actions_have_consistent_icons() {
 }
 
 #[test]
+fn test_picker_month_navigation_uses_matching_chevrons_in_shared_popup() {
+    let popup = include_str!("../../ui/tasks/datetime-popup.slint");
+    assert!(popup.contains("icons/chevron-left.svg\"); label: \"上个月\""));
+    assert!(popup.contains("icons/chevron-right.svg\"); label: \"下个月\""));
+    let task = include_str!("../../ui/tasks/datetime-field.slint");
+    let board = include_str!("../../ui/board/date-field.slint");
+    assert!(task.contains("TaskDateTimePopup"));
+    assert!(board.contains("TaskDateTimePopup"));
+}
+
+#[test]
 fn test_compact_calendar_has_room_for_six_weeks_time_and_confirmation() {
     assert_eq!(pixel_token("popup-width"), 320);
     assert_eq!(pixel_token("popup-height"), 432);
