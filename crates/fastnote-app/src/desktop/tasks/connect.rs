@@ -8,6 +8,7 @@ impl Runtime {
         self.connect_calendar();
         self.connect_notes();
         self.connect_journal();
+        self.connect_board();
         let _ = self.with_ui(|ui| {
             let window = ui.shell.component();
             window.on_task_create({

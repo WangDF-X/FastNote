@@ -1,0 +1,48 @@
+import { ShellPalette } from "../palette.slint";
+import { BoardRow } from "types.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { ComboBox } from "std-widgets.slint";
+
+export component BoardTreeRow inherits Rectangle {
+    in property <BoardRow> data;
+    in property <bool> selected;
+    in property <bool> read-only;
+    in property <bool> plan-list: false;
+    in property <bool> enabled: true;
+    callback action(string, string);
+    accessible-role: button;
+    accessible-label: root.data.title;
+    accessible-action-default => { if (root.enabled) {root.action("select",root.data.id);} }
+    height: 56px;
+    background: root.selected ? ShellPalette.selected : hit.has-hover ? ShellPalette.hover : root.data.stage ? ShellPalette.subtle : transparent;
+    border-radius: 6px;
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Return) { root.action("select", root.data.id); return accept; }
+            return reject;
+        }
+        hit := TouchArea {
+            enabled: root.enabled;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { keys.focus(); }
+            }
+            clicked => { root.action("select", root.data.id); }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 8px + root.data.depth * 20px; padding-right: 12px; spacing: 8px;
+        alignment: stretch;
+        if !root.plan-list: ActionButton { label: root.data.children || root.data.stage ? (root.data.expanded ? "▾" : "▸") : "·"; width: 28px; ghost: true; enabled: root.enabled; activated => { root.action("expand", root.data.id); } }
+        if !root.plan-list: ActionButton { label: root.data.stage ? "阶段" : root.data.status == 2 ? "✓" : root.data.status == 1 ? "◐" : "○"; width: root.data.stage ? 48px : 28px; ghost: true; enabled: root.enabled && !root.read-only && !root.data.stage; activated => { root.action("toggle", root.data.id); } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding-top: 8px; padding-bottom: 8px; spacing: 2px;
+            Text { text: root.data.title; color: ShellPalette.text-primary; font-size: 14px; font-weight: root.data.stage ? 600 : 400; overflow: elide; }
+            Text { text: root.data.subtitle; color: ShellPalette.text-secondary; font-size: 12px; overflow: elide; }
+        }
+        if !root.data.stage && !root.plan-list: ComboBox { model: ["未开始","进行中","已完成"]; current-index: root.data.status; width: 104px; enabled: root.enabled && !root.read-only; selected(value) => { root.action(self.current-index == 0 ? "status-0" : self.current-index == 1 ? "status-1" : "status-2",root.data.id); } }
+        if !root.data.stage && !root.plan-list: ActionButton {label: root.data.priority; width: 64px; ghost: true; enabled: root.enabled && !root.read-only; activated => {root.action("priority",root.data.id);} }
+        ActionButton { label: root.plan-list ? "打开计划" : "详情"; ghost: true; width: root.plan-list ? 80px : 52px; enabled: root.enabled; activated => { root.action("open", root.data.id); } }
+    }
+}

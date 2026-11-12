@@ -58,10 +58,13 @@ impl Runtime {
             || self.tasks.borrow().resource_protected()
             || self.note_protected()
             || self.journal_protected()
+            || self.board.borrow().pending.is_some()
             || self
                 .with_ui(|ui| {
                     let window = ui.shell.component();
-                    !window.get_task_quick_title().is_empty() || window.get_task_picker_open()
+                    !window.get_task_quick_title().is_empty()
+                        || window.get_task_picker_open()
+                        || window.get_board_modal_open()
                 })
                 .unwrap_or(false)
     }
@@ -222,6 +225,7 @@ impl Runtime {
 
     /// 页面重数据优先于外壳释放，且不改路由/日期/分页/折叠或必要 DB 服务。
     pub(in crate::desktop) fn release_heavy_page(&self) -> bool {
+        self.release_board();
         if !self.tasks.borrow_mut().release_clean_cache() {
             return false;
         }

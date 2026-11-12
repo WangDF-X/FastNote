@@ -1,0 +1,58 @@
+import { Date } from "std-widgets.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { TaskDateTimePopup } from "../tasks/datetime-popup.slint";
+import { TaskIconButton } from "../tasks/icon-button.slint";
+import { TaskStyle } from "../tasks/task-style.slint";
+import { CalendarDayData } from "../tasks/types.slint";
+
+/// 使用今日任务的日期弹层；应用前只修改弹层草稿。
+export component BoardDateField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> label;
+    in property <string> focus-key;
+    in property <Date> seed;
+    in property <Date> today;
+    in property <[string]> years;
+    in property <bool> enabled: true;
+    pure callback month-days(int, int, Date) -> [CalendarDayData];
+    pure callback shift-day(Date, int) -> Date;
+    pure callback shift-month(Date, int) -> Date;
+    pure callback select-month(Date, int, int) -> Date;
+    pure callback date-label(string, int) -> string;
+    private property <Date> snapshot-date;
+    private property <int> open-version;
+    private property <bool> picker-open: picker.is-open;
+    changed picker-open => { if (!root.picker-open) { choose.focus-button(); } }
+    height: 36px;
+    pure function padded(value: int) -> string { return value < 10 ? "0" + value : "" + value; }
+    HorizontalLayout {
+        spacing: 8px;
+        choose := ActionButton {
+            horizontal-stretch: 1; height: 36px;
+            icon: @image-url("../../../../ui/icons/calendar.svg"); with-icon: true;
+            text-size: TaskStyle.body; text-family: TaskStyle.font-family; left-aligned: true;
+            label: root.label + "：" + (root.text == "" ? "未设置" : root.date-label(root.text, root.today.year));
+            accessible-label: root.label + "，" + (root.text == "" ? "未设置" : root.text);
+            focus-key: root.focus-key; enabled: root.enabled;
+            activated => { root.snapshot-date = root.seed; root.open-version += 1; picker.show(); }
+        }
+        TaskIconButton {
+            icon: @image-url("../../../../ui/icons/window-close.svg"); dismiss: true;
+            label: "清除" + root.label; focus-key: root.focus-key + ":clear";
+            enabled: root.enabled && root.text != "";
+            activated => { root.text = ""; }
+        }
+    }
+    picker := TaskDateTimePopup {
+        x: 0px; y: root.height + 8px;
+        label: root.label; focus-key: root.focus-key; date-only: true;
+        initial-date: root.snapshot-date; today: root.today; years: root.years;
+        open-version: root.open-version;
+        month-days(year, month, today) => { return root.month-days(year, month, today); }
+        shift-day(date, offset) => { return root.shift-day(date, offset); }
+        shift-month(date, offset) => { return root.shift-month(date, offset); }
+        select-month(date, year, month) => { return root.select-month(date, year, month); }
+        date-label(date, year) => { return root.date-label(date, year); }
+        confirmed(date, hour, minute) => { root.text = "" + date.year + "-" + root.padded(date.month) + "-" + root.padded(date.day); }
+    }
+}

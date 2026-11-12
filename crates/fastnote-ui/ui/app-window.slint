@@ -22,6 +22,8 @@ import { CalendarPage } from "calendar/page.slint";
 import { CalendarCellView, CalendarSectionData } from "calendar/types.slint";
 import { NotesPage, NoteRowData, NotePreviewBlock } from "notes/page.slint";
 import { JournalPage, JournalRowData, JournalAttachmentView } from "journal/page.slint";
+import { BoardPage, BoardRow, BoardChoice } from "board/page.slint";
+export { BoardRow, BoardChoice }
 import { Palette, Date } from "std-widgets.slint";
 
 export { BannerData, BannerTone, DialogData, DialogTone, ToastData, ToastTone, FloatingBall, BallMenuWindow, ShellPalette, ShellFocus, Palette, Date, TaskRowData, TodaySectionData, CalendarDayData, CalendarCellView, CalendarSectionData, NoteRowData, NotePreviewBlock }
@@ -36,6 +38,38 @@ struct PagePresentation {
 }
 
 export component MainWindow inherits Window {
+    in property <[BoardRow]> board-rows;
+    in property <string> board-heading;
+    in property <string> board-description;
+    in property <string> board-summary;
+    in property <string> board-selected;
+    in property <bool> board-selected-stage;
+    in property <int> board-selected-direct;
+    in property <int> board-selected-total;
+    in property <int> board-plan-task-count;
+    in property <int> board-plan-incomplete-count;
+    in property <string> board-plan-id;
+    in property <bool> board-archived;
+    in property <bool> board-busy;
+    in property <string> board-error;
+    in-out property <int> board-dependency-count;
+    in property <[BoardChoice]> board-plans;
+    in property <[BoardChoice]> board-targets;
+    in property <[string]> board-plan-labels;
+    in property <[string]> board-target-labels;
+    pure callback board-date-seed(string) -> Date;
+    in-out property <bool> board-form-open;
+    out property <bool> board-modal-open;
+    in-out property <string> board-form-kind;
+    in-out property <string> board-form-id;
+    in-out property <string> board-form-parent;
+    in-out property <string> board-form-title;
+    in-out property <string> board-form-description;
+    in-out property <string> board-form-start;
+    in-out property <string> board-form-end;
+    callback board-action(string,string);
+    callback board-save(string,string,string,string,string,string,string);
+    callback board-drop(string,int,float);
     title: "FastNote";
     // 标题栏图标（winit 只设置 ICON_SMALL）；任务栏/Alt+Tab 由
     // fastnote-platform::set_window_big_icon 从 exe 资源补齐。
@@ -250,6 +284,7 @@ export component MainWindow inherits Window {
     in property <Date> task-picker-today;
     out property <bool> task-picker-open: false;
     callback task-create(string);
+    callback task-plan-move();
     callback task-open(string);
     callback task-open-dates(string);
     callback task-toggle(string);
@@ -736,7 +771,34 @@ export component MainWindow inherits Window {
                         viewer-delete(id) => { root.journal-viewer-delete(id); }
                         image-delete(id) => { root.journal-image-delete(id); }
                     }
-                    if root.current_page != "设置" && root.current_page != "今日任务" && root.current_page != "日历" && root.current_page != "小记" && root.current_page != "日记": PagePlaceholder {
+                    if root.current_page == "计划板": BoardPage {
+                        changed modal-open => { root.board-modal-open = self.modal-open; }
+                        rows: root.board-rows; heading: root.board-heading;
+                        description: root.board-description; summary: root.board-summary;
+                        selected: root.board-selected; plan-id: root.board-plan-id;
+                        selected-stage: root.board-selected-stage; selected-direct: root.board-selected-direct;
+                        selected-total: root.board-selected-total; plan-task-count: root.board-plan-task-count;
+                        plan-incomplete-count: root.board-plan-incomplete-count;
+                        archived: root.board-archived; busy: root.board-busy || root.desktop-state != 1 || root.desktop-busy || root.dialog-visible; error: root.board-error;
+                        dependency-count <=> root.board-dependency-count;
+                        plans: root.board-plans; targets: root.board-targets;
+                        plan-labels: root.board-plan-labels; target-labels: root.board-target-labels;
+                        date-seed(value) => { return root.board-date-seed(value); }
+                        date-years: root.task-years;
+                        month-days(year, month, today) => { return root.task-calendar-month(year, month, today); }
+                        shift-day(date, offset) => { return root.task-calendar-day(date, offset); }
+                        shift-month(date, offset) => { return root.task-calendar-month-move(date, offset); }
+                        select-month(date, year, month) => { return root.task-calendar-select-month(date, year, month); }
+                        date-label(date, year) => { return root.task-date-label(date, year); }
+                        form-open <=> root.board-form-open; form-kind <=> root.board-form-kind;
+                        form-id <=> root.board-form-id; form-parent <=> root.board-form-parent;
+                        form-title <=> root.board-form-title; form-description <=> root.board-form-description;
+                        form-start <=> root.board-form-start; form-end <=> root.board-form-end;
+                        action(kind,id) => { root.board-action(kind,id); }
+                        save(kind,id,parent,title,description,start,end) => { root.board-save(kind,id,parent,title,description,start,end); }
+                        dropped(id,index,child) => { root.board-drop(id,index,child); }
+                    }
+                    if root.current_page != "设置" && root.current_page != "今日任务" && root.current_page != "日历" && root.current_page != "小记" && root.current_page != "日记" && root.current_page != "计划板": PagePlaceholder {
                         icon: root.current_page == "设置" ? root.settings-icon : root.pages[root.active-index].icon;
                         title: root.page-title + "工作区";
                         description: root.current_page == "设置" ? "外观、快捷键和数据管理将在这里统一设置。\n点击内容区返回，可回到进入设置前的页面。" : root.pages[root.active-index].description;
@@ -757,6 +819,7 @@ export component MainWindow inherits Window {
         }
 
         if root.task-detail-visible: task-drawer := TaskDrawer {
+            plan-move => { root.task-plan-move(); }
             x: parent.width - 400px;
             y: root.caption-height;
             width: 400px;

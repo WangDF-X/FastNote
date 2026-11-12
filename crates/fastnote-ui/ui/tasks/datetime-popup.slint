@@ -17,6 +17,8 @@ export component TaskDateTimePopup inherits PopupWindow {
     in property <int> initial-hour;
     in property <int> initial-minute;
     in property <int> open-version;
+    /// 计划和阶段只需要日期；任务详情继续使用日期时间。
+    in property <bool> date-only: false;
     in property <[string]> years;
     in property <[string]> hours;
     in property <[string]> minutes;
@@ -34,7 +36,7 @@ export component TaskDateTimePopup inherits PopupWindow {
     private property <[CalendarDayData]> days: root.month-days(root.view-year, root.view-month, root.today);
 
     width: TaskStyle.popup-width;
-    height: TaskStyle.popup-height;
+    height: root.date-only ? TaskStyle.popup-height - TaskStyle.control-height - 8px : TaskStyle.popup-height;
     close-policy: close-on-click-outside;
     forward-focus: year-choice;
 
@@ -152,7 +154,7 @@ export component TaskDateTimePopup inherits PopupWindow {
                 }
             }
             Rectangle { height: 1px; background: ShellPalette.border; }
-            HorizontalLayout {
+            if !root.date-only: HorizontalLayout {
                 height: TaskStyle.control-height; spacing: 8px;
                 cross-axis-alignment: center;
                 Image {
@@ -175,7 +177,7 @@ export component TaskDateTimePopup inherits PopupWindow {
             }
             Text {
                 height: 20px;
-                text: root.date-label(root.chosen-date.year + "-" + root.two-digits(root.chosen-date.month) + "-" + root.two-digits(root.chosen-date.day), root.today.year) + "  " + root.two-digits(root.chosen-hour) + ":" + root.two-digits(root.chosen-minute);
+                text: root.date-label(root.chosen-date.year + "-" + root.two-digits(root.chosen-date.month) + "-" + root.two-digits(root.chosen-date.day), root.today.year) + "  " + (root.date-only ? "" : root.two-digits(root.chosen-hour) + ":" + root.two-digits(root.chosen-minute));
                 font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary;
                 vertical-alignment: center;
             }

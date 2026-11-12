@@ -42,4 +42,13 @@ pub trait TaskRepository {
     fn replace_task(&mut self, expected: &Task, task: &Task) -> Result<(), Self::Error>;
     /// 明确确认后删除；无级联确认且存在后代时拒绝，返回真正删除的 ID。
     fn delete_task(&mut self, id: TaskId, cascade: bool) -> Result<Vec<TaskId>, Self::Error>;
+    /// 带操作时间删除，用于同事务更新父级状态；旧适配器默认沿用删除操作。
+    fn delete_task_at(
+        &mut self,
+        id: TaskId,
+        cascade: bool,
+        _now: crate::DateTime<crate::Utc>,
+    ) -> Result<Vec<TaskId>, Self::Error> {
+        self.delete_task(id, cascade)
+    }
 }

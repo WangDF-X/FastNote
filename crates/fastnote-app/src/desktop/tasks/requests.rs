@@ -19,7 +19,9 @@ use super::view::state::while_syncing;
 
 impl Runtime {
     pub(in crate::desktop) fn can_task_interact(&self) -> bool {
-        self.task_kernel_available() && self.today_page_visible() && !self.dialog_blocked()
+        self.task_kernel_available()
+            && (self.today_page_visible() || self.board_page_visible())
+            && !self.dialog_blocked()
     }
 
     /// 已确认的业务不要求主窗存在；页面输入另经 can_task_interact 检查。
@@ -125,7 +127,12 @@ impl Runtime {
             return false;
         }
         self.detail_dirty.set(true);
-        if !self.ready.get() || !may_query(Some(purpose), self.today_page_visible()) {
+        if !self.ready.get()
+            || !may_query(
+                Some(purpose),
+                self.today_page_visible() || self.board_page_visible(),
+            )
+        {
             return false;
         }
         if self.closing.get()

@@ -49,7 +49,9 @@ fn test_page_reply_gate_precedes_model_creation_and_confirmation_is_kept_in_kern
         "tasks/replies.rs"
     );
     assert!(
-        replies.contains("if should_refresh(changed.detail, page_visible)"),
+        replies.contains(
+            "if should_refresh(changed.detail, page_visible || self.board_page_visible())"
+        ),
         "tasks/replies.rs"
     );
     assert!(replies.contains("stage_confirmation("), "tasks/replies.rs");

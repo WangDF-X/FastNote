@@ -2,6 +2,7 @@
 
 mod actions;
 mod ball;
+mod board;
 mod calendar;
 mod close;
 mod effects;

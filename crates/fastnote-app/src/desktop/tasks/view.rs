@@ -36,7 +36,7 @@ pub(super) fn error_message(error: &TaskStoreError) -> String {
 
 impl Runtime {
     pub(in crate::desktop) fn sync_task_editor(&self) {
-        if !self.today_page_visible() {
+        if !self.today_page_visible() && !self.board_page_visible() {
             self.detail_dirty.set(true);
             return;
         }
@@ -209,6 +209,9 @@ impl Runtime {
     pub(in crate::desktop) fn can_focus_tasks(&self) -> bool {
         if !self.main_visible() || self.finished.get() || self.closing.get() {
             return false;
+        }
+        if self.board_page_visible() {
+            return !self.dialog_blocked();
         }
         if self.controller.borrow().shell_view().page_label != "今日任务" {
             return false;

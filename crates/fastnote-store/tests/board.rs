@@ -1,0 +1,268 @@
+use fastnote_core::{DateTime, PlanId, TaskId, TaskRepository, TaskStatus, Utc};
+use fastnote_store::board::{BoardCommand, BoardError, BoardSnapshot};
+use fastnote_store::SqliteSettings;
+
+fn now() -> DateTime<Utc> {
+    "2026-11-12T08:00:00Z".parse().unwrap()
+}
+fn plan() -> PlanId {
+    "019a0fff-aaaa-7000-8000-000000000001".parse().unwrap()
+}
+fn run(store: &mut SqliteSettings, command: BoardCommand) -> BoardSnapshot {
+    store
+        .board_execute(command, false, Some(plan()), now())
+        .unwrap()
+}
+fn add(store: &mut SqliteSettings, parent: Option<TaskId>, title: &str, stage: bool) -> TaskId {
+    let snapshot = run(
+        store,
+        BoardCommand::Add {
+            plan: plan(),
+            parent,
+            title: title.into(),
+            stage,
+        },
+    );
+    snapshot.tasks.iter().find(|t| t.title == title).unwrap().id
+}
+fn fixture() -> (tempfile::TempDir, SqliteSettings) {
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let mut store = SqliteSettings::open(&dir.path().join("board.db"), now()).unwrap();
+    store
+        .create_plan(plan(), "假计划", "", None, None, now())
+        .unwrap();
+    (dir, store)
+}
+
+#[test]
+fn test_stage_delete_keeps_full_subtree_and_expansion_survives_reopen() {
+    let (dir, mut store) = fixture();
+    let stage = add(&mut store, None, "阶段", true);
+    let parent = add(&mut store, Some(stage), "父任务", false);
+    let child = add(&mut store, Some(parent), "子任务", false);
+    run(&mut store, BoardCommand::Expand(stage, true));
+    drop(store);
+    let mut store = SqliteSettings::open(&dir.path().join("board.db"), now()).unwrap();
+    assert!(run(&mut store, BoardCommand::Load)
+        .expanded
+        .contains(&stage.to_string()));
+    let snapshot = run(&mut store, BoardCommand::Delete(stage, false));
+    assert_eq!(snapshot.tasks.len(), 2);
+    assert_eq!(
+        snapshot
+            .tasks
+            .iter()
+            .find(|t| t.id == parent)
+            .unwrap()
+            .parent_id,
+        None
+    );
+    assert_eq!(
+        snapshot
+            .tasks
+            .iter()
+            .find(|t| t.id == child)
+            .unwrap()
+            .parent_id,
+        Some(parent)
+    );
+}
+
+#[test]
+fn test_depth_and_cycle_rejections_leave_original_tree_unchanged() {
+    let (_dir, mut store) = fixture();
+    let stage = add(&mut store, None, "阶段", true);
+    let mut parent = stage;
+    for i in 0..4 {
+        parent = add(&mut store, Some(parent), &format!("任务{i}"), false);
+    }
+    let before = run(&mut store, BoardCommand::Load).tasks;
+    assert!(store
+        .board_execute(
+            BoardCommand::Add {
+                plan: plan(),
+                parent: Some(parent),
+                title: "超限".into(),
+                stage: false
+            },
+            false,
+            Some(plan()),
+            now()
+        )
+        .is_err());
+    let root = before.iter().find(|t| t.title == "任务0").unwrap().id;
+    assert!(store
+        .board_execute(
+            BoardCommand::Move {
+                id: root,
+                plan: Some(plan()),
+                parent: Some(parent),
+                before: None,
+                detach_dependencies: false
+            },
+            false,
+            Some(plan()),
+            now()
+        )
+        .is_err());
+    assert_eq!(run(&mut store, BoardCommand::Load).tasks, before);
+}
+
+#[test]
+fn test_leaf_completion_and_reopen_propagate_to_ancestors() {
+    let (_dir, mut store) = fixture();
+    let parent = add(&mut store, None, "父任务", false);
+    let child = add(&mut store, Some(parent), "子任务", false);
+    run(&mut store, BoardCommand::Status(child, 2));
+    assert_eq!(
+        store.task_detail(parent).unwrap().unwrap().task.status,
+        Some(TaskStatus::Done)
+    );
+    run(&mut store, BoardCommand::Status(child, 1));
+    assert_eq!(
+        store.task_detail(parent).unwrap().unwrap().task.status,
+        Some(TaskStatus::InProgress)
+    );
+}
+
+#[test]
+fn test_cross_plan_dependency_confirmation_rolls_back_then_detaches_only_conflicts() {
+    let (dir, mut store) = fixture();
+    let a = add(&mut store, None, "任务A", false);
+    let b = add(&mut store, None, "任务B", false);
+    let c = add(&mut store, None, "任务C", false);
+    let other: PlanId = "019a0fff-aaaa-7000-8000-000000000002".parse().unwrap();
+    store
+        .create_plan(other, "另一计划", "", None, None, now())
+        .unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join("board.db")).unwrap();
+    for (from, to) in [(a, b), (c, b)] {
+        conn.execute(
+            "INSERT INTO task_dependencies(task_id,depends_on_task_id,created_at) VALUES(?1,?2,?3)",
+            rusqlite::params![from.to_string(), to.to_string(), now().to_rfc3339()],
+        )
+        .unwrap();
+    }
+    let command = |detach| BoardCommand::Move {
+        id: a,
+        plan: Some(other),
+        parent: None,
+        before: None,
+        detach_dependencies: detach,
+    };
+    assert!(matches!(
+        store.board_execute(command(false), false, Some(plan()), now()),
+        Err(BoardError::Dependencies(1))
+    ));
+    assert_eq!(
+        store.task_detail(a).unwrap().unwrap().task.plan_id,
+        Some(plan())
+    );
+    run(&mut store, command(true));
+    assert_eq!(
+        store.task_detail(a).unwrap().unwrap().task.plan_id,
+        Some(other)
+    );
+    let count: i64 = conn
+        .query_row("SELECT count(*) FROM task_dependencies", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[test]
+fn test_cascade_deletion_and_archived_read_only() {
+    let (_dir, mut store) = fixture();
+    let parent = add(&mut store, None, "父任务", false);
+    add(&mut store, Some(parent), "子任务", false);
+    store.set_plan_archived(plan(), true, now()).unwrap();
+    assert!(store
+        .board_execute(
+            BoardCommand::Delete(parent, true),
+            true,
+            Some(plan()),
+            now()
+        )
+        .is_err());
+    store.set_plan_archived(plan(), false, now()).unwrap();
+    assert!(run(&mut store, BoardCommand::Delete(parent, true))
+        .tasks
+        .is_empty());
+}
+
+#[test]
+fn test_failed_move_rolls_back_entire_subtree_and_dates() {
+    let (dir, mut store) = fixture();
+    let stage = add(&mut store, None, "阶段", true);
+    let parent = add(&mut store, None, "父任务", false);
+    let child = add(&mut store, Some(parent), "子任务", false);
+    let before = run(&mut store, BoardCommand::Load).tasks;
+    let connection = rusqlite::Connection::open(dir.path().join("board.db")).unwrap();
+    connection.execute_batch("CREATE TRIGGER reject_move BEFORE UPDATE ON plans BEGIN SELECT RAISE(ABORT,'fake failure'); END").unwrap();
+    assert!(store
+        .board_execute(
+            BoardCommand::Move {
+                id: parent,
+                plan: Some(plan()),
+                parent: Some(stage),
+                before: None,
+                detach_dependencies: false
+            },
+            false,
+            Some(plan()),
+            now()
+        )
+        .is_err());
+    assert_eq!(run(&mut store, BoardCommand::Load).tasks, before);
+    assert_eq!(
+        store.task_detail(child).unwrap().unwrap().task.parent_id,
+        Some(parent)
+    );
+}
+
+#[test]
+fn test_shared_task_repository_status_updates_parent_and_plan_summary() {
+    let (_dir, mut store) = fixture();
+    let parent = add(&mut store, None, "父任务", false);
+    let child = add(&mut store, Some(parent), "子任务", false);
+    let old = store.task_detail(child).unwrap().unwrap().task;
+    let next = old.with_status(TaskStatus::Done, now()).unwrap();
+    store.replace_task(&old, &next).unwrap();
+    let snapshot = run(&mut store, BoardCommand::Load);
+    assert_eq!(
+        snapshot
+            .tasks
+            .iter()
+            .find(|t| t.id == parent)
+            .unwrap()
+            .status,
+        Some(TaskStatus::Done)
+    );
+    assert_eq!(snapshot.counts[&plan()].done, 1);
+    assert_eq!(snapshot.counts[&plan()].total, 1);
+}
+
+#[test]
+fn test_stage_dates_validate_and_archive_snapshot_remains_readable() {
+    let (_dir, mut store) = fixture();
+    let stage = add(&mut store, None, "阶段", true);
+    assert!(store
+        .board_execute(
+            BoardCommand::StageDates(
+                stage,
+                "改名".into(),
+                "2026-12-01".into(),
+                "2026-11-01".into()
+            ),
+            false,
+            Some(plan()),
+            now()
+        )
+        .is_err());
+    let snapshot = run(&mut store, BoardCommand::Load);
+    assert_eq!(snapshot.tasks[0].title, "阶段");
+    store.set_plan_archived(plan(), true, now()).unwrap();
+    let snapshot = store
+        .board_execute(BoardCommand::Load, true, Some(plan()), now())
+        .unwrap();
+    assert_eq!(snapshot.tasks.len(), 1);
+}

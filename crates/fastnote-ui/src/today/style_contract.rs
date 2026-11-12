@@ -93,7 +93,8 @@ fn test_compact_calendar_has_room_for_six_weeks_time_and_confirmation() {
     assert_eq!(pixel_token("day-height"), 34);
     let source = include_str!("../../ui/tasks/datetime-popup.slint");
     assert!(source.contains("width: TaskStyle.popup-width;"));
-    assert!(source.contains("height: TaskStyle.popup-height;"));
+    assert!(source.contains("height: root.date-only ? TaskStyle.popup-height - TaskStyle.control-height - 8px : TaskStyle.popup-height;"));
+    assert!(source.contains("if !root.date-only: HorizontalLayout {"));
     assert!(source.contains("padding: 16px; spacing: 8px;"));
     assert!(source.contains("spacing: 2px;"));
     assert!(source.contains("height: 18px; spacing: 2px;"));

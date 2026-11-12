@@ -79,7 +79,9 @@ impl<'a, R: TaskRepository, C: TaskClock> TaskService<'a, R, C> {
             }
             Command::DeleteTask { id, cascade } => {
                 let detail = self.editable(id)?;
-                let affected = self.repository.delete_task(id, cascade)?;
+                let affected = self
+                    .repository
+                    .delete_task_at(id, cascade, self.clock.now())?;
                 let mut result = changed(affected, detail.task.plan_id, true);
                 result.events.push(AppEvent::NotesChanged);
                 Ok(result)

@@ -89,6 +89,11 @@ impl Runtime {
             return;
         }
         self.mark_task_invalidations(&result.events);
+        if self.main_content_visible()
+            && self.controller.borrow().shell_view().page_label == "计划板"
+        {
+            self.board_send(fastnote_store::board::BoardCommand::Load);
+        }
         let focus_quick = matches!(&pending, PendingTask::Created { .. });
         match pending {
             PendingTask::Save { id } => {
@@ -176,7 +181,7 @@ impl Runtime {
         if should_refresh(changed.today, page_visible) {
             self.request_today();
         }
-        if should_refresh(changed.detail, page_visible) {
+        if should_refresh(changed.detail, page_visible || self.board_page_visible()) {
             if let Some(id) = selected {
                 self.request_task_detail(DetailPurpose::Refresh(id));
             }
@@ -221,7 +226,7 @@ impl Runtime {
             );
             return;
         }
-        let page_visible = self.today_page_visible();
+        let page_visible = self.today_page_visible() || self.board_page_visible();
         if !may_apply_detail(purpose, page_visible) {
             self.detail_dirty.set(true);
             return;

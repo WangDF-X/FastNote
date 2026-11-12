@@ -43,6 +43,18 @@ impl Runtime {
         }
         let check = self.observe_task_clock();
         self.sync_shell_date(check.sample.local.date());
+        if self.board_page_visible()
+            && self.ready.get()
+            && !self.closing.get()
+            && !self
+                .with_ui(|ui| {
+                    ui.shell.component().get_board_modal_open()
+                        || ui.shell.component().get_task_detail_visible()
+                })
+                .unwrap_or(true)
+        {
+            self.board_send(fastnote_store::board::BoardCommand::Load);
+        }
         if !check.changed || !self.ready.get() || self.closing.get() || !self.today_page_visible() {
             return;
         }

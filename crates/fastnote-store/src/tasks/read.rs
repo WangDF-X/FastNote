@@ -27,7 +27,7 @@ const COLUMNS: &str = "t.id, t.plan_id, t.parent_id, t.kind, t.title, {descripti
         WHERE d.task_id=t.id AND pre.status<>'done'),
     COALESCE(p.status='archived',0), {descendants}, t.start_time, t.due_time";
 
-fn columns(detail: bool) -> String {
+pub(crate) fn columns(detail: bool) -> String {
     COLUMNS
         .replace("{description}", if detail { "t.description" } else { "''" })
         .replace(
@@ -189,7 +189,7 @@ fn optional_time(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<NaiveTi
         .transpose()
 }
 
-fn decode(row: &Row<'_>) -> rusqlite::Result<(Task, TaskContext)> {
+pub(crate) fn decode(row: &Row<'_>) -> rusqlite::Result<(Task, TaskContext)> {
     let status = row
         .get_ref(6)?
         .as_str_or_null()?
