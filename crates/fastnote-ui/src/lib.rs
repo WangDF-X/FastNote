@@ -10,6 +10,8 @@ mod theme;
 mod today;
 
 #[cfg(test)]
+mod board_contract;
+#[cfg(test)]
 mod note_save_contract;
 
 pub use calendar::{cell_preview, day_sections, CellPreview};
@@ -26,6 +28,6 @@ pub use feedback::toast::{
 pub use shell::{run, NavigationIssue, RetainedFeedback, ShellHandle, ShellUpdate, ShellView};
 pub use theme::apply_theme;
 pub use today::{
-    task_context_label, task_datetime_seed, task_error_message, task_status_index,
+    task_context_label, task_datetime_seed, task_error_message, task_row_data, task_status_index,
     TaskDateTimeSeed, TodayPresenter,
 };

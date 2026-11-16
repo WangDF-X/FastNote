@@ -42,10 +42,6 @@ export component MainWindow inherits Window {
     in property <string> board-heading;
     in property <string> board-description;
     in property <string> board-summary;
-    in property <string> board-selected;
-    in property <bool> board-selected-stage;
-    in property <int> board-selected-direct;
-    in property <int> board-selected-total;
     in property <int> board-plan-task-count;
     in property <int> board-plan-incomplete-count;
     in property <string> board-plan-id;
@@ -775,9 +771,7 @@ export component MainWindow inherits Window {
                         changed modal-open => { root.board-modal-open = self.modal-open; }
                         rows: root.board-rows; heading: root.board-heading;
                         description: root.board-description; summary: root.board-summary;
-                        selected: root.board-selected; plan-id: root.board-plan-id;
-                        selected-stage: root.board-selected-stage; selected-direct: root.board-selected-direct;
-                        selected-total: root.board-selected-total; plan-task-count: root.board-plan-task-count;
+                        plan-id: root.board-plan-id; plan-task-count: root.board-plan-task-count;
                         plan-incomplete-count: root.board-plan-incomplete-count;
                         archived: root.board-archived; busy: root.board-busy || root.desktop-state != 1 || root.desktop-busy || root.dialog-visible; error: root.board-error;
                         dependency-count <=> root.board-dependency-count;

@@ -16,6 +16,9 @@ export component TaskRow inherits Rectangle {
     callback priority-changed();
     callback status-changed(int);
     callback focus-moved(int);
+    /// 计划板在任务正文区域提供组织操作，今日任务默认不处理。
+    callback context-requested(length, length);
+    in property <bool> context-enabled: false;
 
     height: TaskStyle.row-height;
     horizontal-stretch: 1;
@@ -101,6 +104,7 @@ export component TaskRow inherits Rectangle {
                 width: parent.width; height: parent.height;
                 enabled: root.enabled;
                 key-pressed(event) => {
+                    if (root.context-enabled && (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift))) { root.context-requested(body.x + 12px, root.height); return accept; }
                     if (event.text == Key.Return) { root.opened(); return accept; }
                     if (event.text == " " && !root.data.read-only) { root.toggled(); return accept; }
                     if ((event.text == Key.Delete || event.text == Key.Backspace) && !root.data.read-only) { root.deleted(); return accept; }
@@ -110,6 +114,12 @@ export component TaskRow inherits Rectangle {
                 }
                 body-mouse := TouchArea {
                     enabled: root.enabled; mouse-cursor: pointer;
+                    pointer-event(event) => {
+                        if (root.context-enabled && event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                            body-keyboard.focus();
+                            root.context-requested(body.x + self.mouse-x, self.mouse-y);
+                        }
+                    }
                     clicked => { body-keyboard.focus(); root.opened(); }
                 }
             }

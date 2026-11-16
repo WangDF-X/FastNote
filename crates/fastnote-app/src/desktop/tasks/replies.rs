@@ -64,6 +64,9 @@ impl Runtime {
             }
         };
         if result.needs_confirmation {
+            if self.board_page_visible() {
+                self.paint_board();
+            }
             // 确认未写入；先撤销延迟转场，再登记待确认状态，不能在投影回调中启动转场。
             self.tasks.borrow_mut().after_save = None;
             if let PendingTask::Status { id, status } = pending {

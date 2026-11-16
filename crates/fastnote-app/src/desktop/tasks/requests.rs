@@ -306,6 +306,17 @@ impl Runtime {
     }
 
     pub(in crate::desktop) fn cycle_task_priority(&self, id: TaskId) {
+        let board_metadata = if self.board_page_visible() {
+            self.board
+                .borrow()
+                .snapshot
+                .tasks
+                .iter()
+                .find(|task| task.id == id)
+                .map(|task| (task.priority, task.updated_at))
+        } else {
+            None
+        };
         let metadata = {
             let tasks = self.tasks.borrow();
             tasks
@@ -313,6 +324,7 @@ impl Runtime {
                 .as_ref()
                 .filter(|editor| editor.detail.task.id == id)
                 .map(|editor| (editor.detail.task.priority, editor.detail.task.updated_at))
+                .or(board_metadata)
                 .or_else(|| {
                     tasks.today.as_ref().and_then(|view| {
                         view.sections

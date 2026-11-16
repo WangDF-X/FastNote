@@ -1,13 +1,14 @@
 use std::collections::HashSet;
 
-use fastnote_core::{TaskId, TaskKind, TaskStatus};
+use fastnote_core::{TaskId, TaskKind};
 use fastnote_ui::{BoardChoice, BoardRow};
 use slint::{ModelRc, VecModel};
 
 use super::super::runtime::Runtime;
 
 impl Runtime {
-    pub(super) fn paint_board(&self) {
+    pub(in crate::desktop) fn paint_board(&self) {
+        let local = chrono::Local::now().naive_local();
         let mut state = self.board.borrow_mut();
         let mut rows = Vec::new();
         let mut visible = Vec::new();
@@ -82,11 +83,6 @@ impl Runtime {
                     .filter(|t| t.parent_id == Some(id))
                     .collect();
                 let expanded = state.snapshot.expanded.contains(&id.to_string());
-                let status = match task.status {
-                    Some(TaskStatus::Done) => 2,
-                    Some(TaskStatus::InProgress) => 1,
-                    _ => 0,
-                };
                 let mut subtitle = if task.kind == TaskKind::Stage {
                     let mut subtree = Vec::new();
                     let mut pending = vec![id];
@@ -119,11 +115,7 @@ impl Runtime {
                         )
                     }
                 } else {
-                    format!(
-                        "{}{}",
-                        ["未开始", "进行中", "已完成"][status as usize],
-                        task.due_date.map(|d| format!(" · {d}")).unwrap_or_default()
-                    )
+                    String::new()
                 };
                 if task.kind == TaskKind::Stage
                     && (task.start_date.is_some() || task.due_date.is_some())
@@ -141,6 +133,11 @@ impl Runtime {
                 if conflicts.contains(&task.id) {
                     subtitle.push_str(" · 日期超出计划或阶段范围");
                 }
+                let mut task_data =
+                    super::projection::task_row(task, &state.snapshot.tasks, state.archived, local);
+                if conflicts.contains(&task.id) {
+                    task_data.today_context = "日期超出计划或阶段范围".into();
+                }
                 rows.push(BoardRow {
                     id: id.to_string().into(),
                     title: task.title.clone().into(),
@@ -149,15 +146,11 @@ impl Runtime {
                     stage: task.kind == TaskKind::Stage,
                     expanded,
                     children: !children.is_empty(),
-                    status,
-                    parent: task
-                        .parent_id
-                        .map(|p| p.to_string())
-                        .unwrap_or_default()
-                        .into(),
-                    priority: ["无优先级", "低优先级", "中优先级", "高优先级"]
-                        [task.priority as usize]
-                        .into(),
+                    task: task_data,
+                    direct_count: children.len() as i32,
+                    total_count: (super::projection::subtree_count(&state.snapshot.tasks, id)
+                        - usize::from(task.kind == TaskKind::Stage))
+                        as i32,
                 });
                 visible.push(id);
                 if expanded {
@@ -170,39 +163,6 @@ impl Runtime {
         state.visible_ids = visible;
         let _ = self.with_ui(|ui| {
             let w = ui.shell.component();
-            let selected = state
-                .snapshot
-                .tasks
-                .iter()
-                .find(|t| Some(t.id) == state.node);
-            let is_stage = selected.is_some_and(|t| t.kind == TaskKind::Stage);
-            w.set_board_selected_stage(is_stage);
-            w.set_board_selected_direct(
-                state
-                    .snapshot
-                    .tasks
-                    .iter()
-                    .filter(|t| t.parent_id == state.node && state.node.is_some())
-                    .count() as i32,
-            );
-            let mut descendants = HashSet::new();
-            if let Some(id) = state.node {
-                descendants.insert(id);
-            }
-            loop {
-                let old = descendants.len();
-                for t in &state.snapshot.tasks {
-                    if t.parent_id.is_some_and(|id| descendants.contains(&id)) {
-                        descendants.insert(t.id);
-                    }
-                }
-                if old == descendants.len() {
-                    break;
-                }
-            }
-            w.set_board_selected_total(
-                descendants.len().saturating_sub(usize::from(is_stage)) as i32
-            );
             let counts = state.selected.and_then(|id| state.snapshot.counts.get(&id));
             w.set_board_plan_task_count(counts.map(|c| c.tasks).unwrap_or(0) as i32);
             w.set_board_plan_incomplete_count(counts.map(|c| c.incomplete).unwrap_or(0) as i32);
@@ -219,9 +179,6 @@ impl Runtime {
                 label: "根位置（不设置父任务）".into(),
             }];
             for task in &state.snapshot.targets {
-                if Some(task.id) == state.node {
-                    continue;
-                }
                 if w.get_board_form_kind() == "move" {
                     let moving = w.get_board_form_id().parse::<TaskId>().ok();
                     let mut ancestor = Some(task.id);
@@ -274,13 +231,6 @@ impl Runtime {
             w.set_board_plan_id(
                 state
                     .selected
-                    .map(|id| id.to_string())
-                    .unwrap_or_default()
-                    .into(),
-            );
-            w.set_board_selected(
-                state
-                    .node
                     .map(|id| id.to_string())
                     .unwrap_or_default()
                     .into(),

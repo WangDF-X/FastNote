@@ -159,6 +159,9 @@ impl Runtime {
             return;
         }
         self.tasks.borrow_mut().cancel_confirmation(command);
+        if command.starts_with("task:status-confirm:") && self.board_page_visible() {
+            self.paint_board();
+        }
         if command == "desktop:force-quit" {
             self.force_allowed.set(false);
         }

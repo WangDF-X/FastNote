@@ -266,3 +266,51 @@ fn test_stage_dates_validate_and_archive_snapshot_remains_readable() {
         .unwrap();
     assert_eq!(snapshot.tasks.len(), 1);
 }
+
+#[test]
+fn test_board_status_does_not_reorder_unrelated_plans_or_independent_tasks() {
+    let (dir, mut store) = fixture();
+    let task = add(&mut store, None, "当前计划任务", false);
+    let other: PlanId = "019a0fff-aaaa-7000-8000-000000000002".parse().unwrap();
+    store
+        .create_plan(other, "其他计划", "", None, None, now())
+        .unwrap();
+    let snapshot = store
+        .board_execute(
+            BoardCommand::Add {
+                plan: other,
+                parent: None,
+                title: "其他任务".into(),
+                stage: false,
+            },
+            false,
+            Some(other),
+            now(),
+        )
+        .unwrap();
+    let other_task = snapshot.tasks[0].id;
+    let independent: TaskId = "019a0fff-aaaa-7000-8000-000000000003".parse().unwrap();
+    store
+        .insert_task(&fastnote_core::Task::new(independent, "独立任务".into(), now()).unwrap())
+        .unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join("board.db")).unwrap();
+    conn.execute(
+        "UPDATE tasks SET sort_order=4096 WHERE id IN (?1,?2)",
+        rusqlite::params![other_task.to_string(), independent.to_string()],
+    )
+    .unwrap();
+    let before_other = store.task_detail(other_task).unwrap().unwrap().task;
+    let before_independent = store.task_detail(independent).unwrap().unwrap().task;
+    let later: DateTime<Utc> = "2026-11-13T08:00:00Z".parse().unwrap();
+    store
+        .board_execute(BoardCommand::Status(task, 1), false, Some(plan()), later)
+        .unwrap();
+    assert_eq!(
+        store.task_detail(other_task).unwrap().unwrap().task,
+        before_other
+    );
+    assert_eq!(
+        store.task_detail(independent).unwrap().unwrap().task,
+        before_independent
+    );
+}

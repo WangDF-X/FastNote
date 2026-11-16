@@ -1,3 +1,5 @@
+import { TaskRowData } from "../tasks/types.slint";
+
 export struct BoardRow {
     id: string,
     title: string,
@@ -6,9 +8,9 @@ export struct BoardRow {
     stage: bool,
     expanded: bool,
     children: bool,
-    status: int,
-    parent: string,
-    priority: string,
+    task: TaskRowData,
+    direct-count: int,
+    total-count: int,
 }
 
 export struct BoardChoice { id: string, label: string }

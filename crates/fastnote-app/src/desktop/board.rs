@@ -2,6 +2,7 @@
 
 mod forms;
 mod lifetime;
+mod projection;
 mod render;
 
 use std::rc::Rc;
@@ -17,7 +18,6 @@ pub(super) struct BoardSession {
     pub snapshot: BoardSnapshot,
     pub archived: bool,
     pub selected: Option<PlanId>,
-    pub node: Option<TaskId>,
     pub pending: Option<u64>,
     pub visible_ids: Vec<TaskId>,
     pub preserve_form: bool,
@@ -163,14 +163,14 @@ impl Runtime {
                 drop(state);
                 self.paint_board();
             }
-            "status-0" | "status-1" | "status-2" | "complete-confirm" => {
+            "status-0" | "status-1" | "status-2" => {
                 if let Some(id) = id {
                     let index = match kind {
                         "status-0" => 0,
                         "status-1" => 1,
                         _ => 2,
                     };
-                    self.board_send(BoardCommand::Status(id, index));
+                    self.select_task_status(id, index);
                 }
             }
             "confirm-move" => {
@@ -199,20 +199,25 @@ impl Runtime {
             "back" | "active" | "archived" => {
                 let mut state = self.board.borrow_mut();
                 state.selected = None;
-                state.node = None;
                 if kind != "back" {
                     state.archived = kind == "archived";
                 }
                 drop(state);
                 self.board_send(BoardCommand::Load);
             }
-            "select" | "open" if self.board.borrow().selected.is_none() => {
+            "open" if self.board.borrow().selected.is_none() => {
                 self.board.borrow_mut().selected = value.parse().ok();
                 self.board_send(BoardCommand::Load);
             }
-            "select" => {
-                self.board.borrow_mut().node = id;
-                self.paint_board();
+            "dates" => {
+                if let Some(id) = id {
+                    self.task_transition(crate::tasks::Transition::OpenDates(id));
+                }
+            }
+            "delete-task" => {
+                if let Some(id) = id {
+                    self.task_transition(crate::tasks::Transition::Delete(id));
+                }
             }
             "open" => {
                 let stage = self
@@ -253,30 +258,17 @@ impl Runtime {
                         .iter()
                         .find(|t| t.id == id)
                         .and_then(|t| t.status);
-                    // 复用现有任务状态确认，避免无确认完成含未完成子任务的父任务。
-                    if status != Some(TaskStatus::Done)
-                        && self
-                            .board
-                            .borrow()
-                            .snapshot
-                            .tasks
-                            .iter()
-                            .any(|t| t.parent_id == Some(id) && t.status != Some(TaskStatus::Done))
-                    {
-                        self.notice(
-                            ToastKind::Warning,
-                            "该任务包含未完成子任务，请通过任务详情或状态操作确认后完成",
-                        );
-                        return;
+                    if let Some(status) = status {
+                        self.task_transition(crate::tasks::Transition::Status {
+                            id,
+                            status: if status == TaskStatus::Done {
+                                TaskStatus::Todo
+                            } else {
+                                TaskStatus::Done
+                            },
+                            confirmed: false,
+                        });
                     }
-                    self.board_send(BoardCommand::Status(
-                        id,
-                        if status == Some(TaskStatus::Done) {
-                            0
-                        } else {
-                            2
-                        },
-                    ));
                 }
             }
             "archive" | "restore" => {
@@ -299,7 +291,7 @@ impl Runtime {
                     self.board_shift(id, kind == "down");
                 }
             }
-            "plan-new" | "plan-edit" | "task-new" | "stage-new" | "move" | "import" => {
+            "plan-new" | "plan-edit" | "task-new" | "stage-new" | "move" | "import" | "rename" => {
                 self.board_form(kind, value)
             }
             _ => {}
@@ -318,12 +310,6 @@ impl Runtime {
                 let mut state = self.board.borrow_mut();
                 state.selected = snapshot.selected;
                 state.snapshot = snapshot;
-                if state
-                    .node
-                    .is_some_and(|id| !state.snapshot.tasks.iter().any(|t| t.id == id))
-                {
-                    state.node = None;
-                }
                 state.hovered.clear();
                 drop(state);
                 if !self.board_page_visible() {

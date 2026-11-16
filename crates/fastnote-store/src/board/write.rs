@@ -297,6 +297,20 @@ pub(super) fn execute(
             params![plan.to_string(), now.to_rfc3339()],
         )?;
     }
+    let mut original_groups: HashMap<_, Vec<_>> = HashMap::new();
+    let mut new_groups: HashMap<_, Vec<_>> = HashMap::new();
+    for task in &original {
+        original_groups
+            .entry((task.plan_id, task.parent_id))
+            .or_default()
+            .push(task.id);
+    }
+    for task in &tasks {
+        new_groups
+            .entry((task.plan_id, task.parent_id))
+            .or_default()
+            .push(task.id);
+    }
     let mut orders = HashMap::new();
     for task in tasks.iter_mut() {
         let index = orders
@@ -307,7 +321,8 @@ pub(super) fn execute(
             .map_err(|_| error("任务过多"))?
             .checked_mul(1024)
             .ok_or_else(|| error("任务过多"))?;
-        if task.sort_order != order {
+        let group = (task.plan_id, task.parent_id);
+        if original_groups.get(&group) != new_groups.get(&group) && task.sort_order != order {
             task.sort_order = order;
             task.updated_at = now;
         }
