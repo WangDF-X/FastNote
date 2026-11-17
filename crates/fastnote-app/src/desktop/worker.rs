@@ -17,7 +17,17 @@ use crate::journal::{JournalRead, JournalReadResult};
 use crate::logging::storage_error;
 use crate::notes::{NoteRead, NoteReadResult};
 
+mod board;
+#[cfg(test)]
+mod board_tests;
+
 pub(super) enum Command {
+    Board {
+        id: u64,
+        command: fastnote_store::board::BoardCommand,
+        archived: bool,
+        selected: Option<fastnote_core::PlanId>,
+    },
     Save {
         id: u64,
         changes: Vec<DesktopSetting>,
@@ -58,6 +68,10 @@ pub(super) enum Command {
 }
 
 pub(super) enum Reply {
+    Board {
+        id: u64,
+        result: Result<fastnote_store::board::BoardSnapshot, fastnote_store::board::BoardError>,
+    },
     Loaded(Result<DesktopSettings, StoreError>),
     Saved {
         id: u64,
@@ -102,6 +116,20 @@ pub(super) struct DbWorker {
 }
 
 impl DbWorker {
+    pub(super) fn board(
+        &self,
+        id: u64,
+        command: fastnote_store::board::BoardCommand,
+        archived: bool,
+        selected: Option<fastnote_core::PlanId>,
+    ) -> Result<(), SendError> {
+        self.send(Command::Board {
+            id,
+            command,
+            archived,
+            selected,
+        })
+    }
     pub(super) fn spawn(
         path: Option<PathBuf>,
         wake: Arc<dyn Fn() + Send + Sync>,
@@ -306,6 +334,16 @@ fn work(
     let mut note_undo = NoteUndoState::default();
     while let Some(command) = next_command(&commands, &mut store, path.as_deref(), &mut note_undo) {
         let reply = match command {
+            Command::Board {
+                id,
+                command,
+                archived,
+                selected,
+            } => {
+                let result =
+                    board::execute(store.as_mut(), path.as_deref(), command, archived, selected);
+                Reply::Board { id, result }
+            }
             Command::Stop => break,
             Command::Execute {
                 id,

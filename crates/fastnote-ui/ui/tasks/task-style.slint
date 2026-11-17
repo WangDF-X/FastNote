@@ -1,6 +1,6 @@
 import { ShellPalette } from "../palette.slint";
 
-/// D-TODAY-03/04/05：任务区共享排版；语义色仅用于背景和图标。
+/// D-UI-01：共享排版、状态底色与信息分段语义色。
 export global TaskStyle {
     out property <string> font-family: "Microsoft YaHei UI";
     out property <string> date-font-family: "Segoe UI";
@@ -23,6 +23,13 @@ export global TaskStyle {
     out property <length> card-radius: 10px;
     out property <color> row-danger: ShellPalette.dark ? ShellPalette.danger.brighter(0.04) : ShellPalette.danger.darker(0.08);
     out property <color> row-warning: ShellPalette.dark ? ShellPalette.warning.brighter(0.04) : ShellPalette.warning.darker(0.08);
+    out property <color> row-success: ShellPalette.dark ? ShellPalette.success.brighter(0.04) : ShellPalette.success.darker(0.12);
+    out property <color> info-warning: ShellPalette.dark ? ShellPalette.warning.brighter(0.04) : ShellPalette.warning.darker(0.12);
+    out property <color> row-accent: ShellPalette.dark ? ShellPalette.accent.brighter(0.04) : ShellPalette.accent.darker(0.12);
+
+    public pure function info-color(tone: int) -> color {
+        return tone == 1 ? TaskStyle.row-success : tone == 2 ? TaskStyle.info-warning : tone == 3 ? TaskStyle.row-danger : tone == 4 ? TaskStyle.row-accent : ShellPalette.text-secondary;
+    }
 
     /// 逾期优先显示浅红底，仍保持真实状态文字，不反推或修改任务状态。
     public pure function row-background(status: int, overdue: bool, hovered: bool, pressed: bool) -> color {

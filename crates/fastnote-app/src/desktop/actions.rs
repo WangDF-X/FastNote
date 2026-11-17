@@ -97,7 +97,8 @@ impl Runtime {
                     if should_refresh_today(&update, self.main_content_visible())
                         || ((update.view.page_label == "日历"
                             || update.view.page_label == "小记"
-                            || update.view.page_label == "日记")
+                            || update.view.page_label == "日记"
+                            || update.view.page_label == "计划板")
                             && self.main_content_visible())
                     {
                         self.defer_page_tasks();

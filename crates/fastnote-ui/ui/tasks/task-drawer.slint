@@ -9,6 +9,7 @@ import { CalendarDayData } from "types.slint";
 import { TaskStyle } from "task-style.slint";
 
 export component TaskDrawer inherits Rectangle {
+    callback plan-move();
     in property <bool> loading: false;
     in property <bool> enabled: true;
     in property <bool> read-only: false;
@@ -172,6 +173,7 @@ export component TaskDrawer inherits Rectangle {
                     }
                     Rectangle { height: 1px; background: ShellPalette.border; }
                     Text { text: root.context-label; color: ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; wrap: word-wrap; }
+                    ActionButton { label: "调整所属计划…"; enabled: root.enabled && !root.read-only; activated => { root.plan-move(); } }
                     HorizontalLayout {
                         Text { text: "描述"; color: ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; horizontal-stretch: 1; }
                         Text { text: root.description-count + " / 10,000"; color: root.description-count > 10000 ? ShellPalette.danger : ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; }

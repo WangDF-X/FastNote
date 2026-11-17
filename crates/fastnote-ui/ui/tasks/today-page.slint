@@ -1,7 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
-import { TodaySectionData } from "types.slint";
+import { TodaySectionData, TaskRowData } from "types.slint";
 import { TaskField } from "task-field.slint";
-import { TaskRow } from "task-row.slint";
+import { TaskTreeRow } from "tree-row.slint";
+import { TaskContextMenu } from "context-menu.slint";
 import { SectionHeader } from "section-header.slint";
 import { ShellPalette } from "../palette.slint";
 import { ShellFocus } from "../shell-focus.slint";
@@ -36,12 +37,19 @@ export component TodayPage inherits Rectangle {
     callback priority-changed(string);
     callback status-changed(string, int);
     callback focus-moved(string, int);
+    callback expand-toggled(string);
+    /// 右键菜单动作：add-child / move，附带任务标题供对话框显示。
+    callback context-action(string, string, string);
     callback section-toggled(int);
     callback more(int);
     callback retry();
     callback escaped();
 
     background: transparent;
+    private property <TaskRowData> context-row;
+    private property <length> context-x;
+    private property <length> context-y;
+    private property <int> context-version;
     public function focus-quick-add() { quick.focus-input(); }
     VerticalLayout {
         padding: 24px; spacing: 16px;
@@ -143,10 +151,20 @@ export component TodayPage inherits Rectangle {
                         }
                         if !section.collapsed: VerticalLayout {
                             spacing: 4px;
-                            for task in section.items: TaskRow {
+                            for task in section.items: item := TaskTreeRow {
                                 data: task;
                                 selected: root.selected-id == task.id;
                                 enabled: root.enabled && !root.busy;
+                                expand-toggled => { root.expand-toggled(task.id); }
+                                context-requested(x, y) => {
+                                    if (root.enabled && !root.busy && !task.read-only) {
+                                        root.context-row = task;
+                                        root.context-x = clamp(item.absolute-position.x - root.absolute-position.x + x, 0px, max(0px, root.width - 200px));
+                                        root.context-y = clamp(item.absolute-position.y - root.absolute-position.y + y, 0px, max(0px, root.height - 80px));
+                                        root.context-version += 1;
+                                        menu.show();
+                                    }
+                                }
                                 opened => { root.opened(task.id); }
                                 dates-requested => { root.dates-requested(task.id); }
                                 toggled => { root.toggled(task.id); }
@@ -168,5 +186,12 @@ export component TodayPage inherits Rectangle {
                 }
             }
         }
+    }
+    menu := TaskContextMenu {
+        x: root.context-x; y: root.context-y;
+        // 只有第一层任务（非子任务）可以继续添加子任务。
+        can-add-child: !root.context-row.is-child;
+        open-version: root.context-version;
+        chosen(kind) => { root.context-action(kind, root.context-row.id, root.context-row.title); }
     }
 }

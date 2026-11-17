@@ -9,6 +9,8 @@ pub struct TaskContext {
     pub plan_name: Option<String>,
     /// 所属阶段名称。
     pub stage_name: Option<String>,
+    /// 父任务标题；仅当父节点是任务（本任务是子任务）时有值，阶段不算父任务。
+    pub parent_title: Option<String>,
     /// 直接子任务数量。
     pub child_total: u32,
     /// 已完成直接子任务数量。

@@ -1,0 +1,19 @@
+import { InfoPart } from "types.slint";
+import { TaskStyle } from "task-style.slint";
+
+/// 摘要按语义分段；各片段独立省略，不解析或按关键词染色。
+export component InfoLine inherits Rectangle {
+    in property <[InfoPart]> parts;
+    height: 16px;
+    min-width: 0px;
+    clip: true;
+    HorizontalLayout {
+        spacing: 8px; alignment: start;
+        for part in root.parts: Text {
+            text: part.text; color: TaskStyle.info-color(part.tone);
+            font-family: TaskStyle.font-family; font-size: TaskStyle.caption;
+            min-width: 0px; horizontal-stretch: 0;
+            overflow: elide; vertical-alignment: center;
+        }
+    }
+}

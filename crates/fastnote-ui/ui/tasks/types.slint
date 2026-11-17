@@ -1,5 +1,8 @@
 import { Date } from "std-widgets.slint";
 
+/// 0 普通说明 / 1 完成进度 / 2 归属或前置提示 / 3 日期风险 / 4 进行中。
+export struct InfoPart { text: string, tone: int }
+
 /// DTO 的纯显示投影，不在 Slint 中判定业务分组或逾期。
 export struct TaskRowData {
     id: string,
@@ -10,6 +13,7 @@ export struct TaskRowData {
     priority-label: string,
     priority: int,
     metadata: string,
+    info: [InfoPart],
     today-context: string,
     blocking-label: string,
     blocking-tooltip: string,
@@ -17,6 +21,11 @@ export struct TaskRowData {
     due-label: string,
     overdue: bool,
     read-only: bool,
+    /// D-TODAY-10：父子展示；子任务（is-child）不显示状态下拉。
+    depth: int,
+    expandable: bool,
+    expanded: bool,
+    is-child: bool,
 }
 
 export struct TodaySectionData {

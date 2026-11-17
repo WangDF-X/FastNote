@@ -104,6 +104,45 @@ fn test_task_calendar_and_counter_text_meet_contrast_in_both_themes() {
 }
 
 #[test]
+fn test_information_tones_remain_readable_on_actual_task_and_toolbar_surfaces() {
+    let style = include_str!("../../ui/tasks/task-style.slint");
+    for (name, factor) in [("success", "0.12"), ("warning", "0.12"), ("accent", "0.12")] {
+        assert!(style.contains(&format!("ShellPalette.{name}.darker({factor})")));
+        assert!(style.contains(&format!("ShellPalette.{name}.brighter(0.04)")));
+    }
+    for dark in [false, true] {
+        for surface in [
+            "task-todo",
+            "task-progress",
+            "task-done",
+            "danger-subtle",
+            "surface",
+            "subtle",
+            "hover",
+            "canvas",
+        ] {
+            let base = token(surface, dark);
+            let states = if dark {
+                [base, base.brighter(0.04), base.brighter(0.08)]
+            } else {
+                [base, base.darker(0.01), base.darker(0.02)]
+            };
+            for name in ["success", "warning", "danger", "accent"] {
+                let foreground = if dark {
+                    token(name, dark).brighter(0.04)
+                } else {
+                    token(name, dark).darker(if name == "danger" { 0.08 } else { 0.12 })
+                };
+                for background in states {
+                    let ratio = contrast(foreground, background);
+                    assert!(ratio >= 4.5, "{name}/{surface}, dark={dark}: {ratio:.2}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn test_pastel_task_rows_keep_readable_text_in_default_hover_and_pressed_states() {
     let style = include_str!("../../ui/tasks/task-style.slint");
     for expression in [

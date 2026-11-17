@@ -38,6 +38,10 @@ impl Runtime {
         self.sync_shell_date(check.sample.local.date());
         self.ensure_current_page_resources();
         let page = self.controller.borrow().shell_view().page_label;
+        if page == "计划板" {
+            self.board_send(fastnote_store::board::BoardCommand::Load);
+            return;
+        }
         if page == "日记" {
             self.load_journal();
             return;

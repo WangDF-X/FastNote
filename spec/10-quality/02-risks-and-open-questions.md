@@ -147,11 +147,7 @@
 | [NOTE-03](../05-notes/03-files-and-markdown.md) | D-NOTE-03 修订文件选择与导航；2026-11-10 用户取消工具栏及 Tab 插入空格。Q-NOTE-13/15 已确认手动编号与行首空格识别层级、中文与阿拉伯数字混用；不做 Word 式自动编辑。点击时仅在浏览器打开 HTTP(S) 链接，UI 待用户手工验收。 |
 | [DIARY-01](../06-journal/01-overview-and-editor.md) | Q-DIARY-01/03/07/08/09/10/11：写入边界、长文渲染、查看器能力、图片总容量、周视图任务标记、ISO 周序号、非当天保存时间；2026-11-10 已确认图片附件边界（BLOB、10MB/20 张、空正文配图、`.fnzip` 导出），2026-11-11 确认月/周列表切换、只能新建今天、过去空日期/未来不可写。 |
 | [DIARY-02](../06-journal/02-review-and-task-link.md) | Q-DIARY-04..06：是否含当天创建/开始、50 条上限、摘要格式 |
-| [PLAN-01](../07-plan-board/01-overview-and-plan-list.md) | Q-PLAN-01..02：计划手动排序、按健康度筛选 |
-| [PLAN-02](../07-plan-board/02-plan-management.md) | Q-PLAN-03..04：计划名称错误码复用、新建后是否进入详情（Q-PLAN-05 已确认关闭） |
-| [PLAN-03](../07-plan-board/03-stage-roadmap.md) | Q-PLAN-06..08：阶段拖拽、阶段扩展字段、>300 节点折叠阈值 |
-| [PLAN-04](../07-plan-board/04-task-tree-and-move.md) | Q-PLAN-09..11：批量移动、跨计划拖拽、复制剪切 |
-| [PLAN-05](../07-plan-board/05-dependencies.md) | Q-PLAN-12..13：反向添加后继、大任务选择器（Q-PLAN-14 已确认：服务层以 `E_DEP_LIMIT` 强制上限 20） |
+| [PLAN-01～05](../07-plan-board/01-overview-and-plan-list.md) | 第一版范围已精简确认；旧 Q-PLAN-01..14 不再作为第一版开放需求。依赖编辑和可视化不在本批范围，未来需要时另行确认；已有依赖安全见 PLAN-05。 |
 | [SET-01](../08-settings/01-overview.md) | Q-SET-01..02：设置搜索、数据管理子页形态 |
 | [SET-02](../08-settings/02-general-and-appearance.md) | Q-SET-03..05：球尺寸上限、quit 二次确认、透明度预览 |
 | [SET-03](../08-settings/03-hotkeys-task-prefs-and-about.md) | Q-SET-06..09：明日预告排序、周起始跟随系统、组合交换、快速添加。Q-SET-10 已确认：隐藏未安排后新增保持隐藏，提示附快捷恢复按钮，点击成功后保存恢复显示并定位该组。 |

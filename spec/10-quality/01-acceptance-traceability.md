@@ -91,20 +91,18 @@
 | 产品需求 | 设计落点 | 验收 |
 | --- | --- | --- |
 | 多计划并行管理 | [PLAN-01](../07-plan-board/01-overview-and-plan-list.md) | AC-PLAN-* |
-| 计划名称、描述、开始/目标结束日期 | [PLAN-02 §2](../07-plan-board/02-plan-management.md) | AC-PLAN-* |
+| 计划名称、描述、开始/目标结束日期 | [PLAN-02 §1](../07-plan-board/02-plan-management.md) | AC-PLAN-* |
 | 阶段路线图（非甘特图） | [PLAN-03](../07-plan-board/03-stage-roadmap.md) | AC-PLAN-* |
-| 阶段展开/折叠 | [PLAN-03 §4](../07-plan-board/03-stage-roadmap.md) | AC-PLAN-* |
-| 任意层级子任务 | [PLAN-04](../07-plan-board/04-task-tree-and-move.md)、[ARCH-03 §2](../00-architecture/03-domain-model.md) | AC-CORE-04 |
-| 任意层级添加任务，不强制归属阶段 | [PLAN-03 §3](../07-plan-board/03-stage-roadmap.md)、[PLAN-04 §3](../07-plan-board/04-task-tree-and-move.md) | AC-PLAN-* |
-| 查看计划整体与各阶段进度 | [PLAN-03 §5](../07-plan-board/03-stage-roadmap.md)、[ARCH-03 §8.5](../00-architecture/03-domain-model.md) | AC-CORE-05 |
+| 阶段展开/折叠 | [PLAN-03 §2](../07-plan-board/03-stage-roadmap.md) | AC-PLAN-* |
+| 最多五层子任务 | [PLAN-04 §1](../07-plan-board/04-task-tree-and-move.md)、[ARCH-03 §2](../00-architecture/03-domain-model.md) | AC-CORE-04 |
+| 添加任务不强制归属阶段 | [PLAN-03 §1](../07-plan-board/03-stage-roadmap.md)、[PLAN-04 §1](../07-plan-board/04-task-tree-and-move.md) | AC-PLAN-* |
+| 查看计划整体与各阶段进度 | [PLAN-01 §3](../07-plan-board/01-overview-and-plan-list.md)、[ARCH-03 §8.5](../00-architecture/03-domain-model.md) | AC-CORE-05 |
 | 计划/阶段/任务日期 | [PLAN-02](../07-plan-board/02-plan-management.md)、[TODAY-03](../03-today-tasks/03-task-detail.md) | AC-PLAN-* |
-| 任务移动到其它阶段 | [PLAN-04 §5](../07-plan-board/04-task-tree-and-move.md) | AC-PLAN-* |
-| 日期冲突、逾期、进度异常提示 | [PLAN-03 §6](../07-plan-board/03-stage-roadmap.md)、[ARCH-03 §8.6](../00-architecture/03-domain-model.md) | AC-CORE-*、AC-PLAN-* |
-| 任务前置依赖 | [PLAN-05](../07-plan-board/05-dependencies.md) | AC-CORE-06、AC-PLAN-* |
-| 归档已结束计划并保留历史 | [PLAN-02 §4](../07-plan-board/02-plan-management.md)、[ARCH-03 §7.6](../00-architecture/03-domain-model.md) | AC-CORE-07、AC-CORE-08 |
-| 依赖：前置未完成提示、不强制锁定 | [PLAN-05 §4](../07-plan-board/05-dependencies.md)、[ARCH-03 §8.4](../00-architecture/03-domain-model.md) | AC-CORE-06 |
-| 依赖：日期冲突提示、不自动修改日期 | [PLAN-05 §5](../07-plan-board/05-dependencies.md) | AC-PLAN-* |
-| 依赖表达逻辑顺序而非强制流程 | [ARCH-03 §8.4](../00-architecture/03-domain-model.md)、[PLAN-05 §1](../07-plan-board/05-dependencies.md) | 设计评审 |
+| 任务移动到其它阶段 | [PLAN-04 §3](../07-plan-board/04-task-tree-and-move.md) | AC-PLAN-* |
+| 日期冲突、逾期提示 | [PLAN-04 §2](../07-plan-board/04-task-tree-and-move.md)、[PLAN-01 §3](../07-plan-board/01-overview-and-plan-list.md) | AC-PLAN-* |
+| 已有任务依赖的数据安全 | [PLAN-05](../07-plan-board/05-dependencies.md) | AC-PLAN-20～22 |
+| 归档计划并保留历史 | [PLAN-02 §2](../07-plan-board/02-plan-management.md)、[ARCH-03 §7.6](../00-architecture/03-domain-model.md) | AC-CORE-07、AC-CORE-08 |
+| 已有依赖的阻塞行为 | [ARCH-03 §8.4](../00-architecture/03-domain-model.md)；第一版不新增依赖编辑和可视化 | 现有任务行为验收 |
 
 ---
 
@@ -118,7 +116,7 @@
 | §5.3 四种状态，与日期独立 | [ARCH-03 §4.2](../00-architecture/03-domain-model.md) | AC-CORE-* |
 | §5.4 普通任务独立存在、可逐步纳入计划 | [ARCH-03 §2.1](../00-architecture/03-domain-model.md)、[TODAY-03 §6](../03-today-tasks/03-task-detail.md) | AC-CORE-04 |
 | §5.4 任意层级子任务 | [ARCH-03 §2.1](../00-architecture/03-domain-model.md)、[PLAN-04](../07-plan-board/04-task-tree-and-move.md) | AC-CORE-04 |
-| §5.4 移动保留日期、冲突提示、不擅自调整 | [ARCH-03 §7.3](../00-architecture/03-domain-model.md)、[PLAN-04 §5](../07-plan-board/04-task-tree-and-move.md) | AC-PLAN-* |
+| §5.4 移动保留日期、冲突提示、不擅自调整 | [ARCH-03 §7.3](../00-architecture/03-domain-model.md)、[PLAN-04 §3](../07-plan-board/04-task-tree-and-move.md) | AC-PLAN-* |
 | §6.1 全局唤起/新建任务/新建小记快捷键 | [ENTRY-03](../02-desktop-entry/03-global-hotkeys.md) | AC-PLAT-04 |
 | §6.1 快捷键可自定义、可恢复默认 | [SET-03](../08-settings/03-hotkeys-task-prefs-and-about.md) | AC-SET-* |
 | §6.1 默认组合兼顾平台与输入法 | [ENTRY-03 §2](../02-desktop-entry/03-global-hotkeys.md) | AC-PLAT-04 |
@@ -137,11 +135,11 @@
 | --- | --- | --- | --- |
 | 1 | 快速记录任务，不必填写大量信息 | [TODAY-02 §2](../03-today-tasks/02-task-actions.md)、[ARCH-03 §7.1](../00-architecture/03-domain-model.md) | 快速添加仅输入标题即可创建；字段全部可选（日期/优先级/计划） |
 | 2 | 打开应用清楚今天做什么、哪些逾期 | [TODAY-01 §3](../03-today-tasks/01-overview-and-sections.md)、[SHELL-02 §9](../01-app-shell/02-interaction-and-feedback.md) | 今日分组 + 逾期徽标 + 逾期提醒 |
-| 3 | 大型事项拆成阶段与任意层级子任务 | [PLAN-03](../07-plan-board/03-stage-roadmap.md)、[PLAN-04](../07-plan-board/04-task-tree-and-move.md) | 创建计划 → 阶段 → 多层子任务并移动 |
-| 4 | 直观查看整体进展，无需学习复杂图表 | [PLAN-01](../07-plan-board/01-overview-and-plan-list.md)、[PLAN-03 §5](../07-plan-board/03-stage-roadmap.md) | 计划进度条 + 阶段进度 + 计数，无甘特图 |
+| 3 | 大型事项拆成阶段与最多五层任务 | [PLAN-03](../07-plan-board/03-stage-roadmap.md)、[PLAN-04](../07-plan-board/04-task-tree-and-move.md) | 创建计划 → 阶段 → 多层子任务并移动 |
+| 4 | 直观查看整体进展，无需学习复杂图表 | [PLAN-01](../07-plan-board/01-overview-and-plan-list.md)、[PLAN-03 §1](../07-plan-board/03-stage-roadmap.md) | 计划与阶段进度及计数，无甘特图 |
 | 5 | 任务在今日/日历/计划板一致 | [ARCH-02 §5](../00-architecture/02-architecture.md) | 同一任务三处修改互相同步（AC-ARCH-09） |
 | 6 | 自由调整状态和日期，仅在必要时提示 | [ARCH-03 §7.2](../00-architecture/03-domain-model.md)、[SHELL-02 §6](../01-app-shell/02-interaction-and-feedback.md) | 任意状态互转；冲突仅警告；确认后可继续 |
-| 7 | 依赖帮助理解顺序但不限制操作 | [PLAN-05 §4](../07-plan-board/05-dependencies.md) | 阻塞任务可开始（确认后）；不锁定 UI |
+| 7 | 已有依赖数据不被静默破坏 | [PLAN-05 §2](../07-plan-board/05-dependencies.md) | 移动涉及冲突时先确认，取消不修改数据 |
 | 8 | 通过悬浮球或快捷键快速进入 | [ENTRY-01](../02-desktop-entry/01-floating-ball.md)、[ENTRY-03](../02-desktop-entry/03-global-hotkeys.md) | 点击/快捷键唤起延迟与行为 |
 | 9 | 低资源长期驻留 | [ARCH-01 §5](../00-architecture/01-tech-and-runtime.md)、[QA-03 §8](03-test-strategy.md) | Release 冷≤80MB、热/活动≤130MB、120秒到期真实回收、多轮稳定、草稿与必要后台服务不丢失 |
 | 10 | 结构支持未来 AI Agent 而不改核心方式 | [ARCH-02 §9](../00-architecture/02-architecture.md) | 架构评审：Command/Query 边界、只读查询、变更提案预留 |

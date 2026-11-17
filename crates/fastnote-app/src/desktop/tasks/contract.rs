@@ -38,13 +38,11 @@ fn test_no_session_query_gate_precedes_id_allocation_and_worker_calls() {
         "tasks/requests.rs"
     );
     assert!(
-        detail.find("!may_query(Some(purpose),").unwrap()
-            < detail.find("self.next_id.get()").unwrap(),
+        detail.find("!may_query(").unwrap() < detail.find("self.next_id.get()").unwrap(),
         "tasks/requests.rs"
     );
     assert!(
-        detail.find("!may_query(Some(purpose),").unwrap()
-            < detail.find("self.worker.query(").unwrap(),
+        detail.find("!may_query(").unwrap() < detail.find("self.worker.query(").unwrap(),
         "tasks/requests.rs"
     );
     assert!(
@@ -54,6 +52,10 @@ fn test_no_session_query_gate_precedes_id_allocation_and_worker_calls() {
     assert!(
         detail.contains("self.today_page_visible()"),
         "tasks/requests.rs"
+    );
+    assert!(
+        detail.contains("self.today_page_visible() || self.board_page_visible()"),
+        "shared detail requires a visible implemented task page"
     );
 }
 

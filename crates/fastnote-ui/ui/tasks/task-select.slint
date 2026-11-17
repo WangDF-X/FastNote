@@ -9,6 +9,7 @@ export component TaskSelect inherits Rectangle {
     in property <int> current-index;
     in property <bool> enabled: true;
     in property <bool> quiet: false;
+    in property <color> text-color: ShellPalette.text-primary;
     in property <string> label;
     in property <string> focus-key;
     callback selected(int);
@@ -50,7 +51,7 @@ export component TaskSelect inherits Rectangle {
     Text {
         x: 12px; width: parent.width - 40px; height: parent.height;
         text: root.model[root.current-index]; font-size: TaskStyle.body; font-family: TaskStyle.font-family;
-        color: ShellPalette.text-primary; vertical-alignment: center; overflow: elide;
+        color: root.text-color; vertical-alignment: center; overflow: elide;
     }
     Image {
         x: parent.width - 24px; y: (parent.height - 12px) / 2;

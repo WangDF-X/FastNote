@@ -29,6 +29,7 @@ fn fake_today(date: NaiveDate, evaluated_at: NaiveDateTime) -> TodayView {
         open_count: 0,
         overdue_count: 0,
         completed_today_count: 0,
+        children: Vec::new(),
     }
 }
 

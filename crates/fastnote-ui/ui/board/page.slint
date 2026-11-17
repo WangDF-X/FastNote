@@ -1,0 +1,264 @@
+import { ScrollView, LineEdit, TextEdit, ComboBox } from "std-widgets.slint";
+import { ShellPalette } from "../palette.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { BoardRow, BoardChoice } from "types.slint";
+import { BoardDateField } from "date-field.slint";
+import { Date } from "std-widgets.slint";
+import { CalendarDayData, InfoPart } from "../tasks/types.slint";
+import { InfoLine } from "../tasks/info-line.slint";
+import { BoardTreeRow } from "row.slint";
+import { BoardContextMenu } from "context-menu.slint";
+import { BoardAddButton } from "add-button.slint";
+export { BoardRow }
+export { BoardChoice }
+
+export component BoardPage inherits Rectangle {
+    out property <bool> modal-open: root.form-open || root.confirm-kind != "" || root.drag-active || menu.is-open || root.add-menu-open;
+    private property <bool> add-menu-open;
+    in property <[BoardRow]> rows;
+    in property <string> heading;
+    in property <string> description;
+    in property <string> summary;
+    in property <[InfoPart]> summary-parts;
+    in property <int> plan-task-count;
+    in property <int> plan-incomplete-count;
+    in property <string> plan-id;
+    in property <bool> archived;
+    in property <bool> busy;
+    in property <string> error;
+    in-out property <int> dependency-count;
+    changed dependency-count => {
+        if (root.dependency-count > 0) { root.ask("confirm-move","","移动将解除 " + root.dependency-count + " 条跨计划依赖。确认后解除并移动，取消则保持原状。"); root.dependency-count = 0; }
+    }
+    in property <[BoardChoice]> plans;
+    in property <[BoardChoice]> targets;
+    in property <[string]> plan-labels;
+    in property <[string]> target-labels;
+    pure callback date-seed(string) -> Date;
+    in property <[string]> date-years;
+    pure callback month-days(int, int, Date) -> [CalendarDayData];
+    pure callback shift-day(Date, int) -> Date;
+    pure callback shift-month(Date, int) -> Date;
+    pure callback select-month(Date, int, int) -> Date;
+    pure callback date-label(string, int) -> string;
+    private property <int> plan-choice: 0;
+    private property <int> target-choice: 0;
+    in-out property <bool> form-open: false;
+    in-out property <string> form-kind;
+    in-out property <string> form-id;
+    in-out property <string> form-parent;
+    in-out property <string> form-title;
+    in-out property <string> form-description;
+    in-out property <string> form-start;
+    in-out property <string> form-end;
+    callback action(string, string);
+    callback save(string, string, string, string, string, string, string);
+    callback dropped(string, int, float);
+    private property <int> drag-target: -1;
+    private property <bool> drag-child: false;
+    private property <string> drag-id;
+    private property <int> drag-start-index: -1;
+    private property <bool> drag-active: false;
+    private property <length> drag-start-y;
+    Timer { interval: 50ms; running: root.drag-active;
+        triggered => {
+            if (handle.mouse-y + list.content-y < 24px) { list.content-y = min(0px,list.content-y + 16px); }
+            if (handle.mouse-y + list.content-y > list.visible-height - 24px) { list.content-y = max(list.visible-height - list.content-height,list.content-y - 16px); }
+            root.drag-target = floor(handle.mouse-y / 60px);
+        }
+    }
+    Timer { interval: 600ms; running: root.drag-active && root.drag-id != "" && root.drag-target >= 0 && root.drag-target < root.rows.length && root.rows[root.drag-target].stage && !root.rows[root.drag-target].expanded;
+        triggered => { root.action("hover",root.rows[root.drag-target].id); }
+    }
+    private property <string> confirm-kind;
+    private property <string> confirm-id;
+    private property <string> confirm-text;
+    private property <int> confirm-total;
+    private property <BoardRow> context-row;
+    private property <length> context-x;
+    private property <length> context-y;
+    private property <int> context-version;
+    init => { root.action("load", ""); }
+    function ask(kind: string, id: string, text: string) { root.confirm-kind = kind; root.confirm-id = id; root.confirm-text = text; }
+    function begin(kind: string, id: string, parent: string) { root.action(kind, id); if (kind != "move") { root.plan-choice = 0; root.target-choice = 0; root.form-kind = kind; root.form-id = id; root.form-parent = parent; root.form-open = true; } }
+    function delete-row(row: BoardRow) {
+        if (!root.busy && !root.archived) {
+            root.confirm-total = row.total-count;
+            root.ask(row.stage ? "delete-node" : "delete-cascade", row.id,
+                row.stage ? "阶段包含 " + row.direct-count + " 个直接任务，含子任务共 " + row.total-count + " 个任务。请选择保留任务或连带删除。"
+                : "永久删除 " + row.total-count + " 个任务（包含此任务及全部子任务）？此操作不可撤销。");
+        }
+    }
+    VerticalLayout {
+        padding: 24px; spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px;
+            if root.plan-id != "": ActionButton { label: "返回计划列表"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/arrow-left.svg"); enabled: !root.busy; activated => { root.action("back", ""); } }
+            if root.plan-id == "": ActionButton { label: "进行中"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/plan.svg"); text-color: !root.archived ? ShellPalette.accent : ShellPalette.text-secondary; enabled: !root.busy; activated => { root.action("active", ""); } }
+            if root.plan-id == "": ActionButton { label: "已归档"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/folder.svg"); text-color: root.archived ? ShellPalette.accent : ShellPalette.text-secondary; enabled: !root.busy; activated => { root.action("archived", ""); } }
+            Rectangle { horizontal-stretch: 1; }
+            ActionButton { label: "刷新"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/refresh.svg"); enabled: !root.busy; activated => { root.action("load", ""); } }
+            if root.plan-id == "" && !root.archived: ActionButton { label: "新建计划"; primary: true; with-icon: true; icon: @image-url("../../../../ui/icons/plus.svg"); enabled: !root.busy; activated => { root.begin("plan-new", "", ""); } }
+            if root.plan-id != "" && !root.archived: ActionButton { label: "编辑计划"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/note-edit.svg"); enabled: !root.busy; activated => { root.begin("plan-edit", root.plan-id, ""); } }
+            if root.plan-id != "": ActionButton { label: root.archived ? "恢复计划" : "归档计划"; ghost: true; with-icon: true; icon: root.archived ? @image-url("../../../../ui/icons/undo.svg") : @image-url("../../../../ui/icons/folder.svg"); enabled: !root.busy; activated => { if (root.archived) { root.action("restore",root.plan-id); } else if (root.plan-incomplete-count > 0) { root.ask("archive",root.plan-id,"仍有 " + root.plan-incomplete-count + " 个未完成任务。归档后计划只读，任务将从今日和日历隐藏。"); } else { root.action("archive",root.plan-id); } } }
+            if root.plan-id != "" && root.archived: ActionButton { label: "删除计划"; danger: true; enabled: !root.busy; activated => { root.ask("delete-plan",root.plan-id,"永久删除计划及 " + root.plan-task-count + " 个任务和关联依赖？此操作不可撤销。"); } }
+            if root.plan-id != "" && !root.archived: BoardAddButton {
+                enabled: !root.busy;
+                changed menu-open => { root.add-menu-open = self.menu-open; }
+                activated(kind) => { root.begin(kind, "", ""); }
+            }
+        }
+        if root.plan-id != "": VerticalLayout {
+            spacing: 6px;
+            Text { text: root.heading; color: ShellPalette.text-primary; font-size: 22px; font-weight: 600; }
+            InfoLine { parts: root.summary-parts; accessible-role: text; accessible-label: root.summary; }
+            if root.description != "": Text { text: root.description; color: ShellPalette.text-secondary; font-size: 14px; wrap: word-wrap; max-height: 60px; overflow: elide; }
+            if root.archived: Text { text: "所属计划已归档，仅供查看"; color: ShellPalette.text-secondary; }
+        }
+        if root.busy: Text { text: "正在保存或加载…"; color: ShellPalette.text-secondary; }
+        list := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height,root.rows.length * 60px + 80px);
+            Rectangle {
+            width: list.visible-width; height: list.content-height;
+            VerticalLayout {
+                x: 20px; width: parent.width - 20px; height: parent.height;
+                spacing: 4px;
+                for row[index] in root.rows: item := BoardTreeRow {
+                    data: row;
+                    plan-list: root.plan-id == "";
+                                        plan-editable: !root.archived;
+                    read-only: root.archived || root.plan-id == ""; enabled: !root.busy;
+                    action(kind,id) => { if (kind == "plan-edit") { root.begin(kind, id, ""); } else { root.action(kind,id); } }
+                    context-requested(x,y) => {
+                        if (!root.busy && !root.archived && root.plan-id != "") {
+                            root.context-row = row;
+                            root.context-x = clamp(item.absolute-position.x - root.absolute-position.x + x, 0px, max(0px, root.width - 200px));
+                            root.context-y = clamp(item.absolute-position.y - root.absolute-position.y + y, 0px, max(0px, root.height - 200px));
+                            root.context-version += 1; menu.show();
+                        }
+                    }
+                }
+                if root.rows.length == 0: Text { text: root.busy ? "" : root.plan-id == "" ? "还没有计划，创建一个目标开始整理。" : "暂无任务，添加任务或阶段开始整理。"; color: ShellPalette.text-secondary; height: 80px; vertical-alignment: center; }
+                Rectangle { vertical-stretch: 1; }
+            }
+            handle-keys := FocusScope {
+                x: 0px; y: 0px; width: 20px; height: root.rows.length * 60px + 60px;
+                key-pressed(event) => { if (event.text == Key.Escape) { root.drag-id = ""; root.drag-active = false; root.action("drag-cancel",""); return accept; } return reject; }
+                handle := TouchArea {
+                    enabled: !root.busy && !root.archived && root.plan-id != "";
+                    mouse-cursor: grab;
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                            handle-keys.focus(); root.drag-start-index = floor(self.mouse-y / 60px); root.drag-target = root.drag-start-index; root.drag-start-y = self.mouse-y; root.drag-active = false;
+                            if (root.drag-start-index >= 0 && root.drag-start-index < root.rows.length) { root.drag-id = root.rows[root.drag-start-index].id; }
+                        }
+                        if (event.kind == PointerEventKind.cancel) { root.drag-id = ""; root.drag-active = false; root.action("drag-cancel",""); }
+                        if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                            if (root.drag-active && self.mouse-x >= 0px && self.mouse-x < list.visible-width && self.mouse-y >= 0px && self.mouse-y < root.rows.length * 60px + 60px) { root.dropped(root.drag-id,root.drag-target,root.drag-child ? 1 : 0); }
+                            else { root.action("drag-cancel",""); }
+                            root.drag-id = ""; root.drag-active = false;
+                        }
+                    }
+                    moved => {
+                        if (self.pressed && root.drag-id != "") {
+                            if (abs(self.mouse-y - root.drag-start-y) > 6px || self.mouse-x > 24px) { root.drag-active = true; }
+                            root.drag-target = floor(self.mouse-y / 60px);
+                            if (root.drag-target >= 0 && root.drag-target < root.rows.length) { root.drag-child = self.mouse-x > 80px + root.rows[root.drag-target].depth * 20px; }
+                        }
+                    }
+                }
+            }
+            for row[index] in root.rows: Text { visible: root.plan-id != "" && !root.archived; x: 2px; y: index * 60px + 18px; width: 16px; height: 20px; text: "⠿"; color: ShellPalette.text-tertiary; accessible-role: none; }
+            if root.drag-active && root.drag-target >= 0 && root.drag-target < root.rows.length: Rectangle { x: root.drag-child ? 80px + root.rows[root.drag-target].depth * 20px : 20px; y: root.drag-target * 60px; width: parent.width - self.x; height: 2px; background: ShellPalette.accent; }
+            }
+        }
+        if root.drag-id != "": Text { text: root.drag-target == root.rows.length ? "移动到计划根末尾" : root.drag-target < 0 || root.drag-target > root.rows.length ? "无效位置 · 松开取消" : (root.drag-child ? "移入：" : "插入到前面：") + root.rows[root.drag-target].title; color: ShellPalette.accent; }
+    }
+    if root.confirm-kind != "": Rectangle {
+        background: #00000055;
+        TouchArea { }
+        Rectangle {
+            width: 480px; height: 220px; x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+            background: ShellPalette.surface; border-radius: 12px;
+            VerticalLayout { padding: 24px; spacing: 16px;
+                Text { text: "确认操作"; color: ShellPalette.text-primary; font-size: 18px; font-weight: 600; }
+                Text { text: root.confirm-text; color: ShellPalette.text-secondary; wrap: word-wrap; }
+                HorizontalLayout { spacing: 8px;
+                    ActionButton { label: "取消"; activated => { root.confirm-kind = ""; root.action("repaint",""); } }
+                    if root.confirm-kind == "delete-node": ActionButton { label: "保留阶段内任务"; activated => { root.action("delete-keep",root.confirm-id); root.confirm-kind = ""; } }
+                    ActionButton { label: root.confirm-kind == "delete-node" ? "连带删除" : "确认"; danger: true; activated => {
+                        if (root.confirm-kind == "delete-node") { root.confirm-kind = "delete-cascade"; root.confirm-text = "再次确认：永久删除阶段及 " + root.confirm-total + " 个任务？此操作不可撤销。"; }
+                        else { root.action(root.confirm-kind,root.confirm-id); root.confirm-kind = ""; }
+                    } }
+                }
+            }
+        }
+    }
+    if root.form-open: Rectangle {
+        visible: root.confirm-kind == "";
+        background: #00000055;
+        TouchArea { }
+        Rectangle {
+            width: 520px; height: min(540px,parent.height - 24px); x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+            background: ShellPalette.surface; border-radius: 12px;
+            VerticalLayout { padding: 24px; spacing: 10px;
+                Text { text: root.form-kind == "import" ? "加入已有任务" : root.form-kind == "move" ? "移动任务" : root.form-kind == "plan-new" ? "新建计划" : root.form-kind == "plan-edit" ? "编辑计划" : root.form-kind == "stage-new" ? "新建阶段" : root.form-kind == "task-new" ? "添加任务" : "编辑节点"; color: ShellPalette.text-primary; font-size: 18px; font-weight: 600; }
+                if root.form-kind != "move" && root.form-kind != "import": LineEdit { text <=> root.form-title; placeholder-text: "名称"; enabled: !root.busy; accepted(value) => { root.save(root.form-kind,root.form-id,root.form-parent,root.form-title,root.form-description,root.form-start,root.form-end); } }
+                if root.form-kind == "import": VerticalLayout { spacing: 12px;
+                    Text { text: "选择已有独立任务，连同它的子任务加入指定任务或阶段下。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
+                    ComboBox { model: root.target-labels; current-index <=> root.target-choice; enabled: !root.busy; selected(value) => { root.form-id = root.targets[self.current-index].id; } }
+                }
+                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "task-new": Text { text: "描述（可选）"; color: ShellPalette.text-secondary; }
+                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "task-new": TextEdit { text <=> root.form-description; height: 120px; enabled: !root.busy; }
+                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "rename" || root.form-kind == "task-new" || root.form-kind == "stage-new": BoardDateField {
+                    text <=> root.form-start; label: "开始日期"; focus-key: "board:start"; seed: root.date-seed(root.form-start); today: root.date-seed(""); years: root.date-years; enabled: !root.busy;
+                    month-days(year, month, today) => { return root.month-days(year, month, today); }
+                    shift-day(date, offset) => { return root.shift-day(date, offset); }
+                    shift-month(date, offset) => { return root.shift-month(date, offset); }
+                    select-month(date, year, month) => { return root.select-month(date, year, month); }
+                    date-label(date, year) => { return root.date-label(date, year); }
+                }
+                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "rename" || root.form-kind == "task-new" || root.form-kind == "stage-new": BoardDateField {
+                    text <=> root.form-end; label: "结束日期"; focus-key: "board:end"; seed: root.date-seed(root.form-end); today: root.date-seed(""); years: root.date-years; enabled: !root.busy;
+                    month-days(year, month, today) => { return root.month-days(year, month, today); }
+                    shift-day(date, offset) => { return root.shift-day(date, offset); }
+                    shift-month(date, offset) => { return root.shift-month(date, offset); }
+                    select-month(date, year, month) => { return root.select-month(date, year, month); }
+                    date-label(date, year) => { return root.date-label(date, year); }
+                }
+                if root.form-kind == "move": VerticalLayout {
+                    spacing: 8px;
+                    Text { text: "选择目标计划和阶段或父任务，整棵子树一起移动。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
+                    ComboBox { model: root.plan-labels; current-index <=> root.plan-choice; enabled: !root.busy; selected(value) => { root.form-title = root.plans[self.current-index].id; root.target-choice = 0; root.form-parent = ""; root.action("targets",root.form-title); } }
+                    ComboBox { model: root.target-labels; current-index <=> root.target-choice; enabled: !root.busy; selected(value) => { root.form-parent = root.targets[self.current-index].id; } }
+                    Text { text: "遇到跨计划依赖时操作会拒绝，不会静默删除关系。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
+                }
+                if root.error != "": Text { text: root.error; color: ShellPalette.danger; wrap: word-wrap; }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout { spacing: 8px;
+                    ActionButton { label: "取消"; enabled: !root.busy; activated => { root.form-open = false; } }
+                    ActionButton { label: "保存"; primary: true; enabled: !root.busy; activated => { root.save(root.form-kind,root.form-id,root.form-parent,root.form-title,root.form-description,root.form-start,root.form-end); } }
+                }
+            }
+        }
+    }
+    menu := BoardContextMenu {
+        x: root.context-x; y: root.context-y; stage: root.context-row.stage;
+        subtask: root.context-row.task.is-child;
+        open-version: root.context-version;
+        chosen(kind) => {
+            if (!root.busy && !root.archived) {
+                if (kind == "add-child" && (root.context-row.stage || !root.context-row.task.is-child)) { root.begin("task-new", "", root.context-row.id); }
+                else if (kind == "import" && (root.context-row.stage || !root.context-row.task.is-child)) { root.begin("import", "", root.context-row.id); }
+                else if (kind == "move") { root.begin("move", root.context-row.id, ""); }
+                else if (kind == "delete") {
+                    if (root.context-row.stage) { root.delete-row(root.context-row); }
+                    else { root.action("delete-task", root.context-row.id); }
+                }
+                else { root.action(kind, root.context-row.id); }
+            }
+        }
+    }
+}

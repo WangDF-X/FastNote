@@ -1,0 +1,17 @@
+import { TaskRowData, InfoPart } from "../tasks/types.slint";
+
+export struct BoardRow {
+    id: string,
+    title: string,
+    subtitle: string,
+    info: [InfoPart],
+    depth: int,
+    stage: bool,
+    expanded: bool,
+    children: bool,
+    task: TaskRowData,
+    direct-count: int,
+    total-count: int,
+}
+
+export struct BoardChoice { id: string, label: string }

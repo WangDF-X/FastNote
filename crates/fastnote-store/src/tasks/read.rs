@@ -25,9 +25,10 @@ const COLUMNS: &str = "t.id, t.plan_id, t.parent_id, t.kind, t.title, {descripti
     (SELECT count(*) FROM task_dependencies d WHERE d.task_id=t.id),
     (SELECT count(*) FROM task_dependencies d JOIN tasks pre ON pre.id=d.depends_on_task_id
         WHERE d.task_id=t.id AND pre.status<>'done'),
-    COALESCE(p.status='archived',0), {descendants}, t.start_time, t.due_time";
+    COALESCE(p.status='archived',0), {descendants}, t.start_time, t.due_time,
+    (SELECT title FROM tasks pt WHERE pt.id=t.parent_id AND pt.kind='task')";
 
-fn columns(detail: bool) -> String {
+pub(crate) fn columns(detail: bool) -> String {
     COLUMNS
         .replace("{description}", if detail { "t.description" } else { "''" })
         .replace(
@@ -46,7 +47,7 @@ fn columns(detail: bool) -> String {
 // 分组/排序仅需标量字段；关系子查询延后为已选 200–1000 条执行，避免对全部历史求计数。
 const CANDIDATE_COLUMNS: &str = "t.id,t.plan_id,t.parent_id,t.kind,t.title,'',t.status,t.priority,
     t.start_date,t.due_date,t.completed_at,t.status_changed_at,t.sort_order,t.created_at,t.updated_at,
-    NULL,NULL,0,0,0,0,0,0,t.start_time,t.due_time";
+    NULL,NULL,0,0,0,0,0,0,t.start_time,t.due_time,NULL";
 
 pub(super) fn today(
     connection: &Connection,
@@ -189,7 +190,7 @@ fn optional_time(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<NaiveTi
         .transpose()
 }
 
-fn decode(row: &Row<'_>) -> rusqlite::Result<(Task, TaskContext)> {
+pub(crate) fn decode(row: &Row<'_>) -> rusqlite::Result<(Task, TaskContext)> {
     let status = row
         .get_ref(6)?
         .as_str_or_null()?
@@ -226,6 +227,7 @@ fn decode(row: &Row<'_>) -> rusqlite::Result<(Task, TaskContext)> {
         TaskContext {
             plan_name: row.get(15)?,
             stage_name: row.get(16)?,
+            parent_title: row.get(25)?,
             child_total: row.get(17)?,
             child_done: row.get(18)?,
             dependency_count: row.get(19)?,

@@ -77,6 +77,21 @@ pub(super) fn replace(
     if current.task != *expected {
         return Err(TaskError::Conflict.into());
     }
+    if task.status != expected.status
+        && task.status != Some(TaskStatus::Done)
+        && expected.status != Some(TaskStatus::Done)
+    {
+        if let Some(parent) = task.parent_id {
+            let is_task: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM tasks WHERE id=?1 AND kind='task')",
+                [parent.to_string()],
+                |row| row.get(0),
+            )?;
+            if is_task {
+                return Err(TaskError::Conflict.into());
+            }
+        }
+    }
     tx.execute(
         "UPDATE tasks SET title=?2,description=?3,status=?4,priority=?5,
         start_date=?6,due_date=?7,completed_at=?8,status_changed_at=?9,updated_at=?10,
@@ -101,6 +116,18 @@ pub(super) fn replace(
         tx.execute("UPDATE reminders SET state='paused',next_fire_at=NULL,revision=revision+1,updated_at=?2
             WHERE task_id=?1 AND state='active'", params![task.id.to_string(), task.updated_at.to_rfc3339()])?;
     }
+    if task.status != expected.status {
+        if task.status != Some(TaskStatus::Done) {
+            super::parents::follow(&tx, &[task.id], task.updated_at)?;
+        }
+        super::parents::update(&tx, task.parent_id, task.updated_at)?;
+    }
+    if let Some(plan) = task.plan_id {
+        tx.execute(
+            "UPDATE plans SET updated_at=?2 WHERE id=?1",
+            params![plan.to_string(), task.updated_at.to_rfc3339()],
+        )?;
+    }
     tx.commit()?;
     Ok(())
 }
@@ -109,6 +136,7 @@ pub(super) fn delete(
     connection: &mut Connection,
     id: TaskId,
     cascade: bool,
+    now: Option<fastnote_core::DateTime<fastnote_core::Utc>>,
 ) -> Result<Vec<TaskId>, TaskStoreError> {
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     check_write_version(&tx)?;
@@ -138,7 +166,22 @@ pub(super) fn delete(
     if !cascade && ids.len() > 1 {
         return Err(TaskError::HasChildren.into());
     }
+    for id in &ids {
+        tx.execute(
+            "DELETE FROM app_settings WHERE key=?1",
+            [format!("spike.board.expanded.{id}")],
+        )?;
+    }
     tx.execute("DELETE FROM tasks WHERE id=?1", [id.to_string()])?;
+    if let Some(now) = now {
+        super::parents::update(&tx, detail.task.parent_id, now)?;
+        if let Some(plan) = detail.task.plan_id {
+            tx.execute(
+                "UPDATE plans SET updated_at=?2 WHERE id=?1",
+                params![plan.to_string(), now.to_rfc3339()],
+            )?;
+        }
+    }
     tx.commit()?;
     Ok(ids)
 }

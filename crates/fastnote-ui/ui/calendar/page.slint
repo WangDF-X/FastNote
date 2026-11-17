@@ -47,18 +47,20 @@ export component CalendarPage inherits Rectangle {
                 label: root.week-mode ? "上周" : "上月";
                 icon: @image-url("../../../../ui/icons/arrow-left.svg");
                 with-icon: true;
+                ghost: true;
                 icon-rotation: 0deg;
                 activated => { root.action("previous"); }
             }
-            ActionButton { label: "今天"; width: 64px; activated => { root.action("today"); } }
+            ActionButton { label: "今天"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/today.svg"); activated => { root.action("today"); } }
             next-button := ActionButton {
                 label: root.week-mode ? "下周" : "下月";
                 icon: @image-url("../../../../ui/icons/arrow-left.svg");
                 with-icon: true;
+                ghost: true;
                 icon-rotation: 180deg;
                 activated => { root.action("next"); }
             }
-            ActionButton { label: root.week-mode ? "月视图" : "周视图"; width: 80px; activated => { root.action("mode"); } }
+            ActionButton { label: root.week-mode ? "月视图" : "周视图"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/calendar.svg"); activated => { root.action("mode"); } }
         }
         HorizontalLayout {
             height: 20px;
@@ -83,7 +85,7 @@ export component CalendarPage inherits Rectangle {
                     background: TaskStyle.row-background(0, true, false, false);
                     border-width: 1px; border-color: CalendarStyle.status-color(0, true);
                 }
-                Text { text: "逾期"; color: ShellPalette.text-secondary; font-family: TaskStyle.font-family; font-size: TaskStyle.caption; }
+                Text { text: "逾期"; color: TaskStyle.row-danger; font-family: TaskStyle.font-family; font-size: TaskStyle.caption; }
             }
             Rectangle { horizontal-stretch: 1; background: transparent; }
         }

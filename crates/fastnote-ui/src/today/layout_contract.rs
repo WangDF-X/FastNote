@@ -9,7 +9,7 @@ fn test_task_row_stretches_title_instead_of_centering_a_zero_width_body() {
         .any(|line| line.trim() == "alignment: center;"));
     let body = source.split_once("body := Rectangle {").unwrap().1;
     assert!(body.contains("horizontal-stretch: 1;"));
-    assert!(body.contains("min-width: 180px;"));
+    assert!(body.contains("min-width: 0px;"));
     assert!(body.contains("preferred-width: 320px;"));
     assert!(body.contains("text: root.data.title;"));
     let focus = body.split_once("body-keyboard := FocusScope {").unwrap().1;

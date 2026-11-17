@@ -43,7 +43,7 @@ export component TaskIconButton inherits Rectangle {
         }
     }
     if !root.checkbox && (root.glyph == "" || root.glyph-with-icon): Image {
-        x: 8px; y: 8px; width: 16px; height: 16px;
+        x: root.glyph-with-icon ? 8px : (parent.width - 16px) / 2; y: 8px; width: 16px; height: 16px;
         source: root.icon;
         colorize: root.enabled && root.dismiss && (mouse.has-hover || mouse.pressed) ? ShellPalette.danger : root.foreground;
     }

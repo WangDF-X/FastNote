@@ -79,7 +79,9 @@ impl<'a, R: TaskRepository, C: TaskClock> TaskService<'a, R, C> {
             }
             Command::DeleteTask { id, cascade } => {
                 let detail = self.editable(id)?;
-                let affected = self.repository.delete_task(id, cascade)?;
+                let affected = self
+                    .repository
+                    .delete_task_at(id, cascade, self.clock.now())?;
                 let mut result = changed(affected, detail.task.plan_id, true);
                 result.events.push(AppEvent::NotesChanged);
                 Ok(result)
@@ -128,6 +130,13 @@ impl<'a, R: TaskRepository, C: TaskClock> TaskService<'a, R, C> {
                 self.repository.complete_today_projection(&mut view)?;
                 for section in &mut view.sections {
                     for task in &mut section.items {
+                        task.is_blocked = task.context.blocking_count > 0;
+                    }
+                }
+                // D-TODAY-10：展开的子任务与父任务共用同一逾期/阻塞派生。
+                for group in &mut view.children {
+                    for task in &mut group.items {
+                        derive_task_summary(task, date, &self.clock);
                         task.is_blocked = task.context.blocking_count > 0;
                     }
                 }

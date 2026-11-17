@@ -1,0 +1,110 @@
+import { LineEdit } from "std-widgets.slint";
+import { ShellPalette } from "../palette.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { TaskSelect } from "task-select.slint";
+import { TaskStyle } from "task-style.slint";
+
+/// 一行「标签 + 选择器 + 精简提示」。
+component MoveField inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <[string]> model;
+    in property <int> current-index;
+    in property <bool> enabled: true;
+    in property <string> focus-key;
+    callback selected(int);
+    spacing: 4px;
+    Text { text: root.label; color: ShellPalette.text-primary; font-size: TaskStyle.body; font-family: TaskStyle.font-family; font-weight: 600; }
+    TaskSelect {
+        model: root.model; current-index: root.current-index; enabled: root.enabled;
+        label: root.label; focus-key: root.focus-key;
+        selected(index) => { root.selected(index); }
+    }
+    Text { text: root.hint; color: ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; wrap: word-wrap; }
+}
+
+/// D-TASK-02：今日任务、计划板和任务详情共用的「移动任务」窗口；三级选择默认全部为空。
+export component MoveTaskDialog inherits Rectangle {
+    in property <string> task-title;
+    in property <[string]> plan-labels;
+    in property <[string]> stage-labels;
+    in property <[string]> parent-labels;
+    in property <int> plan-index;
+    in property <int> stage-index;
+    in property <int> parent-index;
+    in property <string> plan-hint;
+    in property <string> stage-hint;
+    in property <string> parent-hint;
+    in property <bool> stage-enabled;
+    in property <bool> parent-enabled;
+    in property <string> preview;
+    in property <string> error;
+    /// 大于 0 表示移动会让这些前置任务关系失效，需要用户确认。
+    in property <int> dependency-count;
+    in property <bool> busy;
+    callback plan-chosen(int);
+    callback stage-chosen(int);
+    callback parent-chosen(int);
+    callback confirmed();
+    callback detach-confirmed();
+    callback cancelled();
+
+    background: ShellPalette.overlay;
+    forward-focus: keys;
+    TouchArea { clicked => { if (!root.busy) { root.cancelled(); } } }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && !root.busy) { root.cancelled(); return accept; }
+            return reject;
+        }
+        card := Rectangle {
+            width: min(460px, parent.width - 48px);
+            height: content.preferred-height + 48px;
+            x: (parent.width - self.width) / 2; y: max(24px, (parent.height - self.height) / 2);
+            background: ShellPalette.surface;
+            border-width: 1px; border-color: ShellPalette.border; border-radius: TaskStyle.card-radius;
+            TouchArea { }
+            content := VerticalLayout {
+                padding: 24px; spacing: 14px;
+                Text { text: "移动任务"; color: ShellPalette.text-primary; font-size: 18px; font-weight: 600; font-family: TaskStyle.font-family; }
+                Text { text: root.task-title; color: ShellPalette.text-secondary; font-size: TaskStyle.body; font-family: TaskStyle.font-family; overflow: elide; }
+                MoveField {
+                    label: "所属计划"; hint: root.plan-hint; model: root.plan-labels; current-index: root.plan-index;
+                    enabled: !root.busy && root.dependency-count == 0; focus-key: "move:plan";
+                    selected(index) => { root.plan-chosen(index); }
+                }
+                MoveField {
+                    label: "所属阶段"; hint: root.stage-hint; model: root.stage-labels; current-index: root.stage-index;
+                    enabled: !root.busy && root.stage-enabled && root.dependency-count == 0; focus-key: "move:stage";
+                    selected(index) => { root.stage-chosen(index); }
+                }
+                MoveField {
+                    label: "父任务"; hint: root.parent-hint; model: root.parent-labels; current-index: root.parent-index;
+                    enabled: !root.busy && root.parent-enabled && root.dependency-count == 0; focus-key: "move:parent";
+                    selected(index) => { root.parent-chosen(index); }
+                }
+                Rectangle { height: 1px; background: ShellPalette.border; }
+                Text { text: "将移动到：" + root.preview; color: ShellPalette.text-primary; font-size: TaskStyle.body; font-family: TaskStyle.font-family; wrap: word-wrap; }
+                if root.dependency-count > 0: Text {
+                    text: "移动后将解除 " + root.dependency-count + " 条前置任务关系（前置任务只在同一计划内有效）。确认后才会执行。";
+                    color: TaskStyle.info-warning; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; wrap: word-wrap;
+                }
+                if root.error != "": Text {
+                    text: root.error; color: ShellPalette.danger; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px; alignment: end;
+                    ActionButton { label: "取消"; enabled: !root.busy; activated => { root.cancelled(); } }
+                    if root.dependency-count == 0: ActionButton {
+                        label: root.busy ? "正在移动…" : "移动"; primary: true; enabled: !root.busy;
+                        activated => { root.confirmed(); }
+                    }
+                    if root.dependency-count > 0: ActionButton {
+                        label: "解除关系并移动"; primary: true; enabled: !root.busy;
+                        activated => { root.detach-confirmed(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -99,7 +99,7 @@ export component CalendarDayPanel inherits Rectangle {
                             background: ShellPalette.canvas;
                             Text {
                                 text: section.total;
-                                color: ShellPalette.text-secondary;
+                                color: section.kind == 3 ? TaskStyle.row-success : ShellPalette.text-secondary;
                                 font-family: TaskStyle.font-family;
                                 font-size: TaskStyle.caption;
                                 font-weight: 600;

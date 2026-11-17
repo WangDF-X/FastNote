@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use fastnote_core::{
@@ -16,23 +17,28 @@ pub struct TodayPresenter {
     rows: [Rc<VecModel<TaskRowData>>; 4],
 }
 
+/// 安装所有日期时间选择器共享的年/时/分模型与月历回调。
+///
+/// 今日任务、日历、计划板的选择器都复用这些回调；它们必须随主窗创建，
+/// 不能依赖今日页是否已挂载，否则从其他页面打开选择器时月历为空白。
+pub(crate) fn install_picker_support(window: &MainWindow) {
+    window.set_task_hours(ModelRc::new(VecModel::from(time_labels(24))));
+    window.set_task_minutes(ModelRc::new(VecModel::from(time_labels(60))));
+    window.set_task_years(ModelRc::new(VecModel::from(year_labels())));
+    window.on_task_calendar_month(|year, month, today| {
+        ModelRc::new(VecModel::from(calendar::month_days(year, month, today)))
+    });
+    window.on_task_calendar_day(calendar::move_day);
+    window.on_task_calendar_month_move(calendar::move_month);
+    window.on_task_calendar_select_month(calendar::select_month);
+    window.on_task_date_label(|date, year| display_date(date.as_str(), year).into());
+}
+
 impl TodayPresenter {
     /// 在 UI 线程为主窗口安装空模型。
     pub fn new(window: &MainWindow) -> Self {
         let sections = Rc::new(VecModel::default());
         window.set_today_sections(ModelRc::from(sections.clone()));
-        window.set_task_hours(ModelRc::new(VecModel::from(time_labels(24))));
-        window.set_task_minutes(ModelRc::new(VecModel::from(time_labels(60))));
-        window.set_task_years(ModelRc::new(VecModel::from(year_labels())));
-        window.on_task_calendar_month(|year, month, today| {
-            ModelRc::new(VecModel::from(calendar::month_days(year, month, today)))
-        });
-        window.on_task_calendar_day(calendar::move_day);
-        window.on_task_calendar_month_move(calendar::move_month);
-        window.on_task_calendar_select_month(calendar::select_month);
-        window.on_task_date_label(|date, current_year| {
-            display_date(date.as_str(), current_year).into()
-        });
         Self {
             sections,
             rows: std::array::from_fn(|_| Rc::new(VecModel::default())),
@@ -68,11 +74,7 @@ impl TodayPresenter {
             present[index] = true;
             sync_model(
                 &self.rows[index],
-                section
-                    .items
-                    .iter()
-                    .map(|task| row_data(task, current_year))
-                    .collect(),
+                section_rows(&section.items, view, current_year),
             );
             let remaining = section.total.saturating_sub(section.items.len() as u32);
             let can_load_more = section.has_more && section.items.len() < 1000;
@@ -107,6 +109,38 @@ impl TodayPresenter {
         window.set_today_overdue_count(number(view.overdue_count));
         window.set_today_completed_count(number(view.completed_today_count));
     }
+}
+
+fn section_rows(items: &[TaskSummary], view: &TodayView, current_year: i32) -> Vec<TaskRowData> {
+    let children: HashMap<_, _> = view
+        .children
+        .iter()
+        .map(|group| (group.parent, &group.items))
+        .collect();
+    let mut rows = Vec::new();
+    // 阶段不是任务父级；真正的子任务只能通过父任务展开显示。
+    for task in items
+        .iter()
+        .filter(|task| task.context.parent_title.is_none())
+    {
+        let mut stack = vec![(task, 0i32)];
+        let mut path = HashSet::new();
+        while let Some((task, depth)) = stack.pop() {
+            if !path.insert(task.id) {
+                continue;
+            }
+            let mut row = row_data(task, current_year);
+            row.depth = depth;
+            row.expanded = children.contains_key(&task.id);
+            rows.push(row);
+            if let Some(group) = children.get(&task.id) {
+                for child in group.iter().rev() {
+                    stack.push((child, depth.saturating_add(1)));
+                }
+            }
+        }
+    }
+    rows
 }
 
 fn number(value: u32) -> i32 {
@@ -147,8 +181,8 @@ pub fn task_status_index(status: Option<TaskStatus>) -> i32 {
     }
 }
 
-/// 今日列表与日历共用的状态、日期及关联信息投影，不重新判定派生标记。
-pub(crate) fn row_data(task: &TaskSummary, current_year: i32) -> TaskRowData {
+/// 今日任务、日历与计划板共用的状态、日期及关联信息投影，不重新判定派生标记。
+pub fn row_data(task: &TaskSummary, current_year: i32) -> TaskRowData {
     let mut metadata = Vec::new();
     let dates = schedule_label(
         task.start_date,
@@ -200,13 +234,8 @@ pub(crate) fn row_data(task: &TaskSummary, current_year: i32) -> TaskRowData {
         }
         .into(),
         metadata: metadata.join(" · ").into(),
-        today_context: task
-            .context
-            .plan_name
-            .as_ref()
-            .map(|name| format!("所属计划：{name}"))
-            .unwrap_or_default()
-            .into(),
+        info: slint::ModelRc::new(slint::VecModel::from(super::info::task_info(task))),
+        today_context: super::info::belonging(&task.context).into(),
         blocking_label: if task.context.blocking_count > 0 {
             format!("{} 个前置任务未完成", task.context.blocking_count)
         } else {
@@ -233,6 +262,10 @@ pub(crate) fn row_data(task: &TaskSummary, current_year: i32) -> TaskRowData {
             .into(),
         overdue: task.is_overdue,
         read_only: task.context.read_only,
+        depth: 0,
+        expandable: task.context.child_total > 0,
+        expanded: false,
+        is_child: task.context.parent_title.is_some(),
     }
 }
 
@@ -247,10 +280,12 @@ fn section_label(kind: TodaySectionKind) -> &'static str {
 
 /// 共享详情的已有计划/子任务/依赖说明，不呈现未实现的选择器。
 pub fn task_context_label(detail: &TaskDetail) -> String {
-    let mut parts = vec![format!(
-        "所属计划：{}",
-        detail.context.plan_name.as_deref().unwrap_or("独立任务")
-    )];
+    let belonging = super::info::belonging(&detail.context);
+    let mut parts = vec![if belonging.is_empty() {
+        "独立任务".into()
+    } else {
+        belonging
+    }];
     if detail.context.child_total > 0 {
         parts.push(format!(
             "子任务：{}/{} 已完成",
@@ -304,6 +339,66 @@ mod tests {
         summary.is_overdue = true;
         assert!(row_data(&summary, 2026).overdue);
         assert!(row_data(&summary, 2026).metadata.contains("已逾期"));
+    }
+
+    #[test]
+    fn test_children_only_appear_under_expanded_parent() {
+        let make = |id: &str, title: &str| {
+            let task = Task::new(
+                id.parse().unwrap(),
+                title.to_owned(),
+                "2026-11-03T12:00:00Z".parse().unwrap(),
+            )
+            .unwrap();
+            TaskSummary::from_task(&task, TaskContext::default())
+        };
+        let mut parent = make("019a0fff-aaaa-7000-8000-000000000001", "父");
+        parent.context.child_total = 1;
+        let mut child = make("019a0fff-aaaa-7000-8000-000000000002", "子");
+        child.parent_id = Some(parent.id);
+        child.context.parent_title = Some(parent.title.clone());
+        let view = TodayView {
+            date: "2026-11-03".parse().unwrap(),
+            evaluated_at: "2026-11-03T12:00:00".parse().unwrap(),
+            next_overdue_at: None,
+            sections: vec![
+                fastnote_core::TodaySection {
+                    kind: TodaySectionKind::Focus,
+                    items: vec![parent.clone()],
+                    collapsed_default: false,
+                    total: 1,
+                    has_more: false,
+                },
+                fastnote_core::TodaySection {
+                    kind: TodaySectionKind::Later,
+                    items: vec![child.clone()],
+                    collapsed_default: false,
+                    total: 1,
+                    has_more: false,
+                },
+            ],
+            open_count: 0,
+            overdue_count: 0,
+            completed_today_count: 0,
+            children: vec![fastnote_core::TodayChildren {
+                parent: parent.id,
+                items: vec![child.clone()],
+            }],
+        };
+        let rows = section_rows(&[child.clone(), parent.clone()], &view, 2026);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].title, "父");
+        assert!(rows[0].expanded && rows[0].expandable);
+        assert_eq!(rows[1].title, "子");
+        assert_eq!(rows[1].depth, 1);
+        assert!(rows[1].is_child);
+        assert!(section_rows(&[child.clone()], &view, 2026).is_empty());
+        let mut collapsed = view;
+        collapsed.children.clear();
+        assert!(section_rows(&[child], &collapsed, 2026).is_empty());
+        let rows = section_rows(&[parent], &collapsed, 2026);
+        assert!(!rows[0].expanded);
+        assert!(rows[0].expandable);
     }
 
     #[test]
@@ -364,12 +459,12 @@ mod tests {
         summary.context.plan_name = Some("假计划".to_owned());
         assert_eq!(
             row_data(&summary, 2026).metadata.as_str(),
-            "11-03 09:05 → 11-04 15:31 · 假计划"
+            "11-03 09:05 ~ 11-04 15:31 · 假计划"
         );
         let row = row_data(&summary, 2026);
         assert_eq!(row.start_label, "11/03 09:05");
         assert_eq!(row.due_label, "11/04 15:31");
-        assert_eq!(row.today_context, "所属计划：假计划");
+        assert_eq!(row.today_context, "假计划");
         summary.start_date = None;
         assert_eq!(row_data(&summary, 2026).start_label, "");
         summary.context.blocking_count = 12;

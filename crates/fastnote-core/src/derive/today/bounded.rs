@@ -132,6 +132,7 @@ impl<'a, C: TaskClock> TodayCollector<'a, C> {
             open_count: 0,
             overdue_count: self.overdue_count,
             completed_today_count: self.totals[Kind::CompletedToday as usize],
+            children: Vec::new(),
         };
         for (kind, group) in Kind::ALL.into_iter().zip(self.groups) {
             let total = self.totals[kind as usize];

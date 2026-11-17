@@ -5,12 +5,17 @@ slint::include_modules!();
 mod calendar;
 mod desktop;
 mod feedback;
+mod info;
 mod shell;
 mod theme;
 mod today;
 
 #[cfg(test)]
+mod board_contract;
+#[cfg(test)]
 mod note_save_contract;
+#[cfg(test)]
+mod task_visual_contract;
 
 pub use calendar::{cell_preview, day_sections, CellPreview};
 pub use desktop::storage_message;
@@ -23,9 +28,10 @@ pub use feedback::toast::{
     PushOutcome, ToastAction, ToastItem, ToastKind, ToastQueue, ToastRequest, DEDUP_WINDOW_MS,
     MAX_VISIBLE_TOASTS,
 };
+pub use info::{info_danger, info_success, info_text, info_warning};
 pub use shell::{run, NavigationIssue, RetainedFeedback, ShellHandle, ShellUpdate, ShellView};
 pub use theme::apply_theme;
 pub use today::{
-    task_context_label, task_datetime_seed, task_error_message, task_status_index,
+    task_context_label, task_datetime_seed, task_error_message, task_row_data, task_status_index,
     TaskDateTimeSeed, TodayPresenter,
 };

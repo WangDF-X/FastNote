@@ -13,6 +13,7 @@ fn session() -> TaskSession {
         open_count: 2,
         overdue_count: 0,
         completed_today_count: 1,
+        children: Vec::new(),
         sections: vec![
             TodaySection {
                 kind: TodaySectionKind::Unscheduled,

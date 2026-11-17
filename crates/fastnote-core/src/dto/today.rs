@@ -114,6 +114,15 @@ pub struct TodaySection {
     pub has_more: bool,
 }
 
+/// 已展开父任务的全部直接子任务；不受分组、状态或日期影响。
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TodayChildren {
+    /// 父任务。
+    pub parent: crate::TaskId,
+    /// 按同级顺序排列的直接子任务。
+    pub items: Vec<TaskSummary>,
+}
+
 /// 今日视图由 core 统一组装，统计不受折叠/分页影响。
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TodayView {
@@ -131,4 +140,6 @@ pub struct TodayView {
     pub overdue_count: u32,
     /// 本地今日完成数量。
     pub completed_today_count: u32,
+    /// 当前可见任务中已展开者的子任务（D-TODAY-10），不参与分组与计数。
+    pub children: Vec<TodayChildren>,
 }

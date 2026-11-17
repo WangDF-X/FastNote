@@ -45,6 +45,7 @@ pub(super) struct PendingWrite {
 }
 
 pub(super) struct Runtime {
+    pub board: RefCell<super::board::BoardSession>,
     pub ui: RefCell<Option<UiSession>>,
     pub ui_epoch: Cell<UiEpoch>,
     pub ui_lease: RefCell<UiLease>,
@@ -177,6 +178,7 @@ impl Runtime {
             drag: RefCell::new(None),
             next_id: Cell::new(1),
             pending: RefCell::new(HashMap::new()),
+            board: RefCell::new(super::board::BoardSession::default()),
             tasks: RefCell::new(TaskSession::new()),
             calendar: RefCell::new(super::calendar::CalendarSession::default()),
             today_dirty: Cell::new(true),
@@ -215,6 +217,7 @@ impl Runtime {
         self.check_ui_lease();
         while let Some(reply) = self.worker.try_reply() {
             match reply {
+                Reply::Board { id, result } => self.board_reply(id, result),
                 Reply::Loaded(result) => self.loaded(result),
                 Reply::Saved { id, result } => self.saved(id, result),
                 Reply::Executed { id, result } => self.task_executed(id, result),

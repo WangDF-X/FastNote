@@ -123,10 +123,16 @@ impl Runtime {
 
     /// 快速输入与日期弹层未提交时不自动建任务或丢输入，只阻止正常收起/离开。
     pub(in crate::desktop) fn transient_input_blocks_close(&self) -> bool {
+        if self.board.borrow().pending.is_some() {
+            self.notice(ToastKind::Info, "计划板操作正在保存，请稍候。");
+            return true;
+        }
         let message = self
             .with_ui(|ui| {
                 let window = ui.shell.component();
-                if window.get_task_picker_open() {
+                if window.get_board_modal_open() {
+                    Some("请先保存或取消计划板中的操作。")
+                } else if window.get_task_picker_open() {
                     Some("请先确认或取消日期选择。")
                 } else if !window.get_task_quick_title().is_empty() {
                     Some("快速添加中有未提交输入，请先添加任务或按 Esc 清空。")
@@ -153,6 +159,9 @@ impl Runtime {
             return;
         }
         self.tasks.borrow_mut().cancel_confirmation(command);
+        if command.starts_with("task:status-confirm:") && self.board_page_visible() {
+            self.paint_board();
+        }
         if command == "desktop:force-quit" {
             self.force_allowed.set(false);
         }

@@ -1,8 +1,9 @@
 //! 设置与任务共享 SqliteSettings 的同一写连接，不打开第二个数据库。
 
 mod error;
+mod parents;
 pub(crate) mod preferences;
-mod read;
+pub(crate) mod read;
 mod snapshot;
 mod write;
 
@@ -58,6 +59,14 @@ impl TaskRepository for SqliteSettings {
     }
 
     fn delete_task(&mut self, id: TaskId, cascade: bool) -> Result<Vec<TaskId>, TaskStoreError> {
-        write::delete(&mut self.connection, id, cascade)
+        write::delete(&mut self.connection, id, cascade, None)
+    }
+    fn delete_task_at(
+        &mut self,
+        id: TaskId,
+        cascade: bool,
+        now: fastnote_core::DateTime<fastnote_core::Utc>,
+    ) -> Result<Vec<TaskId>, TaskStoreError> {
+        write::delete(&mut self.connection, id, cascade, Some(now))
     }
 }
