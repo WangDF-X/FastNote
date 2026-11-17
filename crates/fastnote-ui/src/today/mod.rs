@@ -7,8 +7,8 @@ mod presentation;
 mod summary;
 
 pub use datetime::{task_datetime_seed, TaskDateTimeSeed};
-pub(crate) use presentation::row_data;
 pub use presentation::row_data as task_row_data;
+pub(crate) use presentation::{install_picker_support, row_data};
 pub use presentation::{task_context_label, task_error_message, task_status_index, TodayPresenter};
 
 #[cfg(test)]

@@ -16,23 +16,28 @@ pub struct TodayPresenter {
     rows: [Rc<VecModel<TaskRowData>>; 4],
 }
 
+/// 安装所有日期时间选择器共享的年/时/分模型与月历回调。
+///
+/// 今日任务、日历、计划板的选择器都复用这些回调；它们必须随主窗创建，
+/// 不能依赖今日页是否已挂载，否则从其他页面打开选择器时月历为空白。
+pub(crate) fn install_picker_support(window: &MainWindow) {
+    window.set_task_hours(ModelRc::new(VecModel::from(time_labels(24))));
+    window.set_task_minutes(ModelRc::new(VecModel::from(time_labels(60))));
+    window.set_task_years(ModelRc::new(VecModel::from(year_labels())));
+    window.on_task_calendar_month(|year, month, today| {
+        ModelRc::new(VecModel::from(calendar::month_days(year, month, today)))
+    });
+    window.on_task_calendar_day(calendar::move_day);
+    window.on_task_calendar_month_move(calendar::move_month);
+    window.on_task_calendar_select_month(calendar::select_month);
+    window.on_task_date_label(|date, year| display_date(date.as_str(), year).into());
+}
+
 impl TodayPresenter {
     /// 在 UI 线程为主窗口安装空模型。
     pub fn new(window: &MainWindow) -> Self {
         let sections = Rc::new(VecModel::default());
         window.set_today_sections(ModelRc::from(sections.clone()));
-        window.set_task_hours(ModelRc::new(VecModel::from(time_labels(24))));
-        window.set_task_minutes(ModelRc::new(VecModel::from(time_labels(60))));
-        window.set_task_years(ModelRc::new(VecModel::from(year_labels())));
-        window.on_task_calendar_month(|year, month, today| {
-            ModelRc::new(VecModel::from(calendar::month_days(year, month, today)))
-        });
-        window.on_task_calendar_day(calendar::move_day);
-        window.on_task_calendar_month_move(calendar::move_month);
-        window.on_task_calendar_select_month(calendar::select_month);
-        window.on_task_date_label(|date, current_year| {
-            display_date(date.as_str(), current_year).into()
-        });
         Self {
             sections,
             rows: std::array::from_fn(|_| Rc::new(VecModel::default())),
