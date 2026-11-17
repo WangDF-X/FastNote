@@ -29,6 +29,7 @@ impl ShellHandle {
         handle_action: impl FnMut(String) -> ShellUpdate + 'static,
     ) -> Result<Self, slint::PlatformError> {
         let window = MainWindow::new()?;
+        crate::today::install_picker_support(&window);
         initial.apply(&window);
         let shell = Rc::new(Shell {
             window: window.as_weak(),

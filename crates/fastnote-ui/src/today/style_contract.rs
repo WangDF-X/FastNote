@@ -327,6 +327,34 @@ fn test_year_sensitive_formatting_is_shared_without_replacing_raw_editor_dates()
 }
 
 #[test]
+fn test_picker_callbacks_are_installed_with_the_window_not_the_today_page() {
+    let presenter = include_str!("presentation.rs");
+    let (support, page) = presenter
+        .split_once("impl TodayPresenter {")
+        .expect("presenter impl");
+    let page = page.split("pub fn release").next().expect("presenter new");
+    for binding in [
+        "window.set_task_hours(",
+        "window.set_task_minutes(",
+        "window.set_task_years(",
+        "window.on_task_calendar_month(",
+        "window.on_task_calendar_day(",
+        "window.on_task_calendar_month_move(",
+        "window.on_task_calendar_select_month(",
+        "window.on_task_date_label(",
+    ] {
+        assert!(support.contains(binding), "{binding}");
+        assert!(!page.contains(binding), "{binding}");
+    }
+    let handle = include_str!("../shell/handle.rs");
+    let created = handle.find("MainWindow::new()?").expect("window creation");
+    let installed = handle
+        .find("crate::today::install_picker_support(&window);")
+        .expect("picker support install");
+    assert!(installed > created);
+}
+
+#[test]
 fn test_year_range_and_initial_focus_are_consistent_with_the_existing_date() {
     use super::calendar::{PICKER_FIRST_YEAR, PICKER_LAST_YEAR};
 
