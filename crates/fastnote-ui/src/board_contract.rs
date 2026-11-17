@@ -53,3 +53,36 @@ fn test_context_actions_bind_the_pointed_row_and_deletion_snapshot() {
     assert!(page.contains("root.action(\"delete-task\", root.context-row.id);"));
     assert!(include_str!("../ui/tasks/task-row.slint").contains("Key.Menu"));
 }
+
+#[test]
+fn test_import_is_available_for_tasks_and_stages_and_preserves_destination() {
+    let menu = include_str!("../ui/board/context-menu.slint");
+    assert_eq!(
+        menu.matches("label: \"加入已有任务\", action: \"import\"")
+            .count(),
+        2
+    );
+    let page = include_str!("../ui/board/page.slint");
+    assert!(page.contains("root.begin(\"import\", \"\", root.context-row.id);"));
+    assert!(!page.contains("root.begin(\"import\", \"\", \"\");"));
+    assert!(page.contains("root.form-parent = parent;"));
+    assert!(page.contains("root.save(root.form-kind,root.form-id,root.form-parent,"));
+    assert!(page.contains("root.height - 200px"));
+}
+
+#[test]
+fn test_top_right_add_control_combines_both_types_and_guards_archived_plans() {
+    let page = include_str!("../ui/board/page.slint");
+    let add = include_str!("../ui/board/add-button.slint");
+    assert_eq!(page.matches("BoardAddButton {").count(), 1);
+    assert!(page.contains("if root.plan-id != \"\" && !root.archived: BoardAddButton {"));
+    assert!(page.find("BoardAddButton {").unwrap() < page.find("text: root.heading;").unwrap());
+    assert!(!page.contains("label: \"＋ 添加任务\""));
+    assert!(!page.contains("label: \"＋ 添加阶段\""));
+    assert!(add.contains("private property <bool> stage: false;"));
+    assert!(add.contains("model: [\"添加任务\", \"添加阶段\"];"));
+    assert!(add.contains("root.stage = index == 1;"));
+    assert!(add.contains("root.activated(root.stage ? \"stage-new\" : \"task-new\");"));
+    assert!(add.contains("if (root.enabled)"));
+    assert!(page.contains("|| root.add-menu-open;"));
+}

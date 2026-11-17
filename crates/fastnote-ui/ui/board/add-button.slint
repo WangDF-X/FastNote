@@ -1,0 +1,42 @@
+import { ActionButton } from "../components/action-button.slint";
+import { TaskIconButton } from "../tasks/icon-button.slint";
+import { TaskSelectPopup } from "../tasks/select-popup.slint";
+import { ShellPalette } from "../palette.slint";
+
+/// 一个组合按钮：主区域执行当前添加类型，下拉区域切换类型并打开表单。
+export component BoardAddButton inherits Rectangle {
+    in property <bool> enabled: true;
+    out property <bool> menu-open: choices.is-open;
+    callback activated(string);
+    private property <bool> stage: false;
+    private property <int> active-index: 0;
+    width: 148px; height: 32px;
+    border-radius: 6px; background: ShellPalette.accent;
+    HorizontalLayout {
+        spacing: 0px; cross-axis-alignment: center;
+        ActionButton {
+            width: 116px; primary: true;
+            label: root.stage ? "添加阶段" : "添加任务";
+            icon: @image-url("../../../../ui/icons/plus.svg"); with-icon: true;
+            focus-key: "board:add"; enabled: root.enabled;
+            activated => { root.activated(root.stage ? "stage-new" : "task-new"); }
+        }
+        TaskIconButton {
+            icon: @image-url("../../../../ui/icons/chevron-down.svg");
+            foreground: ShellPalette.on-accent; label: "选择添加任务或阶段";
+            focus-key: "board:add-kind"; enabled: root.enabled;
+            activated => { root.active-index = root.stage ? 1 : 0; choices.show(); }
+        }
+    }
+    choices := TaskSelectPopup {
+        x: 0px; y: root.height + 4px;
+        model: ["添加任务", "添加阶段"];
+        selected-index: root.stage ? 1 : 0; active-index <=> root.active-index;
+        chosen(index) => {
+            if (root.enabled) {
+                root.stage = index == 1;
+                root.activated(root.stage ? "stage-new" : "task-new");
+            }
+        }
+    }
+}

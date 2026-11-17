@@ -12,12 +12,14 @@ export component BoardContextMenu inherits PopupWindow {
     private property <int> active-index: 0;
     private property <[BoardMenuItem]> items: root.stage ? [
         { label: "添加任务", action: "add-child", danger: false },
+        { label: "加入已有任务", action: "import", danger: false },
         { label: "编辑阶段", action: "rename", danger: false },
         { label: "上移", action: "up", danger: false },
         { label: "下移", action: "down", danger: false },
         { label: "删除阶段", action: "delete", danger: true }
     ] : [
         { label: "添加子任务", action: "add-child", danger: false },
+        { label: "加入已有任务", action: "import", danger: false },
         { label: "移动…", action: "move", danger: false },
         { label: "上移", action: "up", danger: false },
         { label: "下移", action: "down", danger: false },

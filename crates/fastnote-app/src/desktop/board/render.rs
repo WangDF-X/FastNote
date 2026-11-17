@@ -47,7 +47,7 @@ impl Runtime {
                     id: plan.id.to_string().into(),
                     title: plan.name.clone().into(),
                     subtitle: format!(
-                        "{} → {} · {progress}{risk}",
+                        "{} ~ {} · {progress}{risk}",
                         plan.start_date
                             .map(|d| d.to_string())
                             .unwrap_or_else(|| "未设开始日期".into()),
@@ -121,7 +121,7 @@ impl Runtime {
                     && (task.start_date.is_some() || task.due_date.is_some())
                 {
                     subtitle.push_str(&format!(
-                        " · {} → {}",
+                        " · {} ~ {}",
                         task.start_date
                             .map(|d| d.to_string())
                             .unwrap_or_else(|| "未设置".into()),
@@ -176,7 +176,12 @@ impl Runtime {
             }));
             let mut targets = vec![BoardChoice {
                 id: "".into(),
-                label: "根位置（不设置父任务）".into(),
+                label: if w.get_board_form_kind() == "import" {
+                    "请选择独立任务"
+                } else {
+                    "根位置（不设置父任务）"
+                }
+                .into(),
             }];
             for task in &state.snapshot.targets {
                 if w.get_board_form_kind() == "move" {
@@ -256,7 +261,7 @@ impl Runtime {
                     )
                 };
                 let dates = format!(
-                    "{} → {}",
+                    "{} ~ {}",
                     plan.start_date
                         .map(|d| d.to_string())
                         .unwrap_or_else(|| "未设开始日期".into()),

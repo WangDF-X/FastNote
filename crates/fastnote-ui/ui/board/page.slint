@@ -7,11 +7,13 @@ import { Date } from "std-widgets.slint";
 import { CalendarDayData } from "../tasks/types.slint";
 import { BoardTreeRow } from "row.slint";
 import { BoardContextMenu } from "context-menu.slint";
+import { BoardAddButton } from "add-button.slint";
 export { BoardRow }
 export { BoardChoice }
 
 export component BoardPage inherits Rectangle {
-    out property <bool> modal-open: root.form-open || root.confirm-kind != "" || root.drag-active || menu.is-open;
+    out property <bool> modal-open: root.form-open || root.confirm-kind != "" || root.drag-active || menu.is-open || root.add-menu-open;
+    private property <bool> add-menu-open;
     in property <[BoardRow]> rows;
     in property <string> heading;
     in property <string> description;
@@ -98,6 +100,11 @@ export component BoardPage inherits Rectangle {
             if root.plan-id != "" && !root.archived: ActionButton { label: "编辑计划"; enabled: !root.busy; activated => { root.begin("plan-edit", root.plan-id, ""); } }
             if root.plan-id != "": ActionButton { label: root.archived ? "恢复计划" : "归档计划"; enabled: !root.busy; activated => { if (root.archived) { root.action("restore",root.plan-id); } else if (root.plan-incomplete-count > 0) { root.ask("archive",root.plan-id,"仍有 " + root.plan-incomplete-count + " 个未完成任务。归档后计划只读，任务将从今日和日历隐藏。"); } else { root.action("archive",root.plan-id); } } }
             if root.plan-id != "" && root.archived: ActionButton { label: "删除计划"; danger: true; enabled: !root.busy; activated => { root.ask("delete-plan",root.plan-id,"永久删除计划及 " + root.plan-task-count + " 个任务和关联依赖？此操作不可撤销。"); } }
+            if root.plan-id != "" && !root.archived: BoardAddButton {
+                enabled: !root.busy;
+                changed menu-open => { root.add-menu-open = self.menu-open; }
+                activated(kind) => { root.begin(kind, "", ""); }
+            }
         }
         if root.plan-id != "": VerticalLayout {
             spacing: 6px;
@@ -108,13 +115,6 @@ export component BoardPage inherits Rectangle {
         }
         if root.error != "": Text { text: root.error; color: ShellPalette.danger; wrap: word-wrap; }
         if root.busy: Text { text: "正在保存或加载…"; color: ShellPalette.text-secondary; }
-        if root.plan-id != "" && !root.archived: HorizontalLayout {
-            spacing: 8px;
-            ActionButton { label: "＋ 添加任务"; enabled: !root.busy; activated => { root.begin("task-new", "", ""); } }
-            ActionButton { label: "＋ 添加阶段"; enabled: !root.busy; activated => { root.begin("stage-new", "", ""); } }
-            ActionButton { label: "加入已有任务"; enabled: !root.busy; activated => { root.begin("import", "", ""); } }
-            Rectangle { horizontal-stretch: 1; }
-        }
         list := ScrollView {
             vertical-stretch: 1;
             content-width: self.visible-width;
@@ -133,7 +133,7 @@ export component BoardPage inherits Rectangle {
                         if (!root.busy && !root.archived && root.plan-id != "") {
                             root.context-row = row;
                             root.context-x = clamp(item.absolute-position.x - root.absolute-position.x + x, 0px, max(0px, root.width - 200px));
-                            root.context-y = clamp(item.absolute-position.y - root.absolute-position.y + y, 0px, max(0px, root.height - 168px));
+                            root.context-y = clamp(item.absolute-position.y - root.absolute-position.y + y, 0px, max(0px, root.height - 200px));
                             root.context-version += 1; menu.show();
                         }
                     }
@@ -202,10 +202,10 @@ export component BoardPage inherits Rectangle {
             width: 520px; height: min(540px,parent.height - 24px); x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
             background: ShellPalette.surface; border-radius: 12px;
             VerticalLayout { padding: 24px; spacing: 10px;
-                Text { text: root.form-kind == "move" ? "移动任务" : root.form-kind == "plan-new" ? "新建计划" : root.form-kind == "plan-edit" ? "编辑计划" : root.form-kind == "stage-new" ? "新建阶段" : root.form-kind == "task-new" ? "添加任务" : "编辑节点"; color: ShellPalette.text-primary; font-size: 18px; font-weight: 600; }
+                Text { text: root.form-kind == "import" ? "加入已有任务" : root.form-kind == "move" ? "移动任务" : root.form-kind == "plan-new" ? "新建计划" : root.form-kind == "plan-edit" ? "编辑计划" : root.form-kind == "stage-new" ? "新建阶段" : root.form-kind == "task-new" ? "添加任务" : "编辑节点"; color: ShellPalette.text-primary; font-size: 18px; font-weight: 600; }
                 if root.form-kind != "move" && root.form-kind != "import": LineEdit { text <=> root.form-title; placeholder-text: "名称"; enabled: !root.busy; accepted(value) => { root.save(root.form-kind,root.form-id,root.form-parent,root.form-title,root.form-description,root.form-start,root.form-end); } }
                 if root.form-kind == "import": VerticalLayout { spacing: 12px;
-                    Text { text: "选择已有独立任务，连同它的子任务加入当前计划。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
+                    Text { text: "选择已有独立任务，连同它的子任务加入指定任务或阶段下。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
                     ComboBox { model: root.target-labels; current-index <=> root.target-choice; enabled: !root.busy; selected(value) => { root.form-id = root.targets[self.current-index].id; } }
                 }
                 if root.form-kind == "plan-new" || root.form-kind == "plan-edit": TextEdit { text <=> root.form-description; height: 120px; enabled: !root.busy; }
@@ -247,6 +247,7 @@ export component BoardPage inherits Rectangle {
         chosen(kind) => {
             if (!root.busy && !root.archived) {
                 if (kind == "add-child") { root.begin("task-new", "", root.context-row.id); }
+                else if (kind == "import") { root.begin("import", "", root.context-row.id); }
                 else if (kind == "move") { root.begin("move", root.context-row.id, ""); }
                 else if (kind == "delete") {
                     if (root.context-row.stage) { root.delete-row(root.context-row); }

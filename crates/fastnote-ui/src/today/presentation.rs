@@ -364,7 +364,7 @@ mod tests {
         summary.context.plan_name = Some("假计划".to_owned());
         assert_eq!(
             row_data(&summary, 2026).metadata.as_str(),
-            "11-03 09:05 → 11-04 15:31 · 假计划"
+            "11-03 09:05 ~ 11-04 15:31 · 假计划"
         );
         let row = row_data(&summary, 2026);
         assert_eq!(row.start_label, "11/03 09:05");

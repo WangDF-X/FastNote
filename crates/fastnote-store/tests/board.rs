@@ -314,3 +314,62 @@ fn test_board_status_does_not_reorder_unrelated_plans_or_independent_tasks() {
         before_independent
     );
 }
+
+#[test]
+fn test_import_independent_subtree_under_task_or_stage_preserves_schedule() {
+    for stage in [false, true] {
+        let (_dir, mut store) = fixture();
+        let destination = add(&mut store, None, "加入目标", stage);
+        let id: TaskId = "019a0fff-bbbb-7000-8000-000000000001".parse().unwrap();
+        let child_id: TaskId = "019a0fff-bbbb-7000-8000-000000000002".parse().unwrap();
+        let mut root = fastnote_core::Task::new(id, "已有独立任务".into(), now()).unwrap();
+        root.start_date = Some("2026-11-12".parse().unwrap());
+        root.start_time = Some("09:00:00".parse().unwrap());
+        root.due_date = Some("2026-11-13".parse().unwrap());
+        root.due_time = Some("18:00:00".parse().unwrap());
+        root.priority = fastnote_core::Priority::High;
+        store.insert_task(&root).unwrap();
+        let child = fastnote_core::Task::new(child_id, "已有子任务".into(), now()).unwrap();
+        store.insert_task(&child).unwrap();
+        run(
+            &mut store,
+            BoardCommand::Move {
+                id: child_id,
+                plan: None,
+                parent: Some(id),
+                before: None,
+                detach_dependencies: false,
+            },
+        );
+        run(
+            &mut store,
+            BoardCommand::Move {
+                id,
+                plan: Some(plan()),
+                parent: Some(destination),
+                before: None,
+                detach_dependencies: false,
+            },
+        );
+        let imported = store.task_detail(id).unwrap().unwrap().task;
+        let imported_child = store.task_detail(child_id).unwrap().unwrap().task;
+        assert_eq!(imported.parent_id, Some(destination));
+        assert_eq!(imported.plan_id, Some(plan()));
+        assert_eq!(imported.start_date, root.start_date);
+        assert_eq!(imported.start_time, root.start_time);
+        assert_eq!(imported.due_date, root.due_date);
+        assert_eq!(imported.due_time, root.due_time);
+        assert_eq!(imported.priority, root.priority);
+        assert_eq!(imported.status, root.status);
+        assert_eq!(imported_child.parent_id, Some(id));
+        assert_eq!(imported_child.plan_id, Some(plan()));
+        assert_eq!(imported_child.status, child.status);
+        let independent = store
+            .board_execute(BoardCommand::Targets(None), false, Some(plan()), now())
+            .unwrap();
+        assert!(!independent
+            .targets
+            .iter()
+            .any(|t| t.id == id || t.id == child_id));
+    }
+}

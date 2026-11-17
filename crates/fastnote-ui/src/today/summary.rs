@@ -11,7 +11,7 @@ pub(super) fn schedule_label(
     let start = start_date.map(|date| date_label(date, start_time, current_year));
     let due = due_date.map(|date| date_label(date, due_time, current_year));
     match (start, due) {
-        (Some(start), Some(due)) => format!("{start} → {due}"),
+        (Some(start), Some(due)) => format!("{start} ~ {due}"),
         (Some(date), None) | (None, Some(date)) => date,
         (None, None) => String::new(),
     }
@@ -78,11 +78,11 @@ mod tests {
                 Some("15:31:00".parse().unwrap()),
                 2026,
             ),
-            "11-03 09:05 → 2027-01-01 15:31"
+            "11-03 09:05 ~ 2027-01-01 15:31"
         );
         assert_eq!(
             schedule_label(start, None, due, None, 2026),
-            "11-03 → 2027-01-01"
+            "11-03 ~ 2027-01-01"
         );
     }
 
@@ -92,11 +92,11 @@ mod tests {
         let time = Some("15:31:00".parse().unwrap());
         assert_eq!(
             schedule_label(date, None, date, time, 2026),
-            "11-03 → 11-03 15:31"
+            "11-03 ~ 11-03 15:31"
         );
         assert_eq!(
             schedule_label(date, time, date, None, 2026),
-            "11-03 15:31 → 11-03"
+            "11-03 15:31 ~ 11-03"
         );
     }
 
@@ -123,15 +123,15 @@ mod tests {
         let due = Some("2027-01-01".parse().unwrap());
         assert_eq!(
             schedule_label(start, None, due, None, 2026),
-            "12-31 → 2027-01-01"
+            "12-31 ~ 2027-01-01"
         );
         assert_eq!(
             schedule_label(start, None, due, None, 2027),
-            "2026-12-31 → 01-01"
+            "2026-12-31 ~ 01-01"
         );
         assert_eq!(
             schedule_label(start, None, due, None, 2028),
-            "2026-12-31 → 2027-01-01"
+            "2026-12-31 ~ 2027-01-01"
         );
         assert_eq!(display_date("2026-12-31", 2027), "2026-12-31");
         assert_eq!(display_date("2027-01-01", 2027), "01-01");
