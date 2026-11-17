@@ -31,8 +31,16 @@ pub enum BoardCommand {
         plan: PlanId,
         parent: Option<TaskId>,
         title: String,
+        /// 任务纯文本描述；阶段必须为空。
+        description: String,
+        /// 可选开始日期，空字符串表示未设置。
+        start: String,
+        /// 可选结束日期，空字符串表示未设置。
+        end: String,
         stage: bool,
     },
+    /// 在任意任务（含独立任务）下添加子任务；归属与状态跟随父任务（D-TASK-01）。
+    AddChild { parent: TaskId, title: String },
     /// 修改节点标题。
     Rename(TaskId, String),
     /// 修改阶段的日期（仅日期，不带时分）。

@@ -1,0 +1,42 @@
+import { TaskRowData } from "types.slint";
+
+import { TaskRow } from "task-row.slint";
+import { TaskStyle } from "task-style.slint";
+
+/// D-TODAY-10：今日任务的父子行；展开箭头、缩进与共享任务行组合，业务判定由 Rust 投影完成。
+export component TaskTreeRow inherits Rectangle {
+    in property <TaskRowData> data;
+    in property <bool> selected: false;
+    in property <bool> enabled: true;
+    callback opened();
+    callback dates-requested();
+    callback toggled();
+    callback deleted();
+    callback priority-changed();
+    callback status-changed(int);
+    callback focus-moved(int);
+    callback expand-toggled();
+    callback context-requested(length, length);
+
+    height: TaskStyle.row-height;
+    horizontal-stretch: 1;
+    HorizontalLayout {
+        padding-left: root.data.depth * 20px;
+        spacing: 0px; alignment: stretch; cross-axis-alignment: center;
+        task := TaskRow {
+            data: root.data; selected: root.selected; enabled: root.enabled;
+            tree-controls: true; tree-expandable: root.data.expandable; tree-expanded: root.data.expanded;
+            tree-focus-key: "task:expand:" + root.data.id;
+            expand-toggled => { root.expand-toggled(); }
+            context-enabled: !root.data.read-only;
+            opened => { root.opened(); }
+            dates-requested => { root.dates-requested(); }
+            toggled => { root.toggled(); }
+            deleted => { root.deleted(); }
+            priority-changed => { root.priority-changed(); }
+            status-changed(index) => { root.status-changed(index); }
+            focus-moved(direction) => { root.focus-moved(direction); }
+            context-requested(x, y) => { root.context-requested(task.x + x, task.y + y); }
+        }
+    }
+}

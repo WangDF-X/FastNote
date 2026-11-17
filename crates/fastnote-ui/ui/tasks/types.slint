@@ -21,6 +21,11 @@ export struct TaskRowData {
     due-label: string,
     overdue: bool,
     read-only: bool,
+    /// D-TODAY-10：父子展示；子任务（is-child）不显示状态下拉。
+    depth: int,
+    expandable: bool,
+    expanded: bool,
+    is-child: bool,
 }
 
 export struct TodaySectionData {

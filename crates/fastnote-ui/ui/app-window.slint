@@ -17,6 +17,8 @@ import { WindowOutline } from "components/window-outline.slint";
 import { ThemeSwitch } from "components/theme-switch.slint";
 import { TodayPage } from "tasks/today-page.slint";
 import { TaskDrawer } from "tasks/task-drawer.slint";
+import { MoveTaskDialog } from "tasks/move-dialog.slint";
+import { SubtaskDialog } from "tasks/subtask-dialog.slint";
 import { TaskRowData, TodaySectionData, CalendarDayData, InfoPart } from "tasks/types.slint";
 export { InfoPart }
 import { CalendarPage } from "calendar/page.slint";
@@ -283,6 +285,42 @@ export component MainWindow inherits Window {
     out property <bool> task-picker-open: false;
     callback task-create(string);
     callback task-plan-move();
+    /// D-TODAY-10：今日任务的展开与右键菜单（add-child / move）。
+    callback today-expand(string);
+    callback today-context(string, string, string);
+    callback today-move(string);
+    /// D-TASK-02：共享移动窗口，状态由 Rust 侧的三级选择模型写入。
+    in-out property <bool> move-open: false;
+    in property <string> move-task-title;
+    in property <[string]> move-plan-labels;
+    in property <[string]> move-stage-labels;
+    in property <[string]> move-parent-labels;
+    in property <int> move-plan-index;
+    in property <int> move-stage-index;
+    in property <int> move-parent-index;
+    in property <string> move-plan-hint;
+    in property <string> move-stage-hint;
+    in property <string> move-parent-hint;
+    in property <bool> move-stage-enabled;
+    in property <bool> move-parent-enabled;
+    in property <string> move-preview;
+    in property <string> move-error;
+    in property <int> move-dependency-count;
+    in property <bool> move-busy;
+    callback move-plan-chosen(int);
+    callback move-stage-chosen(int);
+    callback move-parent-chosen(int);
+    callback move-confirmed();
+    callback move-detach-confirmed();
+    callback move-cancelled();
+    /// D-TODAY-10：添加子任务的标题输入窗口。
+    in-out property <bool> subtask-open: false;
+    in-out property <string> subtask-title;
+    in property <string> subtask-parent-title;
+    in property <string> subtask-error;
+    in property <bool> subtask-busy;
+    callback subtask-confirmed(string);
+    callback subtask-cancelled();
     callback task-open(string);
     callback task-open-dates(string);
     callback task-toggle(string);
@@ -307,6 +345,7 @@ export component MainWindow inherits Window {
     callback today-more(int);
 
     changed task-detail-visible => { if (!root.task-detail-visible) { root.task-picker-open = false; } }
+    changed move-open => { if (!root.move-open) { ShellFocus.restore(); } }
 
     public function focus-task-create() { ShellFocus.anchor = "today:quick"; ShellFocus.restore(); }
     public function focus-task-editor() {
@@ -422,7 +461,13 @@ export component MainWindow inherits Window {
         focus-on-tab-navigation: false;
         key-pressed(event) => {
             // SHELL-02 §6.1：对话框打开期间应用级快捷键不得穿透。
-            if (root.dialog-visible) {
+            if (root.dialog-visible) { return reject; }
+            if (root.move-open) {
+                if (event.text == Key.Return && !root.move-busy) {
+                    if (root.move-dependency-count > 0) { root.move-detach-confirmed(); }
+                    else { root.move-confirmed(); }
+                    return accept;
+                }
                 return reject;
             }
             if (event.text == Key.Escape && root.task-detail-visible && !root.task-picker-open) {
@@ -671,6 +716,8 @@ export component MainWindow inherits Window {
                         priority-changed(id) => { root.task-priority(id); }
                         status-changed(id, index) => { root.task-set-status(id, index); }
                         focus-moved(id, direction) => { root.task-focus-move(id, direction); }
+                        expand-toggled(id) => { root.today-expand(id); }
+                        context-action(kind, id, title) => { if (kind == "move") { root.today-move(id); } else { root.today-context(kind, id, title); } }
                         section-toggled(kind) => { root.today-section(kind); }
                         more(kind) => { root.today-more(kind); }
                         retry => { root.today-retry(); }
@@ -873,6 +920,33 @@ export component MainWindow inherits Window {
             action(id) => {
                 root.toast_action(id);
             }
+        }
+
+        if root.move-open: MoveTaskDialog {
+            init => { self.focus(); }
+            x: 0px; y: root.caption-height;
+            width: parent.width; height: parent.height - self.y;
+            task-title: root.move-task-title;
+            plan-labels: root.move-plan-labels; stage-labels: root.move-stage-labels; parent-labels: root.move-parent-labels;
+            plan-index: root.move-plan-index; stage-index: root.move-stage-index; parent-index: root.move-parent-index;
+            plan-hint: root.move-plan-hint; stage-hint: root.move-stage-hint; parent-hint: root.move-parent-hint;
+            stage-enabled: root.move-stage-enabled; parent-enabled: root.move-parent-enabled;
+            preview: root.move-preview; error: root.move-error;
+            dependency-count: root.move-dependency-count; busy: root.move-busy || root.dialog-visible;
+            plan-chosen(index) => { root.move-plan-chosen(index); }
+            stage-chosen(index) => { root.move-stage-chosen(index); }
+            parent-chosen(index) => { root.move-parent-chosen(index); }
+            confirmed => { root.move-confirmed(); }
+            detach-confirmed => { root.move-detach-confirmed(); }
+            cancelled => { root.move-cancelled(); }
+        }
+        if root.subtask-open: SubtaskDialog {
+            x: 0px; y: root.caption-height;
+            width: parent.width; height: parent.height - self.y;
+            parent-title: root.subtask-parent-title; title <=> root.subtask-title;
+            error: root.subtask-error; busy: root.subtask-busy || root.dialog-visible;
+            confirmed(value) => { root.subtask-confirmed(value); }
+            cancelled => { root.subtask-cancelled(); }
         }
 
         // SHELL-02 §6：对话框覆盖整个窗口，在 Toast 之上，打开时抢走焦点。

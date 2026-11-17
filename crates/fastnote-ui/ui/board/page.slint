@@ -80,7 +80,7 @@ export component BoardPage inherits Rectangle {
     private property <int> context-version;
     init => { root.action("load", ""); }
     function ask(kind: string, id: string, text: string) { root.confirm-kind = kind; root.confirm-id = id; root.confirm-text = text; }
-    function begin(kind: string, id: string, parent: string) { root.action(kind, id); root.plan-choice = 0; root.target-choice = 0; root.form-kind = kind; root.form-id = id; root.form-parent = parent; root.form-open = true; }
+    function begin(kind: string, id: string, parent: string) { root.action(kind, id); if (kind != "move") { root.plan-choice = 0; root.target-choice = 0; root.form-kind = kind; root.form-id = id; root.form-parent = parent; root.form-open = true; } }
     function delete-row(row: BoardRow) {
         if (!root.busy && !root.archived) {
             root.confirm-total = row.total-count;
@@ -100,7 +100,7 @@ export component BoardPage inherits Rectangle {
             ActionButton { label: "刷新"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/refresh.svg"); enabled: !root.busy; activated => { root.action("load", ""); } }
             if root.plan-id == "" && !root.archived: ActionButton { label: "新建计划"; primary: true; with-icon: true; icon: @image-url("../../../../ui/icons/plus.svg"); enabled: !root.busy; activated => { root.begin("plan-new", "", ""); } }
             if root.plan-id != "" && !root.archived: ActionButton { label: "编辑计划"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/note-edit.svg"); enabled: !root.busy; activated => { root.begin("plan-edit", root.plan-id, ""); } }
-            if root.plan-id != "": ActionButton { label: root.archived ? "恢复计划" : "归档计划"; ghost: true; with-icon: true; icon: root.archived ? @image-url("../../../../ui/icons/refresh.svg") : @image-url("../../../../ui/icons/folder.svg"); enabled: !root.busy; activated => { if (root.archived) { root.action("restore",root.plan-id); } else if (root.plan-incomplete-count > 0) { root.ask("archive",root.plan-id,"仍有 " + root.plan-incomplete-count + " 个未完成任务。归档后计划只读，任务将从今日和日历隐藏。"); } else { root.action("archive",root.plan-id); } } }
+            if root.plan-id != "": ActionButton { label: root.archived ? "恢复计划" : "归档计划"; ghost: true; with-icon: true; icon: root.archived ? @image-url("../../../../ui/icons/undo.svg") : @image-url("../../../../ui/icons/folder.svg"); enabled: !root.busy; activated => { if (root.archived) { root.action("restore",root.plan-id); } else if (root.plan-incomplete-count > 0) { root.ask("archive",root.plan-id,"仍有 " + root.plan-incomplete-count + " 个未完成任务。归档后计划只读，任务将从今日和日历隐藏。"); } else { root.action("archive",root.plan-id); } } }
             if root.plan-id != "" && root.archived: ActionButton { label: "删除计划"; danger: true; enabled: !root.busy; activated => { root.ask("delete-plan",root.plan-id,"永久删除计划及 " + root.plan-task-count + " 个任务和关联依赖？此操作不可撤销。"); } }
             if root.plan-id != "" && !root.archived: BoardAddButton {
                 enabled: !root.busy;
@@ -115,7 +115,6 @@ export component BoardPage inherits Rectangle {
             if root.description != "": Text { text: root.description; color: ShellPalette.text-secondary; font-size: 14px; wrap: word-wrap; max-height: 60px; overflow: elide; }
             if root.archived: Text { text: "所属计划已归档，仅供查看"; color: ShellPalette.text-secondary; }
         }
-        if root.error != "": Text { text: root.error; color: ShellPalette.danger; wrap: word-wrap; }
         if root.busy: Text { text: "正在保存或加载…"; color: ShellPalette.text-secondary; }
         list := ScrollView {
             vertical-stretch: 1;
@@ -129,8 +128,9 @@ export component BoardPage inherits Rectangle {
                 for row[index] in root.rows: item := BoardTreeRow {
                     data: row;
                     plan-list: root.plan-id == "";
+                                        plan-editable: !root.archived;
                     read-only: root.archived || root.plan-id == ""; enabled: !root.busy;
-                    action(kind,id) => { root.action(kind,id); }
+                    action(kind,id) => { if (kind == "plan-edit") { root.begin(kind, id, ""); } else { root.action(kind,id); } }
                     context-requested(x,y) => {
                         if (!root.busy && !root.archived && root.plan-id != "") {
                             root.context-row = row;
@@ -210,8 +210,9 @@ export component BoardPage inherits Rectangle {
                     Text { text: "选择已有独立任务，连同它的子任务加入指定任务或阶段下。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
                     ComboBox { model: root.target-labels; current-index <=> root.target-choice; enabled: !root.busy; selected(value) => { root.form-id = root.targets[self.current-index].id; } }
                 }
-                if root.form-kind == "plan-new" || root.form-kind == "plan-edit": TextEdit { text <=> root.form-description; height: 120px; enabled: !root.busy; }
-                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "rename": BoardDateField {
+                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "task-new": Text { text: "描述（可选）"; color: ShellPalette.text-secondary; }
+                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "task-new": TextEdit { text <=> root.form-description; height: 120px; enabled: !root.busy; }
+                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "rename" || root.form-kind == "task-new" || root.form-kind == "stage-new": BoardDateField {
                     text <=> root.form-start; label: "开始日期"; focus-key: "board:start"; seed: root.date-seed(root.form-start); today: root.date-seed(""); years: root.date-years; enabled: !root.busy;
                     month-days(year, month, today) => { return root.month-days(year, month, today); }
                     shift-day(date, offset) => { return root.shift-day(date, offset); }
@@ -219,7 +220,7 @@ export component BoardPage inherits Rectangle {
                     select-month(date, year, month) => { return root.select-month(date, year, month); }
                     date-label(date, year) => { return root.date-label(date, year); }
                 }
-                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "rename": BoardDateField {
+                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "rename" || root.form-kind == "task-new" || root.form-kind == "stage-new": BoardDateField {
                     text <=> root.form-end; label: "结束日期"; focus-key: "board:end"; seed: root.date-seed(root.form-end); today: root.date-seed(""); years: root.date-years; enabled: !root.busy;
                     month-days(year, month, today) => { return root.month-days(year, month, today); }
                     shift-day(date, offset) => { return root.shift-day(date, offset); }
@@ -245,11 +246,12 @@ export component BoardPage inherits Rectangle {
     }
     menu := BoardContextMenu {
         x: root.context-x; y: root.context-y; stage: root.context-row.stage;
+        subtask: root.context-row.task.is-child;
         open-version: root.context-version;
         chosen(kind) => {
             if (!root.busy && !root.archived) {
-                if (kind == "add-child") { root.begin("task-new", "", root.context-row.id); }
-                else if (kind == "import") { root.begin("import", "", root.context-row.id); }
+                if (kind == "add-child" && (root.context-row.stage || !root.context-row.task.is-child)) { root.begin("task-new", "", root.context-row.id); }
+                else if (kind == "import" && (root.context-row.stage || !root.context-row.task.is-child)) { root.begin("import", "", root.context-row.id); }
                 else if (kind == "move") { root.begin("move", root.context-row.id, ""); }
                 else if (kind == "delete") {
                     if (root.context-row.stage) { root.delete-row(root.context-row); }

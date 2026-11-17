@@ -2,7 +2,6 @@ use std::collections::HashSet;
 
 use fastnote_core::{Datelike, NaiveDateTime, Task, TaskContext, TaskId, TaskStatus, TaskSummary};
 use fastnote_ui::TaskRowData;
-use slint::Model;
 
 /// 同一份实体经共享投影显示日期时分、完成态、优先级与只读状态。
 pub(super) fn task_row(
@@ -32,9 +31,14 @@ pub(super) fn task_row(
         }
         ancestor = parent.parent_id;
     }
+    let parent_title = tasks
+        .iter()
+        .find(|t| Some(t.id) == task.parent_id && t.kind == fastnote_core::TaskKind::Task)
+        .map(|t| t.title.clone());
     let context = TaskContext {
         plan_name: plan_name.map(str::to_owned),
         stage_name,
+        parent_title,
         child_total: children.len() as u32,
         child_done: children
             .iter()
@@ -45,19 +49,7 @@ pub(super) fn task_row(
     };
     let mut summary = TaskSummary::from_task(task, context);
     summary.is_overdue = fastnote_core::derive::is_overdue(&summary, local);
-    let mut row = fastnote_ui::task_row_data(&summary, local.year());
-    if let Some(parent) = tasks
-        .iter()
-        .find(|t| Some(t.id) == task.parent_id && t.kind == fastnote_core::TaskKind::Task)
-    {
-        let mut parts: Vec<_> = row.info.iter().collect();
-        parts.push(fastnote_ui::info_warning(format!(
-            "父任务：{}",
-            parent.title
-        )));
-        row.info = slint::ModelRc::new(slint::VecModel::from(parts));
-    }
-    row
+    fastnote_ui::task_row_data(&summary, local.year())
 }
 
 /// 删除确认绑定具体节点，而不是某个全局选中项；计数包含根节点。
@@ -79,6 +71,7 @@ pub(super) fn subtree_count(tasks: &[Task], root: TaskId) -> usize {
 #[cfg(test)]
 mod tests {
     use fastnote_core::{Priority, TaskKind};
+    use slint::Model;
 
     use super::*;
 

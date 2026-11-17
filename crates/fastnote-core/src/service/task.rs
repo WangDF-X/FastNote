@@ -133,6 +133,13 @@ impl<'a, R: TaskRepository, C: TaskClock> TaskService<'a, R, C> {
                         task.is_blocked = task.context.blocking_count > 0;
                     }
                 }
+                // D-TODAY-10：展开的子任务与父任务共用同一逾期/阻塞派生。
+                for group in &mut view.children {
+                    for task in &mut group.items {
+                        derive_task_summary(task, date, &self.clock);
+                        task.is_blocked = task.context.blocking_count > 0;
+                    }
+                }
                 Ok(QueryResult::Today(view))
             }
             Query::TaskDetail(id) => Ok(QueryResult::TaskDetail(Box::new(self.detail(id)?))),

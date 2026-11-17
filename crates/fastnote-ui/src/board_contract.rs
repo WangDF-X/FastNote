@@ -1,6 +1,29 @@
 // 只检查共享组件和回调接线；不创建窗口或模拟用户输入。
 
 #[test]
+fn test_plan_list_edit_uses_row_id_and_is_hidden_for_archived_plans() {
+    let row = include_str!("../ui/board/row.slint");
+    assert!(row.contains("if root.plan-list && root.plan-editable: ActionButton {"));
+    assert!(row.contains("root.action(\"plan-edit\", root.data.id);"));
+    let page = include_str!("../ui/board/page.slint");
+    assert!(page.contains("plan-editable: !root.archived;"));
+    assert!(page.contains("if (kind == \"plan-edit\") { root.begin(kind, id, \"\"); }"));
+    let forms = include_str!("../../fastnote-app/src/desktop/board/forms.rs");
+    assert!(forms.contains(".find(|p| p.id.to_string() == value)"));
+}
+
+#[test]
+fn test_restore_plan_uses_undo_instead_of_refresh_icon() {
+    let page = include_str!("../ui/board/page.slint");
+    assert!(page.contains("icon: root.archived ? @image-url(\"../../../../ui/icons/undo.svg\")"));
+    assert!(page.contains("label: \"刷新\"; ghost: true; with-icon: true; icon: @image-url(\"../../../../ui/icons/refresh.svg\")"));
+    assert_ne!(
+        include_str!("../../../ui/icons/undo.svg"),
+        include_str!("../../../ui/icons/refresh.svg")
+    );
+}
+
+#[test]
 fn test_board_reuses_today_task_row_without_selection_or_detail_button() {
     let board = include_str!("../ui/board/row.slint");
     assert!(board.contains("task := TaskRow {"));
@@ -52,6 +75,36 @@ fn test_context_actions_bind_the_pointed_row_and_deletion_snapshot() {
     assert!(menu.find("root.chosen(action);").unwrap() < menu.find("root.close();").unwrap());
     assert!(page.contains("root.action(\"delete-task\", root.context-row.id);"));
     assert!(include_str!("../ui/tasks/task-row.slint").contains("Key.Menu"));
+}
+
+#[test]
+fn test_subtask_menu_omits_add_actions_and_errors_are_not_persistent_under_heading() {
+    let menu = include_str!("../ui/board/context-menu.slint");
+    let subtask = menu
+        .split_once("] : root.subtask ? [")
+        .expect("subtask menu")
+        .1
+        .split_once("] : [")
+        .expect("parent menu")
+        .0;
+    assert!(!subtask.contains("action: \"add-child\""));
+    assert!(!subtask.contains("action: \"import\""));
+    assert!(subtask.contains("action: \"move\""));
+    let page = include_str!("../ui/board/page.slint");
+    assert!(page.contains("subtask: root.context-row.task.is-child;"));
+    assert!(!page.contains("if root.error != \"\": Text { text: root.error; color: ShellPalette.danger; wrap: word-wrap; }\n        if root.busy:"));
+}
+
+#[test]
+fn test_tree_arrows_are_inside_their_task_or_stage_surface() {
+    let row = include_str!("../ui/tasks/task-row.slint");
+    assert!(row.contains("if root.tree-controls: Rectangle {"));
+    assert!(row.contains("width: 24px; height: TaskStyle.control-height;"));
+    let today = include_str!("../ui/tasks/tree-row.slint");
+    assert!(today.contains("tree-controls: true; tree-expandable: root.data.expandable;"));
+    let board = include_str!("../ui/board/row.slint");
+    assert!(board.contains("tree-controls: true; tree-expandable: root.data.children;"));
+    assert!(board.contains("if root.data.stage: TaskIconButton {"));
 }
 
 #[test]

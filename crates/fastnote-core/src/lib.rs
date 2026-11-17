@@ -29,7 +29,7 @@ pub use domain::{
 pub use dto::{
     JournalAttachmentPayload, JournalImageUsage, JournalSummary, NoteDateGroup, NoteDetail,
     NoteFileEntry, NoteListPage, NoteListQuery, NoteSummary, TaskContext, TaskDetail, TaskSummary,
-    TodayPreferences, TodaySection, TodaySectionKind, TodaySort, TodayView,
+    TodayChildren, TodayPreferences, TodaySection, TodaySectionKind, TodaySort, TodayView,
 };
 pub use event::{AppEvent, CommandResult, ReminderOwner, TaskScope};
 pub use ports::{

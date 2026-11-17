@@ -47,6 +47,7 @@ fn view(at: &str, deadline: Option<&str>) -> TodayView {
         open_count: 0,
         overdue_count: 0,
         completed_today_count: 0,
+        children: Vec::new(),
     }
 }
 

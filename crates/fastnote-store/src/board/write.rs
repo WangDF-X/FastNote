@@ -26,6 +26,27 @@ pub(super) fn depth(tasks: &[Task], id: TaskId) -> Result<usize, BoardError> {
     Ok(seen.len())
 }
 
+/// 任务层级只按任务祖先计数，阶段不占层（D-TASK-01）：第一层为父任务，第二层为子任务。
+pub(super) fn task_depth(tasks: &[Task], id: TaskId) -> Result<usize, BoardError> {
+    let mut current = Some(id);
+    let mut seen = HashSet::new();
+    let mut count = 0;
+    while let Some(id) = current {
+        if !seen.insert(id) {
+            return Err(error("不能将任务移到自身或子任务下"));
+        }
+        let node = tasks
+            .iter()
+            .find(|t| t.id == id)
+            .ok_or_else(|| error("目标任务不存在"))?;
+        if node.kind == TaskKind::Task {
+            count += 1;
+        }
+        current = node.parent_id;
+    }
+    Ok(count)
+}
+
 fn descendants(tasks: &[Task], root: TaskId) -> HashSet<TaskId> {
     let mut ids = HashSet::from([root]);
     loop {
@@ -54,6 +75,8 @@ pub(super) fn execute(
     let original = tasks.clone();
     let mut deleted = HashSet::new();
     let mut affected = Vec::new();
+    // 其未完成子任务需要跟随其状态的任务（D-TASK-01）。
+    let mut follow_roots = Vec::new();
     let mut detach = false;
     let mut moved_ids = HashSet::new();
     match command {
@@ -61,6 +84,9 @@ pub(super) fn execute(
             plan,
             parent,
             title,
+            description,
+            start,
+            end,
             stage,
         } => {
             if !store.list_plans(false)?.iter().any(|p| p.id == plan) {
@@ -80,10 +106,11 @@ pub(super) fn execute(
                 if target.plan_id != Some(plan) {
                     return Err(error("父任务不属于目标计划"));
                 }
-                if depth(&tasks, parent)? >= 5 {
-                    return Err(error("任务树最多五层，阶段也占一层"));
+                if task_depth(&tasks, parent)? >= 2 {
+                    return Err(error("子任务不能再有子任务"));
                 }
                 affected.push(parent);
+                follow_roots.push(parent);
             }
             let id = uuid::Uuid::now_v7()
                 .to_string()
@@ -93,11 +120,45 @@ pub(super) fn execute(
                 Task::new(id, title, now).map_err(|_| error("任务标题不能为空或过长"))?;
             task.plan_id = Some(plan);
             task.parent_id = parent;
+            if stage && !description.is_empty() {
+                return Err(error("阶段不支持描述"));
+            }
+            task.description = description;
+            task.start_date =
+                fastnote_core::parse_task_date(&start).map_err(|_| error("开始日期无效"))?;
+            task.due_date =
+                fastnote_core::parse_task_date(&end).map_err(|_| error("结束日期无效"))?;
             if stage {
                 task.kind = TaskKind::Stage;
                 task.status = None;
             }
+            task.validate()
+                .map_err(|_| error("日期范围无效或描述超过10000字符"))?;
             tasks.push(task);
+        }
+        BoardCommand::AddChild { parent, title } => {
+            if title.trim().chars().count() > 200 {
+                return Err(error("名称过长"));
+            }
+            let target = tasks
+                .iter()
+                .find(|t| t.id == parent && t.kind == TaskKind::Task)
+                .ok_or_else(|| error("父任务不存在或只读"))?;
+            if task_depth(&tasks, parent)? >= 2 {
+                return Err(error("子任务不能再有子任务"));
+            }
+            let plan_id = target.plan_id;
+            let id = uuid::Uuid::now_v7()
+                .to_string()
+                .parse()
+                .map_err(|_| error("无法生成任务编号"))?;
+            let mut task =
+                Task::new(id, title, now).map_err(|_| error("任务标题不能为空或过长"))?;
+            task.plan_id = plan_id;
+            task.parent_id = Some(parent);
+            tasks.push(task);
+            affected.push(parent);
+            follow_roots.push(parent);
         }
         BoardCommand::Rename(id, title) => {
             let task = tasks
@@ -135,6 +196,15 @@ pub(super) fn execute(
             task.title = title.trim().into();
         }
         BoardCommand::Status(id, index) => {
+            let is_child = tasks
+                .iter()
+                .find(|t| t.id == id)
+                .and_then(|t| t.parent_id)
+                .is_some_and(|parent| {
+                    tasks
+                        .iter()
+                        .any(|t| t.id == parent && t.kind == TaskKind::Task)
+                });
             let task = tasks
                 .iter_mut()
                 .find(|t| t.id == id)
@@ -148,11 +218,16 @@ pub(super) fn execute(
             if task.status == Some(status) {
                 return Ok(0);
             }
+            if is_child && task.status != Some(TaskStatus::Done) && status != TaskStatus::Done {
+                return Err(error("子任务只能完成或重新打开"));
+            }
             *task = task
                 .with_status(status, now)
                 .map_err(|_| error("阶段没有执行状态"))?;
+            follow_roots.push(id);
             if let Some(parent) = task.parent_id {
                 affected.push(parent);
+                follow_roots.push(parent);
             }
         }
         BoardCommand::Delete(id, cascade) => {
@@ -224,11 +299,14 @@ pub(super) fn execute(
                 }
             }
             for task in tasks.iter().filter(|t| subtree.contains(&t.id)) {
-                let new_depth = depth(&tasks, task.id)?;
-                let old_depth = depth(&original, task.id)?;
-                if new_depth > 5 && new_depth > old_depth {
-                    return Err(error("移动后超过五层，请先调整子任务结构"));
+                let new_depth = task_depth(&tasks, task.id)?;
+                let old_depth = task_depth(&original, task.id)?;
+                if new_depth > 2 && new_depth > old_depth {
+                    return Err(error("子任务不能再有子任务，请先调整其子任务"));
                 }
+            }
+            if let Some(new) = parent {
+                follow_roots.push(new);
             }
             let moved = tasks.remove(index);
             let position = if let Some(before) = before {
@@ -248,7 +326,10 @@ pub(super) fn execute(
         }
         _ => return Err(error("不支持的操作")),
     }
-    let auto_changed = super::propagate::update(&mut tasks, affected, now)?;
+    let changed = super::propagate::update(&mut tasks, affected, now)?;
+    let auto_changed = changed.len();
+    follow_roots.extend(changed);
+    super::propagate::follow(&mut tasks, follow_roots, now)?;
     let tx = store
         .connection
         .transaction_with_behavior(TransactionBehavior::Immediate)?;

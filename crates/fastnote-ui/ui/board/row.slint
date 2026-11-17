@@ -11,6 +11,7 @@ export component BoardTreeRow inherits Rectangle {
     in property <BoardRow> data;
     in property <bool> read-only;
     in property <bool> plan-list: false;
+        in property <bool> plan-editable: false;
     in property <bool> enabled: true;
     callback action(string, string);
     callback context-requested(length, length);
@@ -19,17 +20,11 @@ export component BoardTreeRow inherits Rectangle {
     HorizontalLayout {
         padding-left: root.plan-list ? 0px : root.data.depth * 20px;
         spacing: 0px; alignment: stretch; cross-axis-alignment: center;
-        if !root.plan-list: Rectangle {
-            width: 32px; height: 32px;
-            if root.data.children || root.data.stage: TaskIconButton {
-                icon: root.data.expanded ? @image-url("../../../../ui/icons/chevron-down.svg") : @image-url("../../../../ui/icons/chevron-right.svg");
-                label: (root.data.expanded ? "折叠：" : "展开：") + root.data.title;
-                focus-key: "board:expand:" + root.data.id; enabled: root.enabled;
-                activated => { root.action("expand", root.data.id); }
-            }
-        }
         if !root.plan-list && !root.data.stage: task := TaskRow {
             data: root.data.task; enabled: root.enabled;
+            tree-controls: true; tree-expandable: root.data.children; tree-expanded: root.data.expanded;
+            tree-focus-key: "board:expand:" + root.data.id;
+            expand-toggled => { root.action("expand", root.data.id); }
             context-enabled: !root.read-only;
             opened => { root.action("open", root.data.id); }
             dates-requested => { root.action("dates", root.data.id); }
@@ -56,17 +51,30 @@ export component BoardTreeRow inherits Rectangle {
                     enabled: root.enabled; mouse-cursor: pointer;
                     clicked => { keys.focus(); root.action(root.plan-list ? "open" : "expand", root.data.id); }
                     pointer-event(event) => {
-                        if (!root.plan-list && !root.read-only && event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { keys.focus(); root.context-requested(root.data.depth * 20px + 32px + self.mouse-x, self.mouse-y); }
+                        if (!root.plan-list && !root.read-only && event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { keys.focus(); root.context-requested(root.data.depth * 20px + self.mouse-x, self.mouse-y); }
                     }
                 }
             }
+            if root.data.stage: TaskIconButton {
+                x: 8px; y: (parent.height - self.height) / 2; width: 24px;
+                icon: root.data.expanded ? @image-url("../../../../ui/icons/chevron-down.svg") : @image-url("../../../../ui/icons/chevron-right.svg");
+                label: (root.data.expanded ? "折叠：" : "展开：") + root.data.title;
+                focus-key: "board:expand:" + root.data.id; enabled: root.enabled;
+                activated => { root.action("expand", root.data.id); }
+            }
             VerticalLayout {
-                padding-left: 12px; padding-right: root.plan-list ? 100px : 12px;
+                padding-left: root.data.stage ? 40px : 12px; padding-right: root.plan-list ? (root.plan-editable ? 200px : 100px) : 12px;
                 padding-top: 6px; padding-bottom: 6px; spacing: 2px;
                 Text { text: root.data.title; color: ShellPalette.text-primary; font-size: TaskStyle.body; font-family: TaskStyle.font-family; font-weight: root.data.stage ? 600 : 400; overflow: elide; }
                 InfoLine { parts: root.data.info; }
             }
-            if root.plan-list: ActionButton {
+            if root.plan-list && root.plan-editable: ActionButton {
+                            x: parent.width - self.width - 108px; y: (parent.height - self.height) / 2;
+                            label: "编辑"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/note-edit.svg"); enabled: root.enabled;
+                            focus-key: "board:plan-edit:" + root.data.id;
+                            activated => { root.action("plan-edit", root.data.id); }
+                        }
+                        if root.plan-list: ActionButton {
                 x: parent.width - self.width - 8px; y: (parent.height - self.height) / 2;
                 label: "打开"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/chevron-right.svg"); enabled: root.enabled;
                 activated => { root.action("open", root.data.id); }

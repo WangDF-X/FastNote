@@ -273,6 +273,7 @@ impl Runtime {
                         view.sections
                             .iter()
                             .flat_map(|section| &section.items)
+                            .chain(view.children.iter().flat_map(|group| &group.items))
                             .find(|task| task.id == id)
                             .and_then(|task| task.status)
                     })
@@ -330,6 +331,7 @@ impl Runtime {
                         view.sections
                             .iter()
                             .flat_map(|section| &section.items)
+                            .chain(view.children.iter().flat_map(|group| &group.items))
                             .find(|task| task.id == id)
                             .map(|task| (task.priority, task.updated_at))
                     })

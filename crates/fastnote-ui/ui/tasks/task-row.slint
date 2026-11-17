@@ -20,6 +20,11 @@ export component TaskRow inherits Rectangle {
     /// 计划板在任务正文区域提供组织操作，今日任务默认不处理。
     callback context-requested(length, length);
     in property <bool> context-enabled: false;
+    in property <bool> tree-controls: false;
+    in property <bool> tree-expandable: false;
+    in property <bool> tree-expanded: false;
+    in property <string> tree-focus-key;
+    callback expand-toggled();
 
     height: TaskStyle.row-height;
     horizontal-stretch: 1;
@@ -44,6 +49,16 @@ export component TaskRow inherits Rectangle {
         // 必须使用 stretch：center 不分配剩余宽度，会把无固有宽度的标题区域压成 0。
         alignment: stretch;
         cross-axis-alignment: center;
+        if root.tree-controls: Rectangle {
+            width: 24px; height: TaskStyle.control-height;
+            if root.tree-expandable: TaskIconButton {
+                width: 24px;
+                icon: root.tree-expanded ? @image-url("../../../../ui/icons/chevron-down.svg") : @image-url("../../../../ui/icons/chevron-right.svg");
+                label: (root.tree-expanded ? "折叠：" : "展开：") + root.data.title;
+                focus-key: root.tree-focus-key; enabled: root.enabled;
+                activated => { root.expand-toggled(); }
+            }
+        }
         TaskIconButton {
             checkbox: true;
             checked: root.data.done;
@@ -149,7 +164,9 @@ export component TaskRow inherits Rectangle {
             model: ["未开始", "进行中", "已完成"];
             current-index: root.data.done ? 2 : root.data.status-index;
             text-color: TaskStyle.info-color(root.data.done ? 1 : root.data.status-index == 1 ? 4 : 0);
-            enabled: root.enabled && !root.data.read-only;
+            // D-TASK-01：子任务的未开始/进行中跟随父任务，只保留对齐空位，由圆框完成或重开。
+            visible: !root.data.is-child;
+            enabled: root.enabled && !root.data.read-only && !root.data.is-child;
             label: "修改任务状态：" + root.data.title;
             focus-key: "task:status:" + root.data.id;
             selected(index) => { root.status-changed(index); }

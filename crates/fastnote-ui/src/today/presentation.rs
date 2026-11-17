@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use fastnote_core::{
@@ -73,11 +74,7 @@ impl TodayPresenter {
             present[index] = true;
             sync_model(
                 &self.rows[index],
-                section
-                    .items
-                    .iter()
-                    .map(|task| row_data(task, current_year))
-                    .collect(),
+                section_rows(&section.items, view, current_year),
             );
             let remaining = section.total.saturating_sub(section.items.len() as u32);
             let can_load_more = section.has_more && section.items.len() < 1000;
@@ -112,6 +109,38 @@ impl TodayPresenter {
         window.set_today_overdue_count(number(view.overdue_count));
         window.set_today_completed_count(number(view.completed_today_count));
     }
+}
+
+fn section_rows(items: &[TaskSummary], view: &TodayView, current_year: i32) -> Vec<TaskRowData> {
+    let children: HashMap<_, _> = view
+        .children
+        .iter()
+        .map(|group| (group.parent, &group.items))
+        .collect();
+    let mut rows = Vec::new();
+    // 阶段不是任务父级；真正的子任务只能通过父任务展开显示。
+    for task in items
+        .iter()
+        .filter(|task| task.context.parent_title.is_none())
+    {
+        let mut stack = vec![(task, 0i32)];
+        let mut path = HashSet::new();
+        while let Some((task, depth)) = stack.pop() {
+            if !path.insert(task.id) {
+                continue;
+            }
+            let mut row = row_data(task, current_year);
+            row.depth = depth;
+            row.expanded = children.contains_key(&task.id);
+            rows.push(row);
+            if let Some(group) = children.get(&task.id) {
+                for child in group.iter().rev() {
+                    stack.push((child, depth.saturating_add(1)));
+                }
+            }
+        }
+    }
+    rows
 }
 
 fn number(value: u32) -> i32 {
@@ -233,6 +262,10 @@ pub fn row_data(task: &TaskSummary, current_year: i32) -> TaskRowData {
             .into(),
         overdue: task.is_overdue,
         read_only: task.context.read_only,
+        depth: 0,
+        expandable: task.context.child_total > 0,
+        expanded: false,
+        is_child: task.context.parent_title.is_some(),
     }
 }
 
@@ -306,6 +339,66 @@ mod tests {
         summary.is_overdue = true;
         assert!(row_data(&summary, 2026).overdue);
         assert!(row_data(&summary, 2026).metadata.contains("已逾期"));
+    }
+
+    #[test]
+    fn test_children_only_appear_under_expanded_parent() {
+        let make = |id: &str, title: &str| {
+            let task = Task::new(
+                id.parse().unwrap(),
+                title.to_owned(),
+                "2026-11-03T12:00:00Z".parse().unwrap(),
+            )
+            .unwrap();
+            TaskSummary::from_task(&task, TaskContext::default())
+        };
+        let mut parent = make("019a0fff-aaaa-7000-8000-000000000001", "父");
+        parent.context.child_total = 1;
+        let mut child = make("019a0fff-aaaa-7000-8000-000000000002", "子");
+        child.parent_id = Some(parent.id);
+        child.context.parent_title = Some(parent.title.clone());
+        let view = TodayView {
+            date: "2026-11-03".parse().unwrap(),
+            evaluated_at: "2026-11-03T12:00:00".parse().unwrap(),
+            next_overdue_at: None,
+            sections: vec![
+                fastnote_core::TodaySection {
+                    kind: TodaySectionKind::Focus,
+                    items: vec![parent.clone()],
+                    collapsed_default: false,
+                    total: 1,
+                    has_more: false,
+                },
+                fastnote_core::TodaySection {
+                    kind: TodaySectionKind::Later,
+                    items: vec![child.clone()],
+                    collapsed_default: false,
+                    total: 1,
+                    has_more: false,
+                },
+            ],
+            open_count: 0,
+            overdue_count: 0,
+            completed_today_count: 0,
+            children: vec![fastnote_core::TodayChildren {
+                parent: parent.id,
+                items: vec![child.clone()],
+            }],
+        };
+        let rows = section_rows(&[child.clone(), parent.clone()], &view, 2026);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].title, "父");
+        assert!(rows[0].expanded && rows[0].expandable);
+        assert_eq!(rows[1].title, "子");
+        assert_eq!(rows[1].depth, 1);
+        assert!(rows[1].is_child);
+        assert!(section_rows(&[child.clone()], &view, 2026).is_empty());
+        let mut collapsed = view;
+        collapsed.children.clear();
+        assert!(section_rows(&[child], &collapsed, 2026).is_empty());
+        let rows = section_rows(&[parent], &collapsed, 2026);
+        assert!(!rows[0].expanded);
+        assert!(rows[0].expandable);
     }
 
     #[test]

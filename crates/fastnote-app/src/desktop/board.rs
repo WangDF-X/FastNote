@@ -2,9 +2,11 @@
 
 mod forms;
 mod lifetime;
+mod move_dialog;
 mod projection;
 mod render;
 mod summary;
+mod today;
 
 use std::rc::Rc;
 
@@ -24,41 +26,16 @@ pub(super) struct BoardSession {
     pub preserve_form: bool,
     pub last_command: Option<BoardCommand>,
     pub hovered: Vec<String>,
-    pub from_detail: Option<TaskId>,
+    move_dialog: move_dialog::MoveSession,
+    today: today::TodayBoardSession,
 }
 
 impl Runtime {
     pub(super) fn connect_board(self: &Rc<Self>) {
         let _ = self.with_ui(|ui| {
             let window = ui.shell.component();
-            window.on_task_plan_move({
-                let weak = self.ui_target();
-                move || {
-                    let Some(runtime) = weak.upgrade() else {
-                        return;
-                    };
-                    let candidate = {
-                        let tasks = runtime.tasks.borrow();
-                        tasks
-                            .editor
-                            .as_ref()
-                            .map(|e| (e.detail.task.id, e.dirty() || e.in_flight.is_some()))
-                    };
-                    if let Some((id, dirty)) = candidate {
-                        if dirty {
-                            runtime.notice(ToastKind::Info, "请等待任务保存完成后再调整所属计划");
-                            return;
-                        }
-                        runtime.close_task_editor();
-                        runtime.board.borrow_mut().from_detail = Some(id);
-                        if runtime.controller.borrow().shell_view().page_label == "计划板" {
-                            runtime.board_send(BoardCommand::Load);
-                        } else {
-                            runtime.dispatch_action("navigate:计划板".into());
-                        }
-                    }
-                }
-            });
+            self.connect_move_dialog(window);
+            self.connect_today_board(window);
             window.on_board_date_seed(|value| {
                 use chrono::Datelike;
                 let date = fastnote_core::parse_task_date(&value)
@@ -292,7 +269,8 @@ impl Runtime {
                     self.board_shift(id, kind == "down");
                 }
             }
-            "plan-new" | "plan-edit" | "task-new" | "stage-new" | "move" | "import" | "rename" => {
+            "move" => self.open_board_move(value),
+            "plan-new" | "plan-edit" | "task-new" | "stage-new" | "import" | "rename" => {
                 self.board_form(kind, value)
             }
             _ => {}
@@ -300,6 +278,14 @@ impl Runtime {
     }
 
     pub(super) fn board_reply(&self, id: u64, result: Result<BoardSnapshot, BoardError>) {
+        if self.today_board_reply_matches(id) {
+            self.today_board_reply(result);
+            return;
+        }
+        if self.move_reply_matches(id) {
+            self.move_reply(result);
+            return;
+        }
         if self.board.borrow().pending != Some(id) {
             return;
         }
@@ -329,23 +315,16 @@ impl Runtime {
                         format!("已自动更新 {changed} 个上级任务的状态"),
                     );
                 }
-                let from_detail = self.board.borrow_mut().from_detail.take();
-                if let Some(id) = from_detail {
-                    self.board_form("move", &id.to_string());
-                    let _ = self.with_ui(|ui| ui.shell.component().set_board_form_open(true));
-                }
             }
             Err(error) => {
                 self.cancel_board_hover();
                 if let BoardError::Committed { selected, .. } = error {
                     self.board.borrow_mut().selected = selected;
-                    let _ = self.with_ui(|ui| {
-                        let w = ui.shell.component();
-                        w.set_board_form_open(false);
-                        w.set_board_error(
-                            "操作已保存，但重新加载失败。请点击刷新，不要重复提交。".into(),
-                        );
-                    });
+                    let _ = self.with_ui(|ui| ui.shell.component().set_board_form_open(false));
+                    self.notice(
+                        ToastKind::Error,
+                        "操作已保存，但重新加载失败。请点击刷新，不要重复提交。",
+                    );
                     return;
                 }
                 if let BoardError::Dependencies(count) = error {
@@ -363,7 +342,14 @@ impl Runtime {
                     }
                     _ => "操作未完成，请重试；当前输入已保留",
                 };
-                let _ = self.with_ui(|ui| ui.shell.component().set_board_error(message.into()));
+                let form_open = self
+                    .with_ui(|ui| ui.shell.component().get_board_form_open())
+                    .unwrap_or(false);
+                if form_open {
+                    let _ = self.with_ui(|ui| ui.shell.component().set_board_error(message.into()));
+                } else {
+                    self.notice(ToastKind::Error, message);
+                }
             }
         }
     }

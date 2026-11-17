@@ -77,6 +77,21 @@ pub(super) fn replace(
     if current.task != *expected {
         return Err(TaskError::Conflict.into());
     }
+    if task.status != expected.status
+        && task.status != Some(TaskStatus::Done)
+        && expected.status != Some(TaskStatus::Done)
+    {
+        if let Some(parent) = task.parent_id {
+            let is_task: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM tasks WHERE id=?1 AND kind='task')",
+                [parent.to_string()],
+                |row| row.get(0),
+            )?;
+            if is_task {
+                return Err(TaskError::Conflict.into());
+            }
+        }
+    }
     tx.execute(
         "UPDATE tasks SET title=?2,description=?3,status=?4,priority=?5,
         start_date=?6,due_date=?7,completed_at=?8,status_changed_at=?9,updated_at=?10,
@@ -102,6 +117,9 @@ pub(super) fn replace(
             WHERE task_id=?1 AND state='active'", params![task.id.to_string(), task.updated_at.to_rfc3339()])?;
     }
     if task.status != expected.status {
+        if task.status != Some(TaskStatus::Done) {
+            super::parents::follow(&tx, &[task.id], task.updated_at)?;
+        }
         super::parents::update(&tx, task.parent_id, task.updated_at)?;
     }
     if let Some(plan) = task.plan_id {

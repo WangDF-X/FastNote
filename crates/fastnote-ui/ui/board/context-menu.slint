@@ -6,6 +6,7 @@ struct BoardMenuItem { label: string, action: string, danger: bool }
 /// 全页共用一个上下文菜单；菜单中的动作始终绑定打开时的节点。
 export component BoardContextMenu inherits PopupWindow {
     in property <bool> stage;
+    in property <bool> subtask;
     in property <int> open-version;
     changed open-version => { root.active-index = 0; }
     callback chosen(string);
@@ -17,6 +18,11 @@ export component BoardContextMenu inherits PopupWindow {
         { label: "上移", action: "up", danger: false },
         { label: "下移", action: "down", danger: false },
         { label: "删除阶段", action: "delete", danger: true }
+    ] : root.subtask ? [
+        { label: "移动…", action: "move", danger: false },
+        { label: "上移", action: "up", danger: false },
+        { label: "下移", action: "down", danger: false },
+        { label: "删除任务", action: "delete", danger: true }
     ] : [
         { label: "添加子任务", action: "add-child", danger: false },
         { label: "加入已有任务", action: "import", danger: false },

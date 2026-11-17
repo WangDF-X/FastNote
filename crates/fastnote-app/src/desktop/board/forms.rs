@@ -22,7 +22,7 @@ impl Runtime {
                     .snapshot
                     .plans
                     .iter()
-                    .find(|p| Some(p.id) == state.selected)
+                    .find(|p| p.id.to_string() == value)
                 {
                     w.set_board_form_title(plan.name.clone().into());
                     w.set_board_form_description(plan.description.clone().into());
@@ -125,6 +125,9 @@ impl Runtime {
                     plan,
                     parent,
                     title,
+                    description,
+                    start,
+                    end,
                     stage: kind == "stage-new",
                 }
             }

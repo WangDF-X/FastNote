@@ -10,4 +10,6 @@ pub use note::{
     NoteDateGroup, NoteDetail, NoteFileEntry, NoteListPage, NoteListQuery, NoteSummary,
 };
 pub use task::{TaskContext, TaskDetail, TaskSummary};
-pub use today::{TodayPreferences, TodaySection, TodaySectionKind, TodaySort, TodayView};
+pub use today::{
+    TodayChildren, TodayPreferences, TodaySection, TodaySectionKind, TodaySort, TodayView,
+};

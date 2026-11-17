@@ -32,6 +32,9 @@ pub(super) fn task_info(task: &TaskSummary) -> Vec<InfoPart> {
     if !belonging.is_empty() {
         parts.push(info_warning(belonging));
     }
+    if let Some(parent) = &task.context.parent_title {
+        parts.push(info_warning(format!("父任务：{parent}")));
+    }
     parts
 }
 

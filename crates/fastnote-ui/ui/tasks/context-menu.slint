@@ -1,0 +1,61 @@
+import { ShellPalette } from "../palette.slint";
+import { TaskStyle } from "task-style.slint";
+
+struct TaskMenuItem { label: string, action: string }
+
+/// D-TODAY-10：今日任务行的右键菜单；动作始终绑定打开时的任务。
+export component TaskContextMenu inherits PopupWindow {
+    /// 只有第一层任务可以添加子任务（D-TASK-01）。
+    in property <bool> can-add-child;
+    in property <int> open-version;
+    changed open-version => { root.active-index = 0; }
+    callback chosen(string);
+    private property <int> active-index: 0;
+    private property <[TaskMenuItem]> items: root.can-add-child ? [
+        { label: "添加子任务", action: "add-child" },
+        { label: "移动…", action: "move" }
+    ] : [
+        { label: "移动…", action: "move" }
+    ];
+    width: 200px; height: root.items.length * 32px + 8px;
+    close-policy: close-on-click-outside;
+    forward-focus: keys;
+    function choose(index: int) {
+        if (index >= 0 && index < root.items.length) {
+            let action = root.items[index].action;
+            root.chosen(action);
+            root.close();
+        }
+    }
+    Rectangle {
+        border-radius: 8px; border-width: 1px; border-color: ShellPalette.border;
+        background: ShellPalette.surface;
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow) { root.active-index = mod(root.active-index + 1, root.items.length); return accept; }
+            if (event.text == Key.UpArrow) { root.active-index = mod(root.active-index + root.items.length - 1, root.items.length); return accept; }
+            if (event.text == Key.Return || event.text == " ") { root.choose(root.active-index); return accept; }
+            if (event.text == Key.Escape || event.text == Key.Tab) { root.close(); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            padding: 4px; spacing: 0px;
+            for item[index] in root.items: Rectangle {
+                height: 32px; border-radius: 4px;
+                background: index == root.active-index ? ShellPalette.selected : transparent;
+                accessible-role: button; accessible-label: item.label;
+                accessible-action-default => { root.choose(index); }
+                Text {
+                    x: 12px; width: parent.width - 24px; height: parent.height;
+                    text: item.label; font-size: TaskStyle.body; font-family: TaskStyle.font-family;
+                    color: ShellPalette.text-primary; vertical-alignment: center;
+                }
+                TouchArea {
+                    changed has-hover => { if (self.has-hover) { root.active-index = index; } }
+                    clicked => { root.choose(index); }
+                }
+            }
+        }
+    }
+}

@@ -277,3 +277,68 @@ fn test_failed_read_snapshot_rolls_back_and_does_not_block_a_later_query() {
         QueryResult::TaskDetail(_)
     ));
 }
+
+#[test]
+fn test_expanded_parent_lists_every_direct_child_for_the_today_view() {
+    use fastnote_store::board::BoardCommand;
+    let (_directory, mut store) = fixture();
+    let host: TaskId = "019a0fff-aaaa-7000-8000-0000000000a1".parse().unwrap();
+    let collapsed: TaskId = "019a0fff-aaaa-7000-8000-0000000000a2".parse().unwrap();
+    store
+        .insert_task(&Task::new(host, "独立父任务".to_owned(), now()).unwrap())
+        .unwrap();
+    store
+        .insert_task(&Task::new(collapsed, "未展开父任务".to_owned(), now()).unwrap())
+        .unwrap();
+    for (parent, title) in [(host, "子一"), (host, "子二"), (collapsed, "隐藏子")] {
+        store
+            .board_execute(
+                BoardCommand::AddChild {
+                    parent,
+                    title: title.into(),
+                },
+                false,
+                None,
+                now(),
+            )
+            .unwrap();
+    }
+    let query = |store: &SqliteSettings| {
+        let QueryResult::Today(view) = store
+            .query_tasks(
+                Query::Today {
+                    date: now().date_naive(),
+                    limits: [200; 4],
+                },
+                FixedClock(now(), 0),
+            )
+            .unwrap()
+        else {
+            panic!("today result expected")
+        };
+        view
+    };
+    // 添加子任务会展开父任务；折叠后不再读取其子任务。
+    assert_eq!(query(&store).children.len(), 2);
+    store
+        .board_execute(BoardCommand::Expand(collapsed, false), false, None, now())
+        .unwrap();
+    let view = query(&store);
+    assert_eq!(view.children.len(), 1);
+    let group = &view.children[0];
+    assert_eq!(group.parent, host);
+    let titles: Vec<_> = group.items.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(titles, ["子一", "子二"]);
+    assert!(group
+        .items
+        .iter()
+        .all(|t| t.context.parent_title.as_deref() == Some("独立父任务")));
+    // 父任务行带子任务计数；子任务仍作为各自的顶层行留在分组里。
+    let parent_row = view
+        .sections
+        .iter()
+        .flat_map(|section| &section.items)
+        .find(|t| t.id == host)
+        .unwrap();
+    assert_eq!(parent_row.context.child_total, 2);
+}
