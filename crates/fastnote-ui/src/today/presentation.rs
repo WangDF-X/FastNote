@@ -200,13 +200,8 @@ pub fn row_data(task: &TaskSummary, current_year: i32) -> TaskRowData {
         }
         .into(),
         metadata: metadata.join(" · ").into(),
-        today_context: task
-            .context
-            .plan_name
-            .as_ref()
-            .map(|name| format!("所属计划：{name}"))
-            .unwrap_or_default()
-            .into(),
+        info: slint::ModelRc::new(slint::VecModel::from(super::info::task_info(task))),
+        today_context: super::info::belonging(&task.context).into(),
         blocking_label: if task.context.blocking_count > 0 {
             format!("{} 个前置任务未完成", task.context.blocking_count)
         } else {
@@ -247,10 +242,12 @@ fn section_label(kind: TodaySectionKind) -> &'static str {
 
 /// 共享详情的已有计划/子任务/依赖说明，不呈现未实现的选择器。
 pub fn task_context_label(detail: &TaskDetail) -> String {
-    let mut parts = vec![format!(
-        "所属计划：{}",
-        detail.context.plan_name.as_deref().unwrap_or("独立任务")
-    )];
+    let belonging = super::info::belonging(&detail.context);
+    let mut parts = vec![if belonging.is_empty() {
+        "独立任务".into()
+    } else {
+        belonging
+    }];
     if detail.context.child_total > 0 {
         parts.push(format!(
             "子任务：{}/{} 已完成",
@@ -369,7 +366,7 @@ mod tests {
         let row = row_data(&summary, 2026);
         assert_eq!(row.start_label, "11/03 09:05");
         assert_eq!(row.due_label, "11/04 15:31");
-        assert_eq!(row.today_context, "所属计划：假计划");
+        assert_eq!(row.today_context, "假计划");
         summary.start_date = None;
         assert_eq!(row_data(&summary, 2026).start_label, "");
         summary.context.blocking_count = 12;

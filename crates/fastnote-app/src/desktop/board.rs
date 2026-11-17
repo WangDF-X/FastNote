@@ -4,6 +4,7 @@ mod forms;
 mod lifetime;
 mod projection;
 mod render;
+mod summary;
 
 use std::rc::Rc;
 

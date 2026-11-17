@@ -16,6 +16,6 @@ export component TaskCounter inherits Rectangle {
         cross-axis-alignment: center;
         Image { width: TaskStyle.icon-size; height: TaskStyle.icon-size; source: root.icon; colorize: root.icon-color; accessible-role: none; }
         Text { text: root.label; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary; vertical-alignment: center; horizontal-stretch: 1; }
-        Text { text: root.value; font-size: TaskStyle.body; font-family: TaskStyle.font-family; font-weight: 600; color: ShellPalette.text-primary; vertical-alignment: center; }
+        Text { text: root.value; font-size: TaskStyle.body; font-family: TaskStyle.font-family; font-weight: 600; color: TaskStyle.info-color(root.tone == 1 ? 3 : root.tone == 2 ? 1 : 0); vertical-alignment: center; }
     }
 }

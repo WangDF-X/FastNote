@@ -4,7 +4,8 @@ import { ActionButton } from "../components/action-button.slint";
 import { BoardRow, BoardChoice } from "types.slint";
 import { BoardDateField } from "date-field.slint";
 import { Date } from "std-widgets.slint";
-import { CalendarDayData } from "../tasks/types.slint";
+import { CalendarDayData, InfoPart } from "../tasks/types.slint";
+import { InfoLine } from "../tasks/info-line.slint";
 import { BoardTreeRow } from "row.slint";
 import { BoardContextMenu } from "context-menu.slint";
 import { BoardAddButton } from "add-button.slint";
@@ -18,6 +19,7 @@ export component BoardPage inherits Rectangle {
     in property <string> heading;
     in property <string> description;
     in property <string> summary;
+    in property <[InfoPart]> summary-parts;
     in property <int> plan-task-count;
     in property <int> plan-incomplete-count;
     in property <string> plan-id;
@@ -91,14 +93,14 @@ export component BoardPage inherits Rectangle {
         padding: 24px; spacing: 12px;
         HorizontalLayout {
             spacing: 8px;
-            if root.plan-id != "": ActionButton { label: "返回计划列表"; enabled: !root.busy; activated => { root.action("back", ""); } }
-            if root.plan-id == "": ActionButton { label: "进行中"; primary: !root.archived; enabled: !root.busy; activated => { root.action("active", ""); } }
-            if root.plan-id == "": ActionButton { label: "已归档"; primary: root.archived; enabled: !root.busy; activated => { root.action("archived", ""); } }
+            if root.plan-id != "": ActionButton { label: "返回计划列表"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/arrow-left.svg"); enabled: !root.busy; activated => { root.action("back", ""); } }
+            if root.plan-id == "": ActionButton { label: "进行中"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/plan.svg"); text-color: !root.archived ? ShellPalette.accent : ShellPalette.text-secondary; enabled: !root.busy; activated => { root.action("active", ""); } }
+            if root.plan-id == "": ActionButton { label: "已归档"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/folder.svg"); text-color: root.archived ? ShellPalette.accent : ShellPalette.text-secondary; enabled: !root.busy; activated => { root.action("archived", ""); } }
             Rectangle { horizontal-stretch: 1; }
-            ActionButton { label: "刷新"; enabled: !root.busy; activated => { root.action("load", ""); } }
-            if root.plan-id == "" && !root.archived: ActionButton { label: "＋ 新建计划"; primary: true; enabled: !root.busy; activated => { root.begin("plan-new", "", ""); } }
-            if root.plan-id != "" && !root.archived: ActionButton { label: "编辑计划"; enabled: !root.busy; activated => { root.begin("plan-edit", root.plan-id, ""); } }
-            if root.plan-id != "": ActionButton { label: root.archived ? "恢复计划" : "归档计划"; enabled: !root.busy; activated => { if (root.archived) { root.action("restore",root.plan-id); } else if (root.plan-incomplete-count > 0) { root.ask("archive",root.plan-id,"仍有 " + root.plan-incomplete-count + " 个未完成任务。归档后计划只读，任务将从今日和日历隐藏。"); } else { root.action("archive",root.plan-id); } } }
+            ActionButton { label: "刷新"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/refresh.svg"); enabled: !root.busy; activated => { root.action("load", ""); } }
+            if root.plan-id == "" && !root.archived: ActionButton { label: "新建计划"; primary: true; with-icon: true; icon: @image-url("../../../../ui/icons/plus.svg"); enabled: !root.busy; activated => { root.begin("plan-new", "", ""); } }
+            if root.plan-id != "" && !root.archived: ActionButton { label: "编辑计划"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/note-edit.svg"); enabled: !root.busy; activated => { root.begin("plan-edit", root.plan-id, ""); } }
+            if root.plan-id != "": ActionButton { label: root.archived ? "恢复计划" : "归档计划"; ghost: true; with-icon: true; icon: root.archived ? @image-url("../../../../ui/icons/refresh.svg") : @image-url("../../../../ui/icons/folder.svg"); enabled: !root.busy; activated => { if (root.archived) { root.action("restore",root.plan-id); } else if (root.plan-incomplete-count > 0) { root.ask("archive",root.plan-id,"仍有 " + root.plan-incomplete-count + " 个未完成任务。归档后计划只读，任务将从今日和日历隐藏。"); } else { root.action("archive",root.plan-id); } } }
             if root.plan-id != "" && root.archived: ActionButton { label: "删除计划"; danger: true; enabled: !root.busy; activated => { root.ask("delete-plan",root.plan-id,"永久删除计划及 " + root.plan-task-count + " 个任务和关联依赖？此操作不可撤销。"); } }
             if root.plan-id != "" && !root.archived: BoardAddButton {
                 enabled: !root.busy;
@@ -109,7 +111,7 @@ export component BoardPage inherits Rectangle {
         if root.plan-id != "": VerticalLayout {
             spacing: 6px;
             Text { text: root.heading; color: ShellPalette.text-primary; font-size: 22px; font-weight: 600; }
-            Text { text: root.summary; color: ShellPalette.text-secondary; font-size: 13px; }
+            InfoLine { parts: root.summary-parts; accessible-role: text; accessible-label: root.summary; }
             if root.description != "": Text { text: root.description; color: ShellPalette.text-secondary; font-size: 14px; wrap: word-wrap; max-height: 60px; overflow: elide; }
             if root.archived: Text { text: "所属计划已归档，仅供查看"; color: ShellPalette.text-secondary; }
         }

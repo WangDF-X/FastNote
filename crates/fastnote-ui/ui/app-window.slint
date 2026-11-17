@@ -17,7 +17,8 @@ import { WindowOutline } from "components/window-outline.slint";
 import { ThemeSwitch } from "components/theme-switch.slint";
 import { TodayPage } from "tasks/today-page.slint";
 import { TaskDrawer } from "tasks/task-drawer.slint";
-import { TaskRowData, TodaySectionData, CalendarDayData } from "tasks/types.slint";
+import { TaskRowData, TodaySectionData, CalendarDayData, InfoPart } from "tasks/types.slint";
+export { InfoPart }
 import { CalendarPage } from "calendar/page.slint";
 import { CalendarCellView, CalendarSectionData } from "calendar/types.slint";
 import { NotesPage, NoteRowData, NotePreviewBlock } from "notes/page.slint";
@@ -42,6 +43,7 @@ export component MainWindow inherits Window {
     in property <string> board-heading;
     in property <string> board-description;
     in property <string> board-summary;
+    in property <[InfoPart]> board-summary-parts;
     in property <int> board-plan-task-count;
     in property <int> board-plan-incomplete-count;
     in property <string> board-plan-id;
@@ -770,7 +772,7 @@ export component MainWindow inherits Window {
                     if root.current_page == "计划板": BoardPage {
                         changed modal-open => { root.board-modal-open = self.modal-open; }
                         rows: root.board-rows; heading: root.board-heading;
-                        description: root.board-description; summary: root.board-summary;
+                        description: root.board-description; summary: root.board-summary; summary-parts: root.board-summary-parts;
                         plan-id: root.board-plan-id; plan-task-count: root.board-plan-task-count;
                         plan-incomplete-count: root.board-plan-incomplete-count;
                         archived: root.board-archived; busy: root.board-busy || root.desktop-state != 1 || root.desktop-busy || root.dialog-visible; error: root.board-error;

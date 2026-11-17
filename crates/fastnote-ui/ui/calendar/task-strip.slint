@@ -9,8 +9,9 @@ export component CalendarTaskStrip inherits Rectangle {
     in property <bool> compact: true;
     in property <bool> hovered: false;
     in property <bool> pressed: false;
+    private property <bool> two-dates: root.data.start-label != "" && root.data.due-label != "";
 
-    height: root.compact ? CalendarStyle.preview-height : root.data.metadata == "" ? 80px : 100px;
+    height: root.compact ? CalendarStyle.preview-height : 100px + (root.two-dates ? 18px : 0px) + root.data.info.length * 18px;
     min-width: 0px;
     background: TaskStyle.row-background(root.data.status-index, root.data.overdue, root.hovered, root.pressed);
     border-radius: root.compact ? TaskStyle.control-radius : TaskStyle.row-radius;
@@ -55,15 +56,21 @@ export component CalendarTaskStrip inherits Rectangle {
                 accessible-role: none;
             }
             Text {
-                text: (root.data.overdue ? "逾期 · " : "") + root.data.status-label;
-                color: ShellPalette.text-secondary;
+                text: root.data.status-label;
+                color: TaskStyle.info-color(root.data.done ? 1 : root.data.status-index == 1 ? 4 : 0);
                 font-family: TaskStyle.font-family;
                 font-size: TaskStyle.caption;
                 font-weight: 500;
-                horizontal-stretch: 1;
+                horizontal-stretch: 0;
                 overflow: elide;
                 vertical-alignment: center;
             }
+            if root.data.overdue: Text {
+                text: "已逾期"; color: TaskStyle.row-danger;
+                font-family: TaskStyle.font-family; font-size: TaskStyle.caption;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
         }
         title := Text {
             x: 10px; y: 30px; width: parent.width - 20px; height: 40px;
@@ -82,14 +89,20 @@ export component CalendarTaskStrip inherits Rectangle {
             width: min(title.width, title.preferred-width); height: 1px;
             background: ShellPalette.text-primary;
         }
-        if root.data.metadata != "": Text {
-            x: 10px; y: 76px; width: parent.width - 20px; height: 16px;
-            text: root.data.metadata;
-            color: ShellPalette.text-secondary;
+        Text {
+            x: 10px; y: 76px; width: parent.width - 20px; height: root.two-dates ? 34px : 16px;
+            text: root.data.start-label + (root.two-dates ? "\n~ " : "") + root.data.due-label + (root.data.start-label == "" && root.data.due-label == "" ? "未设日期" : "");
+            color: root.data.overdue || (root.data.start-label == "" && root.data.due-label == "") ? TaskStyle.row-danger : ShellPalette.text-secondary;
             font-family: TaskStyle.font-family;
             font-size: TaskStyle.caption;
             overflow: elide;
             wrap: no-wrap;
+        }
+        for part[index] in root.data.info: Text {
+            x: 10px; y: 96px + (root.two-dates ? 18px : 0px) + index * 18px; width: parent.width - 20px; height: 16px;
+            text: part.text; color: TaskStyle.info-color(part.tone);
+            font-family: TaskStyle.font-family; font-size: TaskStyle.caption;
+            overflow: elide;
         }
     }
 }

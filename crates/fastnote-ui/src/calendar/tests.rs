@@ -141,12 +141,22 @@ fn test_grid_and_day_panel_share_the_same_task_projection() {
     task.is_overdue = true;
     task.start_date = Some("2026-11-01".parse().unwrap());
     task.due_date = Some("2026-11-05".parse().unwrap());
+    task.context.plan_name = Some("测试计划".into());
+    task.context.child_total = 3;
+    task.context.child_done = 1;
     let agenda = DayAgenda {
         due: vec![task],
         ..DayAgenda::default()
     };
+    let mut preview = cell_preview(&agenda, 2026).items[0].clone();
+    let mut detail = day_sections(&agenda, 2026)[0].items.row_data(0).unwrap();
+    // ModelRc 的相等比较是实例身份；跨页重建模型比较片段内容而非地址。
     assert_eq!(
-        cell_preview(&agenda, 2026).items[0],
-        day_sections(&agenda, 2026)[0].items.row_data(0).unwrap()
+        preview.info.iter().collect::<Vec<_>>(),
+        detail.info.iter().collect::<Vec<_>>()
     );
+    assert_eq!(preview.info.row_count(), 2);
+    preview.info = Default::default();
+    detail.info = Default::default();
+    assert_eq!(preview, detail);
 }

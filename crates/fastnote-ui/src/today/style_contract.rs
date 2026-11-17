@@ -230,11 +230,9 @@ fn test_task_instructions_are_removed_without_disabling_shortcuts_or_safety_feed
 }
 
 #[test]
-fn test_all_task_sections_and_status_texts_stay_neutral_while_icons_keep_semantic_colors() {
+fn test_section_headings_stay_neutral_and_task_information_uses_semantic_fragments() {
     for source in [
         include_str!("../../ui/tasks/section-header.slint"),
-        include_str!("../../ui/tasks/task-counter.slint"),
-        include_str!("../../ui/tasks/task-row.slint"),
         include_str!("../../ui/tasks/icon-button.slint"),
     ] {
         for block in source.split("Text {").skip(1) {
@@ -265,6 +263,12 @@ fn test_all_task_sections_and_status_texts_stay_neutral_while_icons_keep_semanti
     assert!(counter.contains("root.tone == 1 ? ShellPalette.danger-subtle"));
     assert!(counter.contains("root.tone == 2 ? ShellPalette.task-done"));
     let row = include_str!("../../ui/tasks/task-row.slint");
+    assert!(row.contains("parts: root.data.info;"));
+    assert!(row.contains("text: \"已逾期\"; color: TaskStyle.row-danger;"));
+    assert!(row.contains("width: 136px; height: 44px;"));
+    let info = include_str!("../../ui/tasks/info-line.slint");
+    assert!(info.contains("color: TaskStyle.info-color(part.tone);"));
+    assert!(counter.contains("color: TaskStyle.info-color(root.tone"));
     assert!(row.contains("if root.data.overdue: Rectangle {"));
     assert!(row.contains("colorize: TaskStyle.row-danger;"));
     let button = include_str!("../../ui/components/action-button.slint");

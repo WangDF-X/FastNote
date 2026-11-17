@@ -2,6 +2,7 @@
 
 mod calendar;
 mod datetime;
+mod info;
 mod presentation;
 mod summary;
 

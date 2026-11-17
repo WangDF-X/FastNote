@@ -4,6 +4,7 @@ import { ActionButton } from "../components/action-button.slint";
 import { TaskIconButton } from "../tasks/icon-button.slint";
 import { TaskRow } from "../tasks/task-row.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
+import { InfoLine } from "../tasks/info-line.slint";
 
 /// 任务行直接复用今日任务；树结构与阶段仅由外层负责。
 export component BoardTreeRow inherits Rectangle {
@@ -61,13 +62,13 @@ export component BoardTreeRow inherits Rectangle {
             }
             VerticalLayout {
                 padding-left: 12px; padding-right: root.plan-list ? 100px : 12px;
-                padding-top: 8px; padding-bottom: 8px; spacing: 2px;
+                padding-top: 6px; padding-bottom: 6px; spacing: 2px;
                 Text { text: root.data.title; color: ShellPalette.text-primary; font-size: TaskStyle.body; font-family: TaskStyle.font-family; font-weight: root.data.stage ? 600 : 400; overflow: elide; }
-                Text { text: root.data.subtitle; color: ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; overflow: elide; }
+                InfoLine { parts: root.data.info; }
             }
             if root.plan-list: ActionButton {
-                x: parent.width - 92px; y: (parent.height - self.height) / 2;
-                label: "打开计划"; ghost: true; width: 80px; enabled: root.enabled;
+                x: parent.width - self.width - 8px; y: (parent.height - self.height) / 2;
+                label: "打开"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/chevron-right.svg"); enabled: root.enabled;
                 activated => { root.action("open", root.data.id); }
             }
         }

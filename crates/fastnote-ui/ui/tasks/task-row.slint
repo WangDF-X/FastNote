@@ -4,6 +4,7 @@ import { ShellPalette } from "../palette.slint";
 import { ShellFocus } from "../shell-focus.slint";
 import { TaskSelect } from "task-select.slint";
 import { TaskStyle } from "task-style.slint";
+import { InfoLine } from "info-line.slint";
 
 export component TaskRow inherits Rectangle {
     in property <TaskRowData> data;
@@ -54,7 +55,7 @@ export component TaskRow inherits Rectangle {
         }
         body := Rectangle {
             horizontal-stretch: 1;
-            min-width: 180px;
+            min-width: 0px;
             preferred-width: 320px;
             height: TaskStyle.row-height;
             forward-focus: body-keyboard;
@@ -62,7 +63,7 @@ export component TaskRow inherits Rectangle {
             accessible-label: root.data.title + "，" + root.data.status-label + (root.data.overdue ? "，逾期" : "");
             accessible-action-default => { if (root.enabled) { root.opened(); } }
             title := Text {
-                x: 4px; y: root.data.today-context == "" && root.data.blocking-label == "" ? 16px : 8px;
+                x: 4px; y: root.data.info.length == 0 ? 16px : 8px;
                 width: max(0px, parent.width - (root.data.overdue ? 78px : 8px)); height: 20px;
                 text: root.data.title;
                 color: ShellPalette.text-primary;
@@ -78,7 +79,7 @@ export component TaskRow inherits Rectangle {
                 }
                 Text {
                     x: 19px; width: parent.width - 19px; height: parent.height;
-                    text: "已逾期"; color: ShellPalette.text-secondary;
+                    text: "已逾期"; color: TaskStyle.row-danger;
                     font-size: TaskStyle.caption; font-family: TaskStyle.font-family; vertical-alignment: center;
                 }
             }
@@ -87,12 +88,10 @@ export component TaskRow inherits Rectangle {
                 width: min(title.width, title.preferred-width); height: 1px;
                 background: ShellPalette.text-primary;
             }
-            Text {
+            InfoLine {
                 x: 4px; y: 30px;
                 width: parent.width - self.x - 4px; height: 16px;
-                text: root.data.today-context + (root.data.today-context != "" && root.data.blocking-label != "" ? " · " : "") + root.data.blocking-label;
-                color: ShellPalette.text-secondary;
-                font-size: TaskStyle.caption; font-family: TaskStyle.font-family; overflow: elide;
+                parts: root.data.info;
             }
             Rectangle {
                 x: 0px; y: 2px; width: parent.width; height: parent.height - 4px;
@@ -149,22 +148,24 @@ export component TaskRow inherits Rectangle {
             preferred-width: 90px;
             model: ["未开始", "进行中", "已完成"];
             current-index: root.data.done ? 2 : root.data.status-index;
+            text-color: TaskStyle.info-color(root.data.done ? 1 : root.data.status-index == 1 ? 4 : 0);
             enabled: root.enabled && !root.data.read-only;
             label: "修改任务状态：" + root.data.title;
             focus-key: "task:status:" + root.data.id;
             selected(index) => { root.status-changed(index); }
         }
         date-entry := Rectangle {
-            width: 160px; height: 44px; border-radius: 6px;
+            // 统一缩短的固定日期列，保证状态下拉逐行对齐，同时容纳跨年日期时分。
+            width: 136px; height: 44px; border-radius: 6px;
             background: date-mouse.pressed ? ShellPalette.subtle : date-mouse.has-hover ? ShellPalette.hover : transparent;
             accessible-role: button;
             accessible-label: "设置日期：" + root.data.title + (root.data.start-label != "" ? "，开始 " + root.data.start-label : "") + (root.data.due-label != "" ? "，到期 " + root.data.due-label : "");
             accessible-action-default => { if (root.enabled) { root.dates-requested(); } }
             Image { x: 4px; y: 14px; width: 16px; height: 16px; source: @image-url("../../../../ui/icons/calendar.svg"); colorize: ShellPalette.text-secondary; accessible-role: none; }
-            Text {
+            date-text := Text {
                 x: 24px; y: 2px; width: parent.width - 28px; height: parent.height - 4px;
                 text: root.data.start-label == "" && root.data.due-label == "" ? "设置日期" : root.data.start-label + (root.data.start-label != "" && root.data.due-label != "" ? "\n" : "") + root.data.due-label;
-                color: ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: root.data.start-label == "" && root.data.due-label == "" ? TaskStyle.font-family : TaskStyle.date-font-family; vertical-alignment: center; overflow: elide;
+                color: root.data.overdue ? TaskStyle.row-danger : ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: root.data.start-label == "" && root.data.due-label == "" ? TaskStyle.font-family : TaskStyle.date-font-family; vertical-alignment: center; overflow: elide;
             }
             Rectangle {
                 width: parent.width; height: parent.height; border-radius: 6px;

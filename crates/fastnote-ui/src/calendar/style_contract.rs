@@ -93,18 +93,20 @@ fn test_grid_and_day_panel_use_shared_status_strips_not_group_colors() {
     assert!(STRIP.contains("TaskStyle.row-background(root.data.status-index, root.data.overdue, root.hovered, root.pressed)"));
     assert!(!STRIP.contains("section-background"));
     assert!(STRIP.contains("root.data.status-label"));
-    assert!(STRIP.contains("root.data.overdue ? \"逾期 · \""));
+    assert!(STRIP.contains("text: \"已逾期\"; color: TaskStyle.row-danger;"));
     assert!(!STRIP.contains("TouchArea"));
 }
 
 #[test]
-fn test_calendar_text_uses_readable_shared_fonts_and_neutral_colors() {
+fn test_calendar_text_uses_shared_fonts_and_semantic_information_without_recoloring_titles() {
     assert!(STRIP.contains("font-size: TaskStyle.body;"));
     assert!(STRIP.contains("font-size: TaskStyle.caption;"));
     assert!(STRIP.contains("font-weight: 500;"));
     assert!(STRIP.contains("font-weight: root.data.done ? 400 : 600;"));
     assert!(STRIP.contains("color: ShellPalette.text-primary;"));
-    assert!(STRIP.contains("color: ShellPalette.text-secondary;"));
+    assert!(STRIP.contains("color: TaskStyle.info-color(part.tone);"));
+    assert!(STRIP.contains("TaskStyle.row-danger : ShellPalette.text-secondary;"));
+    assert!(CELL.contains("color: TaskStyle.row-success;"));
     assert!(PANEL.contains("font-size: TaskStyle.heading;"));
     assert!(CELL.contains("font-size: TaskStyle.body;"));
     for source in [STRIP, CELL, PANEL, PAGE] {

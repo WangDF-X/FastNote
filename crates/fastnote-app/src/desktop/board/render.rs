@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use fastnote_core::{TaskId, TaskKind};
-use fastnote_ui::{BoardChoice, BoardRow};
-use slint::{ModelRc, VecModel};
+use fastnote_ui::{info_danger, info_success, info_text, BoardChoice, BoardRow};
+use slint::{Model, ModelRc, VecModel};
 
 use super::super::runtime::Runtime;
 
@@ -44,6 +44,25 @@ impl Runtime {
                     .map(|c| format!(" · {} 个逾期任务", c.overdue))
                     .unwrap_or_default();
                 rows.push(BoardRow {
+                    info: {
+                        let mut parts = super::summary::date_parts(plan.start_date, plan.end_date);
+                        parts.push(
+                            if state
+                                .snapshot
+                                .counts
+                                .get(&plan.id)
+                                .is_some_and(|c| c.total > 0)
+                            {
+                                info_success(progress.clone())
+                            } else {
+                                info_text(progress.clone())
+                            },
+                        );
+                        if !risk.is_empty() {
+                            parts.push(info_danger(risk.trim_start_matches(" · ")));
+                        }
+                        ModelRc::new(VecModel::from(parts))
+                    },
                     id: plan.id.to_string().into(),
                     title: plan.name.clone().into(),
                     subtitle: format!(
@@ -83,6 +102,7 @@ impl Runtime {
                     .filter(|t| t.parent_id == Some(id))
                     .collect();
                 let expanded = state.snapshot.expanded.contains(&id.to_string());
+                let mut parts = Vec::new();
                 let mut subtitle = if task.kind == TaskKind::Stage {
                     let mut subtree = Vec::new();
                     let mut pending = vec![id];
@@ -104,6 +124,13 @@ impl Runtime {
                         }
                     }
                     let progress = fastnote_core::derive::plan_progress::calculate(&subtree);
+                    parts.push(info_text(format!("{} 个直接任务", children.len())));
+                    parts.push(if progress.total == 0 {
+                        info_text("暂无任务")
+                    } else {
+                        info_success(format!("{}/{} 完成", progress.done, progress.total))
+                    });
+                    parts.extend(super::summary::date_parts(task.start_date, task.due_date));
                     if progress.total == 0 {
                         "暂无任务".into()
                     } else {
@@ -131,17 +158,26 @@ impl Runtime {
                     ));
                 }
                 if conflicts.contains(&task.id) {
-                    subtitle.push_str(" · 日期超出计划或阶段范围");
+                    subtitle.push_str(" · 日期超出范围");
+                    parts.push(info_danger("日期超出范围"));
                 }
-                let mut task_data =
-                    super::projection::task_row(task, &state.snapshot.tasks, state.archived, local);
+                let mut task_data = super::projection::task_row(
+                    task,
+                    &state.snapshot.tasks,
+                    state.archived,
+                    local,
+                    selected_plan.map(|p| p.name.as_str()),
+                );
                 if conflicts.contains(&task.id) {
-                    task_data.today_context = "日期超出计划或阶段范围".into();
+                    let mut info: Vec<_> = task_data.info.iter().collect();
+                    info.insert(0, info_danger("日期超出范围"));
+                    task_data.info = ModelRc::new(VecModel::from(info));
                 }
                 rows.push(BoardRow {
                     id: id.to_string().into(),
                     title: task.title.clone().into(),
                     subtitle: subtitle.into(),
+                    info: ModelRc::new(VecModel::from(parts)),
                     depth: depth.min(8),
                     stage: task.kind == TaskKind::Stage,
                     expanded,
@@ -286,6 +322,16 @@ impl Runtime {
                     )
                     .into(),
                 );
+                let mut parts = super::summary::date_parts(plan.start_date, plan.end_date);
+                parts.push(if progress.total == 0 {
+                    info_text(text)
+                } else {
+                    info_success(text)
+                });
+                if overdue > 0 {
+                    parts.push(info_danger(format!("{overdue} 个逾期任务")));
+                }
+                w.set_board_summary_parts(ModelRc::new(VecModel::from(parts)));
             }
         });
     }

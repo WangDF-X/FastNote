@@ -16,6 +16,7 @@ impl Runtime {
         let _ = self.with_ui(|ui| {
             let w = ui.shell.component();
             w.set_board_rows(slint::ModelRc::default());
+            w.set_board_summary_parts(slint::ModelRc::default());
             w.set_board_targets(slint::ModelRc::default());
             w.set_board_plans(slint::ModelRc::default());
             w.set_board_description("".into());
