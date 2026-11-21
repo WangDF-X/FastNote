@@ -1,6 +1,6 @@
-# ARCH-04 数据存储与配置项
+﻿# ARCH-04 数据存储与配置项
 
-> 文档编号：ARCH-04 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-08
+> 文档编号：ARCH-04 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-21
 > 上游：[ARCH-01](01-tech-and-runtime.md)、[ARCH-03](03-domain-model.md) ｜ 下游：[09-data-management](../09-data-management/)、[08-settings](../08-settings/)
 
 ---
@@ -29,7 +29,7 @@
 
 ### 2.2 数据目录
 
-| 平台 | 数据目录 | 日志目录 | 默认备份目录 |
+| 平台 | 数据目录 | 日志目录 | 手动备份默认目录 |
 | --- | --- | --- | --- |
 | Windows | `%LOCALAPPDATA%\FastNote\` | 数据目录下 `logs\` | `%USERPROFILE%\Documents\FastNote\Backups\` |
 | macOS | `~/Library/Application Support/FastNote/` | `~/Library/Logs/FastNote/` | `~/Documents/FastNote/Backups/` |
@@ -40,8 +40,8 @@
 ├── fastnote.db            # 主数据库
 ├── fastnote.db-wal        # WAL（运行时存在）
 ├── fastnote.db-shm        # 共享内存（运行时存在）
-├── backups/               # 默认备份位置（可被设置覆盖）
-│   └── fastnote-backup-20261023-180000.fnsbackup
+├── backups/               # 应用管理的唯一备份槽位（不可改到外部）
+│   └── fastnote-managed.fnsbackup
 └── logs/
     └── fastnote.log.2026-10-23
 ```
@@ -108,7 +108,7 @@ pub trait Store: Send + Sync {
 
 ---
 
-## 4. 数据库 Schema（当前 v4）
+## 4. 数据库 Schema（当前 v6）
 
 > 日期列为 `TEXT`，格式 `YYYY-MM-DD`；任务本地时分为可空 `HH:MM`；审计时间戳为 RFC 3339 UTC（`YYYY-MM-DDTHH:MM:SSZ`）；ID 为 UUIDv7 小写字符串。v1/v2 迁移脚本保持不变，v3 只追加任务时分字段。
 
@@ -119,8 +119,8 @@ CREATE TABLE app_meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
--- 预置：app_id = "fastnote"，created_at，first_run_at，
---       last_backup_at，last_backup_path，app_version
+-- 预置：app_id = "fastnote"，created_at，first_run_at，app_version，
+--       data_revision，managed_backup_revision，managed_backup_at，managed_backup_kind
 
 CREATE TABLE schema_migrations (
     version     INTEGER PRIMARY KEY,
@@ -130,6 +130,9 @@ CREATE TABLE schema_migrations (
 ```
 
 `schema_version` 同时写入 `PRAGMA user_version`，用于快速判断；`schema_migrations` 用于审计。
+
+- `data_revision` 是从 0 开始的单调整数，每个成功提交的业务或设置写事务在同一事务内加一；备份元数据自身的更新不递增。常规自动备份据此判断是否存在新提交，不依赖文件大小或修改时间。
+- `managed_backup_revision/at/kind` 只在应用管理槽位成功校验并替换后更新；创建失败不得推进标记。恢复后的数据库需重写为当前 `pre_restore` 槽位信息。
 
 ### 4.2 计划
 
@@ -391,8 +394,9 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 1. 读取 `user_version`。
 2. `= 0` 且库为空 → 顺序执行 m0001–m0006，每版记录 `schema_migrations`，最终 `user_version=6`。
 3. `> 当前支持版本` → 拒绝打开，提示「数据由更高版本创建，请升级应用」，不写库。
-4. `< 当前版本` → 先创建预迁移备份（`backups/pre-migration-v{from}-{timestamp}.fnsbackup`），再逐版本迁移；失败回滚并保留原库。
+4. `< 当前版本` → 先将当前数据库创建为唯一槽位 `backups/fastnote-managed.fnsbackup`（`backup_kind=pre_migration`），成功后再逐版本迁移；失败回滚并保留原库与该备份。
 5. 迁移后执行 `PRAGMA foreign_key_check` + `quick_check`；异常进入数据恢复流程。
+6. 执行迁移的当次启动不创建常规自动备份，避免立即覆盖预迁移回滚点。
 
 ### 5.3 兼容承诺
 
@@ -411,13 +415,19 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 | 键 | 内容 |
 | --- | --- |
 | `backup_created_at` | 备份时间（RFC 3339 UTC） |
+| `backup_kind` | `routine` / `pre_migration` / `pre_restore` / `pre_import` / `manual` |
 | `backup_app_version` | 生成备份的应用版本 |
 | `backup_schema_version` | 生成时的 schema 版本 |
-| `backup_counts` | 紧凑 JSON：plans/tasks/task_dependencies/notes/journals/journal_attachments/reminders/reminder_deliveries 数量（读取 v1 备份时后两项缺省为 0，v6 以前 `journal_attachments` 缺省为 0） |
+| `backup_data_revision` | 生成时源数据库的 `data_revision` |
+| `backup_counts` | 紧凑 JSON：plans/tasks/task_dependencies/note_folders/notes/journals/journal_attachments/reminders/reminder_deliveries 数量；旧 Schema 缺少的集合按 0 读取 |
 
-- 默认文件名：`fastnote-backup-YYYYMMDD-HHmmss.fnsbackup`；同秒冲突追加 `-2`。
+- 应用管理备份固定为 `<data_dir>/backups/fastnote-managed.fnsbackup`，常规、预迁移、恢复前、导入前四种类型合计只保留这一份；成功的新文件原子替换旧槽位，迁移/恢复/导入当次启动不再创建常规备份。
+- 常规自动备份始终开启且无配置键；启动或连续运行跨过本地自然日后，在存在新提交且 DB 工作线程首次安全空闲时执行，同一自然日最多成功一次。外部删除槽位后，下次符合条件的触发需重建。
+- 手动备份默认文件名为 `fastnote-backup-YYYYMMDD-HHmmss.fnsbackup`；同秒冲突追加 `-2`，写入 `data.backup_dir` 或平台默认手动备份目录，应用不自动删除。
+- 修改 `data.backup_dir` 或恢复默认目录时，先把旧目录中的全部 `.fnsbackup` 复制到目标临时文件并逐一校验；同名追加序号，全部成功后才保存新路径并删除对应源文件。旧目录仅在为空且确认由 FastNote 创建时删除；任一步失败保持原路径和源文件。
 - 备份失败不得留下半成品：临时文件命名为 `.tmp`，失败删除。
 - 备份**包含**设置表（便于完整恢复），但恢复到其它设备后窗口几何与悬浮球位置会按屏幕范围重新校正。
+- 恢复必须先只读检查源文件，在临时数据库完成受支持的旧 Schema 迁移、`foreign_key_check` 与 `integrity_check` 后才原子替换；高于当前支持 Schema 的文件拒绝。成功后自动以 `--restored` 重启，应用管理槽位保留恢复前数据库。
 
 详见 [DATA-02 备份与恢复](../09-data-management/02-backup-and-restore.md)。
 
@@ -431,12 +441,12 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 
 | 键 | 类型 | 默认值 | 取值 | 归属 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| `general.entry_mode` | enum | `ball` | `ball` / `tray` | ENTRY | 常驻入口形态；启动时生效。 |
-| `general.autostart` | bool | `false` | — | ENTRY | 开机启动；变更需平台注册，失败回滚。 |
+| `general.entry_mode` | enum | `ball` | `ball` / `tray` | ENTRY | 常驻入口形态；设置修改后立即切换，失败恢复原模式。 |
+| `general.autostart` | bool | `false` | — | ENTRY | 系统实际自启状态的持久化快照；读取时校准，变更需平台注册，失败回滚。 |
 | `general.close_behavior` | enum | `entry` | `entry` / `quit` | SHELL | 关闭主窗口：最小化到入口 / 退出应用。 |
 | `general.first_run_done` | bool | `false` | — | SHELL | 首次启动完成标记（用于决定是否自动显示主窗）。 |
 
-### 7.2 快捷键
+### 7.2 全局快捷键
 
 | 键 | 类型 | 默认值 | 取值 | 归属 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -445,20 +455,42 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 | `hotkeys.new_task` | hotkey | `Ctrl+Alt+N` | 合法组合 | ENTRY | 打开主界面并聚焦快速添加。 |
 | `hotkeys.new_note` | hotkey | `Ctrl+Alt+M` | 合法组合 | ENTRY | 打开小记快速捕获窗口。 |
 
-- 存储格式：`Ctrl+Alt+Shift+Key`，修饰键固定顺序 `Ctrl`→`Alt`→`Shift`→`Super`；键名使用 `Space`、`A`–`Z`、`0`–`9`、`F1`–`F12`。
+- 存储格式：修饰键固定顺序 `Ctrl`→`Alt`→`Shift`→`Super`，其后为主键；必须至少包含 `Ctrl`、`Alt` 或 `Super` 之一，`Shift` 不能作为唯一修饰键。键名使用 `Space`、`A`–`Z`、`0`–`9`、`F1`–`F12`。
 - macOS 显示为 `⌃⌥Space` 等；内部仍存同一字符串。
-- 空字符串表示未设置。
+- 空字符串表示单项未设置。`hotkeys.enabled=false` 只注销全局注册并保留三项绑定；重新开启时逐项注册，允许部分成功并记录每项实际状态。
+- 全局快捷键仅有表中三项，v1 不新增页面导航、主题或其它系统级热键。
+
+### 7.2a 应用内快捷键
+
+| 键 | 类型 | 默认值 | 取值 | 归属 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `shortcuts.open_today` | shortcut | `Primary+1` | 合法组合/空 | SHELL | 主窗口打开今日任务。 |
+| `shortcuts.open_calendar` | shortcut | `Primary+2` | 合法组合/空 | SHELL | 主窗口打开日历。 |
+| `shortcuts.open_notes` | shortcut | `Primary+3` | 合法组合/空 | SHELL | 主窗口打开小记。 |
+| `shortcuts.open_journal` | shortcut | `Primary+4` | 合法组合/空 | SHELL | 主窗口打开日记。 |
+| `shortcuts.open_plans` | shortcut | `Primary+5` | 合法组合/空 | SHELL | 主窗口打开计划板。 |
+| `shortcuts.open_settings` | shortcut | `Primary+Comma` | 合法组合/空 | SHELL | 主窗口打开设置。 |
+| `shortcuts.new_current` | shortcut | `Primary+N` | 合法组合/空 | SHELL | 执行当前页面的新建主操作。 |
+| `shortcuts.save_current` | shortcut | `Primary+S` | 合法组合/空 | SHELL | 保存当前内容；小记快速捕获窗口同样适用。 |
+| `shortcuts.close_main_window` | shortcut | `Primary+W` | 合法组合/空 | SHELL | 关闭主窗口并遵循关闭行为设置。 |
+| `shortcuts.toggle_edit_preview` | shortcut | `Primary+Slash` | 合法组合/空 | SHELL | 小记/日记切换编辑与预览。 |
+
+- `Primary` 存为平台无关修饰键，Windows/Linux 映射为 `Ctrl`，macOS 映射为 `Command`。存储顺序固定为 `Primary`→`Alt`→`Shift`→主键；主键允许 `A`–`Z`、`0`–`9`、`F1`–`F12`、`Space`、`Comma`、`Slash`。
+- 空字符串表示该命令未绑定。`Primary+C/X/V/A/Z/Y`、`Primary+Shift+Z` 等标准文本编辑组合不可绑定；`Tab/Enter/Primary+Enter/Esc/Space/Delete/Backspace/方向键` 等组件交互不属于配置键。
+- 十项应用内命令之间不得重复；按当前平台展开 `Primary` 后，也不得与三项全局快捷键重复。缺失键使用默认值，空字符串是有效的「未绑定」；格式非法时尝试该项默认值。启动读到重复或默认值仍冲突时，所有参与该冲突的命令均视为未绑定并记 warn，不按先后顺序覆盖，也不改写数据库或未知设置键。
 
 ### 7.3 外观
 
 | 键 | 类型 | 默认值 | 取值 | 归属 | 说明 |
 | --- | --- | --- | --- | --- | --- |
 | `appearance.theme` | enum | `system` | `system` / `light` / `dark` | SHELL | 主题；`system` 跟随系统。 |
-| `appearance.density` | enum | `comfortable` | `comfortable` / `compact` | SHELL | 列表行高与间距。 |
-| `appearance.ball_size` | int | `48` | 48–96（px） | ENTRY | 悬浮球直径；本轮固定 48，无尺寸控件。 |
-| `appearance.ball_opacity` | int | `90` | 30–100（%） | ENTRY | 悬浮球不透明度，闲置 3s 后生效。 |
+| `appearance.density` | enum | `comfortable` | `comfortable` / `compact` | SHELL | 全局信息密度；只调整行高、组件内间距和正文字号。 |
+| `appearance.ball_size` | int | `48` | 48–96（px），步长4 | ENTRY | 悬浮球直径；设置页示意预览，松开滑块后保存。 |
+| `appearance.ball_opacity` | int | `90` | 30–100（%），步长5 | ENTRY | 悬浮球闲置不透明度；交互时 100%，闲置 3s 后生效。 |
 | `appearance.ball_position` | json | 空 | `{x,y,monitor}` | ENTRY | 上次位置；恢复时按可见屏幕校正。 |
 | `appearance.week_starts_on` | enum | `monday` | `monday` / `sunday` | CAL | 日历周起始日。 |
+
+> **主题色占位（2026-11-18 用户确认）：** 设置页可显示明确标注「后续开放」的不可交互占位项；独立功能确认前不新增主题色配置键，也不复用其它键存储临时值。实现时必须先更新本注册表及 ARCH-05 的深浅色设计令牌。
 
 ### 7.4 任务与今日
 
@@ -467,24 +499,29 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 | `tasks.default_sort` | enum | `priority` | `priority` / `due_date` / `created_desc` | TODAY | 仅调整当前关注，始终逾期置顶。 |
 | `today.show_unscheduled` | bool | `true` | — | TODAY | 显示「待安排」区域。 |
 | `today.show_completed` | bool | `true` | — | TODAY | 显示「今日完成」区域（默认折叠）。 |
-| `today.later_collapsed` | bool | `true` | — | TODAY | 稍后默认折叠，迁移继承旧明日折叠偏好。 |
+| `today.later_collapsed` | bool | `true` | — | TODAY | 稍后默认折叠；设置页可编辑，迁移继承旧明日折叠偏好。 |
 
-当前关注和稍后不提供隐藏开关；旧进行中/等待中开关不映射为隐藏当前关注，避免误隐藏重要任务。
+当前关注和稍后不提供隐藏开关；旧进行中/等待中开关不映射为隐藏当前关注，避免误隐藏重要任务。`today.later_collapsed` 修改成功后只生成下一次返回/加载今日页的一次性应用意图；今日页内手动展开/折叠是会话状态，不写回设置。
 
 ### 7.5 数据与窗口
 
 | 键 | 类型 | 默认值 | 取值 | 归属 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| `data.backup_dir` | path | 空 | 绝对路径 | DATA | 空表示使用平台默认备份目录。 |
+| `data.backup_dir` | path | 空 | 绝对路径 | DATA | 空表示使用平台默认手动备份目录；修改或恢复默认时必须先安全迁移现有手动备份，失败保持原值。 |
+| `data.manual_backup_notice_ack` | bool | `false` | — | DATA | 当前本地数据配置已确认手动备份为含正文/图片的未加密文件。 |
+| `data.full_export_notice_ack` | bool | `false` | — | DATA | 当前本地数据配置已确认完整导出为含正文/图片的未加密文件。 |
 | `window.main_geometry` | json | 空 | `{x,y,w,h,maximized}` | SHELL | 逻辑坐标的还原矩形及最大化标记；恢复时校正到可见区域。旧值缺少 `maximized` 时为 `false`。 |
 
 > **已确认（2026-11-02）Q-SHELL-03/04：** 窗口/入口配置存放在本表对应的 SQLite `app_settings`，不另建 `app_meta.json` 副本。最大化不覆盖还原矩形；最小化状态不持久化。设置键不变，无需新增 schema 版本。
 
 **校验与变更**
 
-- 取值范围外：夹取到最近合法值（尺寸/透明度）或回退默认（枚举），并记录 warn。
+- 取值范围外或不在步长网格：尺寸/透明度夹取并四舍五入到最近合法步长（等距时取较小值），枚举回退默认，并记录 warn；未知键不处理。
 - 修改设置：单个事务批量写入 → 更新已确认配置快照 → 广播 `SettingsChanged`；可见相关页面即时应用/重查，隐藏/未挂载页面只失效。需要系统调用的项（自启、快捷键、入口模式）单独处理并回滚失败。
-- 「恢复默认」按分组重置：外观、今日显示、快捷键（分别定义于各模块）。
+- 设置读取本身失败时返回错误，不构造默认快照；只有成功读取表后，缺失或非法的单个已知键才按本注册表默认值降级。设置写请求按键携带单调代次，同键旧回包不得覆盖较新意图；离页不取消已提交写入，结果更新全局确认快照并通过事件/Toast 反馈。
+- 悬浮球尺寸与不透明度拖动期间只更新设置页示意图，松开后各提交一次；写入失败恢复已确认值。设置页不提供鼠标穿透或重置球位置，`appearance.ball_position` 仍由拖拽和屏幕越界校正自动维护。
+- 全局快捷键先完成格式/重复校验与系统注册，再持久化；任一步失败恢复原绑定。应用内快捷键保存成功后才替换活动映射。全局与应用内分别恢复默认，均需确认并采用全有或全无；具体流程见 SET-03 §2。
+- 「恢复默认」按四组独立重置并先确认：外观恢复主题/密度/球尺寸与闲置不透明度/周起始日，不修改通用设置与球位置；任务偏好恢复排序、两个显示开关及稍后默认折叠，只为稍后生成一次性应用意图，不修改分页与其它折叠；全局快捷键与应用内快捷键分别恢复。每组均采用单事务或等价的全有或全无流程，具体见 SET-02/03。
 
 ---
 
@@ -518,8 +555,8 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 
 | 编号 | 验收标准 |
 | --- | --- |
-| AC-ARCH-16 | 全新启动创建 v4 数据库，`user_version=4`，含三态 CHECK、时分校验、提醒两表及所有索引。 |
-| AC-ARCH-17 | v1/v2/v3 可顺序迁移至 v4；等待中转未开始，内容/日期/关系/历史时间保留，适用偏好继承；重复启动不重复迁移。 |
+| AC-ARCH-16 | 全新启动创建 v6 数据库，`user_version=6`，含三态/时分约束、提醒、小记文件树、日记附件及所有索引。 |
+| AC-ARCH-17 | v1–v5 可顺序迁移至 v6；任务状态/时分、正文、日期、关系、提醒、设置和历史时间按对应迁移规则保留，重复启动不重复迁移。 |
 | AC-ARCH-18 | 迁移失败时原数据库保持可用，且已生成预迁移备份。 |
 | AC-ARCH-19 | 强制结束进程后重启，已提交的事务全部存在，无半个任务树移动。 |
 | AC-ARCH-20 | 数据库版本高于应用支持版本时拒绝打开并给出明确提示，不修改文件。 |
@@ -527,8 +564,8 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 | AC-ARCH-22 | 配置项缺失或非法时应用正常启动并使用默认值。 |
 | AC-ARCH-23 | v1–v5 可顺序迁移至 v6；旧日记正文/日期/时间保留，`user_version=6` 且附件两表存在。 |
 | AC-ARCH-24 | 删除日记条目级联删除其图片元数据与二进制，不留下孤儿行。 |
-| AC-ARCH-23 | 参考机查询 p95：今日在 1 万任务下 <10ms；月历在 1 万任务下 <20ms（含组装）；包含 2,000 任务的计划详情 <30ms。测量口径见 [QA-03 §8](../10-quality/03-test-strategy.md)。 |
-| AC-ARCH-24 | 删除计划（归档后）后，其任务、依赖、笔记关联均无残留（外键检查通过）。 |
+| AC-ARCH-33 | 参考机查询 p95：今日在 1 万任务下 <10ms；月历在 1 万任务下 <20ms（含组装）；包含 2,000 任务的计划详情 <30ms。测量口径见 [QA-03 §8](../10-quality/03-test-strategy.md)。 |
+| AC-ARCH-34 | 删除计划（归档后）后，其任务、依赖、笔记关联均无残留（外键检查通过）。 |
 
 ---
 

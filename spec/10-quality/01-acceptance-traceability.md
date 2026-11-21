@@ -1,6 +1,6 @@
 ﻿# QA-01 需求与验收追溯
 
-> 文档编号：QA-01 ｜ 模块：10 质量与验收 ｜ 状态：Confirmed ｜ 更新：2026-11-04
+> 文档编号：QA-01 ｜ 模块：10 质量与验收 ｜ 状态：Confirmed ｜ 更新：2026-11-21
 > 上游：[product.md](../../product.md)、[spec/README](../README.md) ｜ 下游：评审、测试、发布
 
 ---
@@ -118,8 +118,8 @@
 | §5.4 任意层级子任务 | [ARCH-03 §2.1](../00-architecture/03-domain-model.md)、[PLAN-04](../07-plan-board/04-task-tree-and-move.md) | AC-CORE-04 |
 | §5.4 移动保留日期、冲突提示、不擅自调整 | [ARCH-03 §7.3](../00-architecture/03-domain-model.md)、[PLAN-04 §3](../07-plan-board/04-task-tree-and-move.md) | AC-PLAN-* |
 | §6.1 全局唤起/新建任务/新建小记快捷键 | [ENTRY-03](../02-desktop-entry/03-global-hotkeys.md) | AC-PLAT-04 |
-| §6.1 快捷键可自定义、可恢复默认 | [SET-03](../08-settings/03-hotkeys-task-prefs-and-about.md) | AC-SET-* |
-| §6.1 默认组合兼顾平台与输入法 | [ENTRY-03 §2](../02-desktop-entry/03-global-hotkeys.md) | AC-PLAT-04 |
+| §6.1 全局与应用内快捷键可自定义、可分别恢复默认 | [SET-03](../08-settings/03-hotkeys-task-prefs-and-about.md) | AC-SET-* |
+| §6.1 默认组合兼顾平台与输入法 | [ENTRY-03 §3](../02-desktop-entry/03-global-hotkeys.md)、[SHELL-02 §7](../01-app-shell/02-interaction-and-feedback.md) | AC-PLAT-04、AC-SHELL-15/16 |
 | §6.2 常规与待机设置 | [SET-02 §2](../08-settings/02-general-and-appearance.md) | AC-SET-* |
 | §6.2 快捷键查看/修改/冲突/恢复 | [SET-03 §2](../08-settings/03-hotkeys-task-prefs-and-about.md) | AC-SET-* |
 | §6.2 外观（主题/密度/球尺寸透明度） | [SET-02 §3](../08-settings/02-general-and-appearance.md) | AC-SET-*、AC-UI-* |
@@ -167,8 +167,8 @@
 | 更方便的计划进度展示 | 提供计划/阶段进度条与计数；更丰富报表后续。 |
 | 日记与任务的关联体验 | 提供当日完成/到期回顾与插入摘要；不建硬关联。 |
 | 更完善的外观设置 | 主题、密度、球尺寸/透明度；不含字体/强调色自定义。 |
-| 数据导入导出体验 | 全量 JSON 导入/导出；Markdown/CSV 后续。 |
-| 更多平台驻留优化 | 三平台入口完整；Wayland 受限（D-22）。 |
+| 数据导入导出体验 | 设置中心使用 `.fnzip` 完整交换：结构数据 JSON，小记/日记正文为 Markdown，日记原图独立存放；功能页单独 Markdown 操作后续定义。 |
+| 更多平台驻留优化 | v1 仅 Windows x64；macOS/Linux 保留未来兼容契约，不计入当前验收。 |
 
 ### 6.3 设计中对产品文档的补充（需产品确认）
 

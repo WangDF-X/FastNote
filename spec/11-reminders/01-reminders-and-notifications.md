@@ -1,6 +1,6 @@
 ﻿# REM-01 定时提醒与系统通知
 
-> 文档编号：REM-01 ｜ 模块：11 提醒与系统通知 ｜ 状态：研发级 v0.2 ｜ 更新：2026-11-04
+> 文档编号：REM-01 ｜ 模块：11 提醒与系统通知 ｜ 状态：In Progress ｜ 更新：2026-11-21
 > 上游：[用户确认决策 D-26–29](../README.md)、[ARCH-02](../00-architecture/02-architecture.md)、[ARCH-03](../00-architecture/03-domain-model.md)、[ARCH-04](../00-architecture/04-storage-and-data.md)、[ARCH-06](../00-architecture/06-platform-integration.md)
 > 下游：[任务详情](../03-today-tasks/03-task-detail.md)、[小记编辑器](../05-notes/01-overview-and-list.md)、[设置](../08-settings/01-overview.md)、[测试策略](../10-quality/03-test-strategy.md)
 
@@ -160,7 +160,7 @@ pub struct UpsertReminder {
 - 编辑/删除使候选 revision 失效；投递前最后一次复核之后仍有极小 OS 竞态窗口，必须保留以上边界说明。
 - 长期账本按 handled_at 清理超过 90 天记录，但保留当前 revision 最近一个已处理 occurrence 及必要本地游标依据，不能因清理重新通知旧日期。ID/owner 删除级联不受保留期限制。
 
-## 6. 三平台集成与授权
+## 6. 平台集成与授权（v1 Windows）
 
 详见 [ARCH-06 §9.3](../00-architecture/06-platform-integration.md)，SPIKE-07 是第一版发布门禁而非范围外候选。
 
@@ -197,11 +197,11 @@ pub struct UpsertReminder {
 ## 9. 迁移、备份与导入
 
 - schema=2：保留 v1 初始化，新增 `m0002_reminders.sql` 创建两表/索引；v1 升级后无提醒。完整 `.fnsbackup` 含规则与账本，计数含两表，旧备份缺省 0。
-- 新 JSON `format_version=2`、`schema_version=2`；仍读 v1 原五集合（reminders 为空），v2 新增 reminders 集合。仅导出规则字段 `id,task_id,note_id,schedule_kind,local_date,local_time,weekday,state,created_at,updated_at`，不导出 `next_fire_at,last_handled_at,revision` 或投递账本。
-- 合并生成新提醒 ID，重映射任务/小记 owner；替换保留 ID。验证 owner、唯一性、类型和时分，任何失败回滚整体。
+- 设置中心完整导出使用 DATA-03 的 `.fnzip format_version=1`，提醒规则与投递历史写入 `data/reminders.json`；格式版本与数据库 `schema_version` 独立，不再声明旧 JSON v1/v2 产品格式。
+- 完整导入只支持替换并保留提醒/投递 ID，不提供合并或追加。验证 owner、唯一性、类型和时分，任何失败拒绝整个归档且不修改当前数据。
 - 恢复/导入与调度互斥，替换前暂停 dispatcher、提升 generation；失败回滚后重载原库。仅导出/在线备份本身不改变活跃调度。
 - 成功后**重建当前时刻基线，不重放历史**：原 paused/finished 不复活；过去单次 finished；未来单次和重复仅原 active 且 owner 允许时激活，重复求严格未来下一次；完成/归档 owner 保持 paused。合并只重基线导入项，现有规则与账本保持不变。
-- 恢复保留账本供审计但不重投，旧库 next_fire_at 作为缓存失效；恢复后的当前 revision 提高以使旧在途候选失效。导入 revision=1、账本从空开始。
+- 恢复与完整导入均保留投递历史供审计但不重投，旧 `next_fire_at` 作为缓存失效；新库当前 revision 提高或重建 generation，使旧在途候选失效。
 - 正常启动/唤醒的 24h 补发不用于恢复/导入，这是防止旧备份消息轰炸的明确例外。
 
 ## 10. 验收标准
@@ -218,10 +218,10 @@ pub struct UpsertReminder {
 | AC-REM-08 | 小记转换/解除关联不复制或删除原规则；删除任务不删除独立小记提醒。 |
 | AC-REM-09 | 唯一键阻止重复领取；编辑/删除与在途候选竞态正确抑制，旧 generation 不写新库。 |
 | AC-REM-10 | 领取前/后及 OS 提交后各崩溃窗口按 §5.4 处理，不声称 exactly-once 或用户已读。 |
-| AC-REM-11 | 三平台安装包权限允许/拒绝/重开、隐藏驻留与点击定位均通过 SPIKE-07。 |
+| AC-REM-11 | Windows x64 安装包的通知允许/拒绝/重开、隐藏驻留与点击定位均通过 SPIKE-07；未来平台另行验收。 |
 | AC-REM-12 | 无服务、权限拒绝、勿扰、actions 缺失不假成功，失败可查看且不无限重试。 |
 | AC-REM-13 | 系统通知默认不含正文；单条点击定位正确，已删对象安全提示，汇总可逐条打开。 |
-| AC-REM-14 | v1→v2迁移、v1/v2 JSON、ID映射及全库备份可用，恢复/导入均不补发历史。 |
+| AC-REM-14 | schema v1→v2 迁移、`.fnzip format_version=1` 提醒往返及全库备份可用；恢复/完整替换导入保留审计账本但不补发历史。 |
 | AC-REM-15 | 恢复保留 paused/finished，done/archived 不复活，合并不改现有规则，回滚恢复原调度。 |
 | AC-REM-16 | 规则变化仅刷提醒状态，不丢正文/焦点；设置展示真实系统权限而非自存授权布尔。 |
 | AC-REM-17 | 索引/批处理、空闲资源及正常 OS 提交 p95≤5s 满足 §7，UI/DB不等待系统 IPC。 |

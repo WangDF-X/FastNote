@@ -1,6 +1,6 @@
 # ARCH-02 系统架构与数据流
 
-> 文档编号：ARCH-02 ｜ 模块：00 总览与架构 ｜ 状态：Confirmed ｜ 更新：2026-11-04
+> 文档编号：ARCH-02 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-21
 > 上游：[ARCH-01](01-tech-and-runtime.md) ｜ 下游：各功能模块、[ARCH-03](03-domain-model.md)、[ARCH-04](04-storage-and-data.md)
 
 ---
@@ -206,7 +206,8 @@ pub enum AppEvent {
     EntryStateChanged { mode: EntryMode, visible: bool },
     HotkeyStateChanged { registration: HotkeyRegistration },
     ThemeChanged { theme: ThemeMode, effective: EffectiveTheme },
-    DataTaskProgress { id: u64, phase: DataPhase, percent: u8 },
+    DataTaskProgress { id: u64, kind: DataTaskKind, phase: DataPhase, percent: u8, cancelable: bool },
+    DataTaskCommitting { id: u64, kind: DataTaskKind },
     DataTaskFinished { id: u64, result: Result<DataOutcome, AppError> },
 }
 ```
@@ -308,7 +309,7 @@ pub enum AppError {
 | Conflict（阻断） | 弹窗说明原因，不落库 | 依赖成环、移动到自身子节点、计划未归档即删除 |
 | NotFound | Toast + 刷新/关闭面板 | 任务已被删除 |
 | Storage | 页面横幅 + 重试入口 + 日志 ID | 磁盘满、数据库只读 |
-| Platform | 设置项 inline 错误 + 恢复原值 | 快捷键被占用、自启注册失败 |
+| Platform | 设置项 inline 错误 + 恢复原值；离页后失败使用全局 Toast | 快捷键被占用、自启注册失败 |
 
 - 内部错误详情只写日志；界面显示可执行的中文文案。
 - 每个错误码对应固定文案键，集中在 `fastnote-ui` 文案表。
@@ -321,12 +322,16 @@ pub enum AppError {
 | --- | --- | --- | --- |
 | 创建备份 | DB worker / 短任务线程 | 分阶段（准备/复制/校验） | 取消后删除未完成临时文件 |
 | 恢复备份 | 短任务线程 + 重启 | 分阶段 | 校验完成前可取消；替换数据库后不可取消 |
-| 导出 JSON | 短任务线程 | 按实体计数 | 取消删除临时文件 |
-| 导入 JSON | DB worker | 按实体计数 | 事务回滚，不留半份数据 |
+| 迁移手动备份目录 | 短任务线程 | 按文件计数 | 更新目录设置和删除源文件前可取消；提交后不可取消 |
+| 导出 `.fnzip` | 短任务线程 | 按实体/文档/图片计数 | 最终原子重命名前可取消并删除临时文件 |
+| 导入 `.fnzip` | DB worker / 短任务线程 + 重启 | 分阶段 | 原子替换前可取消；提交后不可取消 |
 | 数据库迁移 | DB worker | 无 | 不可取消；失败回滚并保留备份 |
 
-- 进度通过 `DataTaskProgress` 事件推送，UI 显示模态进度框（可取消时提供按钮）。
-- 长任务期间禁止发起第二个数据管理任务，其他业务功能可继续使用（恢复除外）。
+- 手动备份、目录迁移、导出、导入、恢复共用一个全局数据任务槽位，同一时刻最多运行一个；第二个请求直接说明当前任务及其阶段，不排队暗中执行。自动/预迁移安全备份也必须等待槽位安全空闲。
+- 进度通过 `DataTaskProgress` 事件推送到全局任务状态。手动备份和导出可在离开设置页后继续，外壳显示可重新打开详情的全局进度提示；可取消阶段提供取消操作。
+- 导入、恢复、目录迁移在最终提交前可取消；提交开始后标记 `committing`，禁用取消、应用退出及其它数据任务，直到完成、失败恢复或自动重启交接。
+- 业务页面在只读阶段可继续使用；需要暂停写入或已进入提交的任务必须显式显示受限状态，不静默丢弃写命令。
+- 任务完成或失败后即使设置页已离开/卸载，也用全局 Toast 通知结果；错误详情在对应数据页重新打开后可查看。
 
 ---
 

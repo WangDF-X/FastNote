@@ -1,6 +1,6 @@
 # ARCH-03 领域模型与业务规则
 
-> 文档编号：ARCH-03 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-08
+> 文档编号：ARCH-03 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-21
 > 上游：[ARCH-02](02-architecture.md) ｜ 下游：全部功能模块（**唯一事实来源**）
 
 > **小记模型调整：** [NOTE-03](../05-notes/03-files-and-markdown.md) 已确认独立文件名、文件夹层级、允许空正文及取消小记与任务的关联；本文中与这些规则冲突的旧小记字段、校验、派生标题和转任务描述不再适用。任务描述上限不变。
@@ -157,11 +157,11 @@ erDiagram
 | --- | --- | --- | --- |
 | `id` | JournalId | 是 | UUIDv7 |
 | `entry_date` | `NaiveDate` | 是 | 本地日期，**全局唯一** |
-| `content` | string | 是 | 去空白后非空；≤ 50,000 字符 |
+| `content` | string | 否 | Markdown 源码；≤10,000 Unicode 字符；有图片时可为空 |
 | `created_at` / `updated_at` | DateTime | 是 | — |
 
 - 每个自然日最多一篇（D-12）。
-- 空内容不创建条目；已有条目内容被清空后删除该条目。
+- 正文为空且无图片时不创建/删除条目；有图片时可保留空正文。附件规则见 DIARY-01。
 
 ### 3.6 设置与其它
 
@@ -514,16 +514,16 @@ progress(nodes) = { done: 自身或任一任务祖先 status=done 的叶子任�
 | `E_JOURNAL_DUP` | 同日重复创建（内部） | —（服务层应更新而非插入） |
 | `E_NOTE_EMPTY` | 小记内容为空 | 请输入内容 |
 | `E_NOTE_TOO_LONG` | 小记 > 20,000 字符 | 小记内容过长 |
-| `E_JOURNAL_TOO_LONG` | 日记 > 50,000 字符 | 日记内容过长 |
+| `E_JOURNAL_TOO_LONG` | 日记 > 10,000 字符 | 日记内容过长 |
 | `E_NOTE_ALREADY_CONVERTED` | 已关联任务再次转换 | 该小记已转为任务，请先解除关联 |
 | `E_CONFLICT` | 并发/唯一约束冲突 | 内容已变化，请刷新后重试 |
 | `E_HOTKEY_FORMAT` | 快捷键语法非法、超长、修饰键重复 | 快捷键格式无效 |
 | `E_HOTKEY_NEEDS_MODIFIER` | 只有主键、没有修饰键 | 请至少使用一个修饰键 |
 | `E_HOTKEY_INCOMPLETE` | 只有修饰键、没有主键 | 请再按一个字母、数字或功能键 |
-| `E_HOTKEY_UNSUPPORTED_KEY` | 方向键、标点、媒体键等 | 该按键不支持 |
-| `E_HOTKEY_DUPLICATE` | 与另两个动作组合重复 | 该组合已用于其他动作 |
+| `E_HOTKEY_UNSUPPORTED_KEY` | 不在对应全局/应用内主键白名单，或试图配置固定组件按键 | 该按键不支持 |
+| `E_HOTKEY_DUPLICATE` | 与任一全局或应用内命令实际组合重复 | 该组合已用于其他动作 |
+| `E_HOTKEY_RESERVED` | 应用内组合占用复制/粘贴/撤销等标准编辑键，或系统保留组合 | 该组合已被保留 |
 | `E_HOTKEY_OCCUPIED` | 注册被系统/其它程序占用 | 该组合已被占用，请更换 |
-| `E_HOTKEY_RESERVED` | 系统保留组合 | 该组合由系统保留 |
 | `E_HOTKEY_REGISTER_FAILED` | 其它平台注册失败 | 快捷键注册失败，请重试 |
 | `E_HOTKEY_UNSUPPORTED_PLATFORM` | Wayland 等不支持全局快捷键 | 当前桌面环境不支持全局快捷键 |
 | `E_STORAGE_FULL` | 磁盘空间不足 | 磁盘空间不足，无法保存 |
@@ -858,7 +858,7 @@ pub struct JournalSummary {
 | AC-CORE-07 | 归档计划任务不出现在今日/日历，但出现在日记当日回顾。 |
 | AC-CORE-08 | 删除未归档计划被拒绝；删除归档计划级联清除任务与依赖。 |
 | AC-CORE-09 | 所有错误码与警告码在 UI 有对应中文文案，且允许继续的警告不阻断保存。 |
-| AC-CORE-10 | 领域规则单测覆盖 §8、§9、§10 的每个分支。 |
+| AC-CORE-11 | 领域规则单测覆盖 §8、§9、§10 的每个分支。 |
 
 ---
 
