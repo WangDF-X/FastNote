@@ -45,7 +45,7 @@
 | 2 | 快捷键 | [SET-03](03-hotkeys-task-prefs-and-about.md) §2 |
 | 3 | 任务偏好 | [SET-03](03-hotkeys-task-prefs-and-about.md) §3–§4 |
 | 4 | 数据管理 | [09-data-management](../09-data-management/) |
-| 5 | 关于 | [SET-03](03-hotkeys-task-prefs-and-about.md) §5 |
+| 5 | 关于 | [SET-03](03-hotkeys-task-prefs-and-about.md) §5；手动更新见 [SET-04](04-update-check.md) / [SET-05](05-update-dependency-review.md) |
 
 ### 3.2 数据管理
 

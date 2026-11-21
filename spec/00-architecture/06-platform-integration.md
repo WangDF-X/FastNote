@@ -12,7 +12,7 @@
 > **当前实施范围（2026-11-21）：** v1 只开发、测试和发布 Windows x64。macOS/Linux 内容是未来兼容契约与预研记录，不属于当前完成声明、测试矩阵或发布门禁。
 
 **范围内**：悬浮球窗口、系统托盘、全局快捷键、开机启动、单实例、主题检测、文件对话框、窗口/多屏/DPI、打包签名。
-**范围外**：业务功能、UI 视觉（ARCH-05）、自动后台更新；Q-SET-11 手动检查更新方案确认后另行纳入。
+**范围外**：业务功能、UI 视觉（ARCH-05）、自动后台更新；手动检查更新由 [SET-04](../08-settings/04-update-check.md) 独立定义且已 Confirmed，须在独立实现分支按其门禁接入。
 
 ---
 
@@ -310,16 +310,17 @@ pub trait EntryPlatform: Send + Sync {
 
 | 平台 | 产物 | 签名 | 运行时依赖 | 卸载行为 |
 | --- | --- | --- | --- | --- |
-| Windows | `.msi`（per-user，默认） | Authenticode（推荐） | VC++ 运行库（静态链接可免） | 保留用户数据；可选删除自启项 |
+| Windows | `.msi`（仅 per-user） | 更新清单必须 Ed25519 签名，安装包 SHA-256 写入清单；v1 不强制 Authenticode | VC++ 运行库（静态链接可免） | 保留用户数据；删除自启项 |
 | macOS | `.dmg` / `.app` | Developer ID + 公证 | 无 | 删除自启项；保留 `~/Library/Application Support/FastNote` |
 | Linux | AppImage + `.deb` | 无（校验和发布） | AppImage 内置 AppIndicator；deb 声明依赖 | 保留 `~/.local/share/fastnote` |
 
-- 安装包不写入系统目录（Windows 可选 per-machine 版本，但默认 per-user）。
-- Windows 应用以普通用户权限运行（不要求 `requireAdministrator`），写入该用户的 `%LOCALAPPDATA%\FastNote`，不写安装目录。发布/安装验收必须覆盖标准用户首次创建数据库与日志；调试产物的 Low 完整性标签异常不得以管理员运行应用或放宽 AppData 权限绕过。
+- v1 Windows 只发布纯 per-user MSI，不提供 per-machine/双用途变体；未来若新增安装上下文须重新评审更新身份与升级兼容性。
+- Windows 应用以普通用户权限运行（不要求 `requireAdministrator`），写入该用户的 `%LOCALAPPDATA%\FastNote`，不写安装目录。v1 正式包固定为纯 per-user Windows Installer 5.0 x64 MSI，安装到 `FOLDERID_UserProgramFiles\FastNote`；`UpgradeCode` 固定，每个稳定版 full-MSI major upgrade 更新 `ProductCode`/`PackageCode`，并设置 `ARPINSTALLLOCATION`。发布/安装验收必须覆盖标准用户首次创建数据库与日志；调试产物的 Low 完整性标签异常不得以管理员运行应用或放宽 AppData 权限绕过。
 - Debug/Release 构建模式不决定 Windows 完整性级别。Low 是文件系统安全标签，可由构建目录继承；切换 Release 不能视为已修复。发布需使用正常完整性级别的构建输出/安装环境，并验证产物以普通 Medium 级别运行和标准用户读写成功。
 - 卸载时**默认保留数据**，并在卸载界面说明数据位置。
 - 版本升级：覆盖安装；启动时自动迁移数据库；不做静默降级。
-- 自动后台更新：v1 不做。关于页保留 Q-SET-11 的手动「检查更新」目标；更新源、签名、下载与安装流程确认前不联网，当前仍由用户手动下载安装包。
+- 自动后台更新：v1 不做。关于页只在用户点击时匿名查询公开 GitHub Releases 稳定版；应用下载后必须通过 Ed25519 清单签名、精确大小与 SHA-256，再由用户确认启动可见安装流程。v1 不强制 Authenticode，因此 Windows 可能显示未知发布者；不得隐藏警告。SET-04 已完成 HTTP/隐私、依赖、资产、密钥、安装身份与 helper API 评审；正式 MSI、生产密钥、实现、稳定 Release 和安全门禁完成前入口仍禁用且不联网。
+- 更新平台适配由 `fastnote-platform` 封装 WinHTTP、BCrypt 系统随机、无 reparse 的句柄绑定 staging、Windows Installer inventory、受限句柄继承和绝对路径 `CreateProcessW`；更新协议、严格 JSON/版本/资产校验、SHA-256 和 `verify_strict()` 留在 `fastnote-app`。helper 只继承一个受限父进程句柄，命令行仅额外接收该句柄值以取得内核对象，不接受任意路径/URL/命令，完整契约见 SET-04 §10–§11。
 
 ---
 
@@ -334,6 +335,7 @@ pub trait EntryPlatform: Send + Sync {
 | SPIKE-05 | macOS 无 Dock + 菜单栏（未来） | 启动 macOS 开发时再执行，不阻断 v1 |
 | SPIKE-06 | Windows 原生文件对话框 | Windows x64 选择、取消和路径校验正常；未来平台另测 |
 | SPIKE-07 | Windows 系统通知 | 安装身份、权限/失败降级、隐藏驻留通知与点击定位留证；未来平台不阻断 v1 |
+| SPIKE-08 | Windows 手动更新与 MSI helper | 标准用户纯 per-user 连续/跳版升级、安装身份唯一、受限句柄交接、staging 防替换、取消/失败恢复及无静默参数通过 SET-04 §11.2 |
 
 > **已确认（2026-10-26）Q-03：** macOS 上 `LSUIElement=1` 且无 Dock 图标时，用户如何发现应用正在运行？当前默认：菜单栏图标 + 首次启动主窗口 + 设置页说明；不额外提供 Dock 图标选项。
 > **已确认（2026-10-26）Q-04：** Linux 下是否随包提供 AppIndicator 依赖（deb）或仅依赖系统安装。当前默认：AppImage 内置；deb 声明依赖并提示 GNOME 扩展。
@@ -356,6 +358,9 @@ pub trait EntryPlatform: Send + Sync {
 | AC-PLAT-10 | Windows x64 安装包可安装/卸载，卸载默认保留数据。 |
 | AC-PLAT-11 | Windows 中文输入法在日记/小记中可正常组合输入。 |
 | AC-PLAT-12 | 关闭主窗口后按设置为「驻留入口」时进程仍在，入口可再次打开主界面。 |
+| AC-PLAT-13 | 正式 Windows x64 包是唯一可识别的纯 per-user MSI 安装；UpgradeCode/ARPINSTALLLOCATION/版本身份正确，便携、开发或 per-machine 身份不进入直接更新。 |
+| AC-PLAT-14 | 更新 helper 只通过受限继承句柄等待原进程，所有 staging/MSI 操作绑定已验证文件句柄；伪造、reparse、替换、重放或 PID 重用不能启动安装器。 |
+| AC-PLAT-15 | helper 仅以系统目录绝对路径启动可见 `msiexec.exe`，不经 shell/PATH、不静默/提升/自动重试；成功、取消和失败均按 SET-04 恢复并清理。 |
 
 ---
 

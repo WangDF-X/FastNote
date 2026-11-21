@@ -186,7 +186,7 @@ D-SHELL-02 将本地今日日期/周几迁至侧栏；日记历史日期、月/�
 
 - 原图、缩略图和元数据存入与 `journal_entries` 关联的附件表（ARCH-04 §4.6a），备份 `.fnsbackup` 自动包含图片。
 - 删除图片不会立即缩小数据库文件，空间由后续写入复用；设置页「数据占用」显示总大小与文本/图片/其他占比。
-- 导出改为 `.fnzip`：`data.json` + `images/<附件ID>.png|jpg`，见 DATA-03；不再输出纯 JSON 的图片数据。
+- 完整导出使用 `.fnzip`：结构数据写入 `manifest.json` 与 `data/*.json`，日记正文写入 `journals/<年份>/<YYYY-MM-DD>.md`，原图写入对应的 `<YYYY-MM-DD>.assets/<附件ID>.png|jpg`；以 [DATA-03](../09-data-management/03-import-export.md) 为唯一格式定义，不再输出纯 JSON 图片数据。
 
 **不支持**
 

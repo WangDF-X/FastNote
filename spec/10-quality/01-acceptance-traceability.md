@@ -124,7 +124,8 @@
 | §6.2 快捷键查看/修改/冲突/恢复 | [SET-03 §2](../08-settings/03-hotkeys-task-prefs-and-about.md) | AC-SET-* |
 | §6.2 外观（主题/密度/球尺寸透明度） | [SET-02 §3](../08-settings/02-general-and-appearance.md) | AC-SET-*、AC-UI-* |
 | §6.2 任务与计划偏好 | [SET-03 §3](../08-settings/03-hotkeys-task-prefs-and-about.md) | AC-SET-* |
-| §6.2 数据位置、备份恢复、导入导出 | [DATA-01](../09-data-management/01-storage-location-and-lifecycle.md)、[DATA-02](../09-data-management/02-backup-and-restore.md)、[DATA-03](../09-data-management/03-import-export.md) | AC-DATA-* |
+| §6.2 数据位置、备份恢复、导入导出 | [DATA-01](../09-data-management/01-storage-location-and-lifecycle.md)、[DATA-02](../09-data-management/02-backup-and-restore.md)、[DATA-03](../09-data-management/03-import-export.md)、[DATA-04](../09-data-management/04-zip-dependency-review.md) | AC-DATA-* |
+| §6.2 手动检查更新 | [SET-04](../08-settings/04-update-check.md)、[SET-05](../08-settings/05-update-dependency-review.md) | AC-SET-38～49、AC-PLAT-13～15、AC-QA-17；规格与依赖评审已 Confirmed，功能与发布门禁尚未实现 |
 | §6.2 设置精简、只保留可用项 | [SET-01 §2](../08-settings/01-overview.md) | 设计评审 |
 
 ---
@@ -207,7 +208,7 @@
 | 领域模型 | [ARCH-03](../00-architecture/03-domain-model.md) | AC-CORE-01–10 |
 | 存储 | [ARCH-04](../00-architecture/04-storage-and-data.md) | AC-ARCH-16–24 |
 | UI 系统 | [ARCH-05](../00-architecture/05-ui-design-system.md) | AC-UI-01–08 |
-| 平台集成 | [ARCH-06](../00-architecture/06-platform-integration.md) | AC-PLAT-01–12 |
+| 平台集成 | [ARCH-06](../00-architecture/06-platform-integration.md) | AC-PLAT-01–15 |
 | 应用外壳 | [SHELL-01](../01-app-shell/01-overview.md)、[SHELL-02](../01-app-shell/02-interaction-and-feedback.md) | AC-SHELL-01–24 |
 | 桌面入口 | [ENTRY-01](../02-desktop-entry/01-floating-ball.md)–[03](../02-desktop-entry/03-global-hotkeys.md) | AC-ENTRY-* |
 | 今日任务 | [TODAY-01](../03-today-tasks/01-overview-and-sections.md)–[03](../03-today-tasks/03-task-detail.md) | AC-TODAY-* |
@@ -215,10 +216,10 @@
 | 小记 | [NOTE-01](../05-notes/01-overview-and-list.md)–[02](../05-notes/02-quick-capture-and-convert.md) | AC-NOTE-* |
 | 日记 | [DIARY-01](../06-journal/01-overview-and-editor.md)–[02](../06-journal/02-review-and-task-link.md) | AC-DIARY-* |
 | 计划板 | [PLAN-01](../07-plan-board/01-overview-and-plan-list.md)–[05](../07-plan-board/05-dependencies.md) | AC-PLAN-* |
-| 设置 | [SET-01](../08-settings/01-overview.md)–[03](../08-settings/03-hotkeys-task-prefs-and-about.md) | AC-SET-* |
-| 数据管理 | [DATA-01](../09-data-management/01-storage-location-and-lifecycle.md)–[03](../09-data-management/03-import-export.md) | AC-DATA-* |
+| 设置 | [SET-01](../08-settings/01-overview.md)–[05](../08-settings/05-update-dependency-review.md) | AC-SET-* |
+| 数据管理 | [DATA-01](../09-data-management/01-storage-location-and-lifecycle.md)、[DATA-02](../09-data-management/02-backup-and-restore.md)、[DATA-03](../09-data-management/03-import-export.md)、[DATA-04](../09-data-management/04-zip-dependency-review.md) | AC-DATA-* |
 | 提醒与系统通知 | [REM-01](../11-reminders/01-reminders-and-notifications.md) | AC-REM-* |
-| 质量 | [QA-02](02-risks-and-open-questions.md)、[QA-03](03-test-strategy.md) | AC-QA-01–16 |
+| 质量 | [QA-02](02-risks-and-open-questions.md)、[QA-03](03-test-strategy.md) | AC-QA-01–17 |
 
 > `*` 表示该模块文档中定义的完整编号集合；具体条目见各文档末节。
 

@@ -539,12 +539,21 @@ progress(nodes) = { done: 自身或任一任务祖先 status=done 的叶子任�
 | `E_BACKUP_FAILED` | 备份创建中的 IO/rename/元数据错误 | 备份失败，请检查磁盘空间与目录权限 |
 | `E_RESTORE_FAILED` | 安全备份失败、替换或重启阶段失败（已回滚） | 恢复未完成，当前数据未被修改 |
 | `E_DATA_TASK_BUSY` | 已有数据管理任务运行 | 请等待当前数据任务完成 |
-| `E_IMPORT_FORMAT` | JSON 语法错误、`format` 不符、非 UTF-8 | 文件格式不正确，请选择 FastNote 导出的 JSON 文件 |
+| `E_IMPORT_FORMAT` | `.fnzip`/ZIP 结构、manifest、JSON、UTF-8、压缩方法或头一致性不合法 | 文件格式不正确，请选择 FastNote 导出的数据包 |
 | `E_IMPORT_VERSION` | `format_version` 或 `schema_version` 不兼容 | 文件由不兼容的版本导出，请升级 FastNote |
 | `E_IMPORT_VALIDATION` | 字段/枚举/日期/引用/环/上限校验失败 | 文件内容校验未通过 |
-| `E_IMPORT_TOO_LARGE` | 文件超过 50MB 或全局数量超限 | 文件过大，上限 50MB |
+| `E_IMPORT_TOO_LARGE` | 超过 [DATA-04](../09-data-management/04-zip-dependency-review.md) 的 1 GiB 输入、2 GiB 解压量、1,200,000 条、压缩比或单项上限 | 数据包超过安全上限，无法导入 |
 | `E_IMPORT_FAILED` | 导入事务失败并已回滚 | 导入失败，数据未改变 |
+| `E_EXPORT_TOO_LARGE` | 当前快照或写出的 `.fnzip` 超过 DATA-04 条目数、未压缩量或归档大小上限 | 当前数据超过导出包安全上限，请清理后重试 |
 | `E_EXPORT_FAILED` | 快照、写文件或 rename 失败 | 导出失败，请重试 |
+| `E_UPDATE_NETWORK` | 更新请求的 DNS、代理、连接、TLS、HTTP 或超时失败 | 无法连接更新服务，请检查网络后重试 |
+| `E_UPDATE_RESPONSE_TOO_LARGE` | Release 元数据、manifest、签名或 MSI 的声明/实际响应超过 SET-04 上限 | 更新服务返回的数据超过安全上限 |
+| `E_UPDATE_RELEASE_CONTRACT` | 稳定版本、Release 状态、固定资产、严格 JSON 或字段契约不一致 | 此版本的发布信息不完整，暂时无法更新 |
+| `E_UPDATE_SIGNATURE` | key ID、manifest SHA-256 或严格 Ed25519 验签失败 | 更新签名无效，已停止下载或安装 |
+| `E_UPDATE_PACKAGE_MISMATCH` | MSI 实际大小或 SHA-256 与已签名清单不一致 | 更新文件校验失败，已停止安装 |
+| `E_UPDATE_INSTALL_IDENTITY` | 当前程序不是唯一可验证的正式 per-user MSI 安装，或安装路径/身份异常 | 当前安装方式不支持应用内更新，请前往发布页面 |
+| `E_UPDATE_HANDOFF` | staging、helper、父进程句柄、会话描述或文件身份校验失败 | 无法安全启动安装，请重试或手动下载安装 |
+| `E_UPDATE_INSTALL_FAILED` | MSI 返回非成功/非取消结果，或成功后身份/版本复验或启动新版本失败 | 更新安装未完成，请重新打开 FastNote 或前往发布页面 |
 
 ### 10.2 警告（允许继续，需要提示）
 

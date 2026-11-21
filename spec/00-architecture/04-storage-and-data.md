@@ -548,6 +548,7 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 
 - 普通列表每批加载 ≤200 条；今日按既有每组初始 200、每次追加 200、最多 1000 的会话上限。分页须限制查询分配，不意味着把整个数据库先读入内存。
 - 长文本编辑超过 20,000 字符时提示性能风险（见各模块）。
+- 数据库设计上限不代表单个交换包必须覆盖其全部理论组合；`.fnzip` 导入和导出另受 [DATA-04](../09-data-management/04-zip-dependency-review.md) 的 1 GiB 归档、2 GiB 解压量、1,200,000 条及单项安全门槛约束，超限时不生成不可回读的包。
 
 ---
 
