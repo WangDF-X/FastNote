@@ -23,12 +23,12 @@ export component BoardDateField inherits Rectangle {
     private property <int> open-version;
     private property <bool> picker-open: picker.is-open;
     changed picker-open => { if (!root.picker-open) { choose.focus-button(); } }
-    height: 36px;
+    height: TaskStyle.input-height;
     pure function padded(value: int) -> string { return value < 10 ? "0" + value : "" + value; }
     HorizontalLayout {
         spacing: 8px;
         choose := ActionButton {
-            horizontal-stretch: 1; height: 36px;
+            horizontal-stretch: 1; height: TaskStyle.input-height;
             icon: @image-url("../../../../ui/icons/calendar.svg"); with-icon: true;
             text-size: TaskStyle.body; text-family: TaskStyle.font-family; left-aligned: true;
             label: root.label + "：" + (root.text == "" ? "未设置" : root.date-label(root.text, root.today.year));

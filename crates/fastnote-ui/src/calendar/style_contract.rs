@@ -41,7 +41,16 @@ fn test_calendar_navigation_keeps_intrinsic_button_width_and_matching_arrows() {
         assert!(!button.contains("text-size:"));
     }
     assert!(
-        BUTTON.contains("width: max(72px, label-text.preferred-width + 32px + root.icon-space);")
+        BUTTON.contains("width: max(72px, label-text.preferred-width + 2 * ShellDensity.control-inset + 8px + root.icon-space);")
+    );
+    let density = include_str!("../../ui/density.slint");
+    assert_eq!(
+        2 * crate::size_contract::pixels(density, "control-inset", false) + 8,
+        32
+    );
+    assert_eq!(
+        2 * crate::size_contract::pixels(density, "control-inset", true) + 8,
+        28
     );
 }
 
@@ -119,28 +128,24 @@ fn test_calendar_text_uses_shared_fonts_and_semantic_information_without_recolor
     }
 }
 
-fn pixels(token: &str) -> usize {
-    STYLE
-        .split(&format!("{token}: "))
-        .nth(1)
-        .unwrap()
-        .split("px")
-        .next()
-        .unwrap()
-        .parse()
-        .unwrap()
-}
-
 #[test]
 fn test_month_cell_budget_fits_three_strips_and_overflow_without_small_text() {
-    let spacing = pixels("cell-spacing");
-    let content = 2 * pixels("cell-padding")
-        + pixels("day-header-height")
-        + super::MAX_PREVIEWS * pixels("preview-height")
-        + (super::MAX_PREVIEWS - 1) * spacing
-        + pixels("more-height")
-        + 3 * spacing;
-    assert!(pixels("cell-min-height") >= content);
+    for compact in [false, true] {
+        let pixels = |token| crate::size_contract::pixels(STYLE, token, compact) as usize;
+        let spacing = pixels("cell-spacing");
+        let content = 2 * pixels("cell-padding")
+            + pixels("day-header-height")
+            + super::MAX_PREVIEWS * pixels("preview-height")
+            + (super::MAX_PREVIEWS - 1) * spacing
+            + pixels("more-height")
+            + 3 * spacing;
+        assert!(pixels("cell-min-height") >= content, "compact={compact}");
+        let density = include_str!("../../ui/density.slint");
+        assert!(
+            pixels("preview-height")
+                >= crate::size_contract::pixels(density, "body", compact) as usize + 6
+        );
+    }
     assert!(PAGE.contains("grid-scroll := ScrollView"));
     assert!(PAGE.contains("content-width: self.visible-width;"));
     assert!(PAGE.contains("CalendarStyle.cell-min-height + CalendarStyle.grid-gap"));

@@ -178,6 +178,7 @@ impl Runtime {
                 Ok(JournalReadResult::Entry { date, entry }) if Some(date) == pending => {
                     // 保护中的草稿不能被迟到的正文覆盖。
                     if self.journal_protected() {
+                        self.defer_requested_journal_focus();
                         return;
                     }
                     self.journal.borrow_mut().editor =
@@ -185,9 +186,19 @@ impl Runtime {
                     self.journal.borrow_mut().preview = false;
                     self.sync_journal();
                     self.request_journal_attachments(date);
+                    self.defer_requested_journal_focus();
                 }
-                Err(_) => self.notice(ToastKind::Error, "日记读取失败，请重试。"),
-                _ => {}
+                Err(_) => {
+                    if let Some(date) = pending {
+                        self.fail_requested_journal(date);
+                    }
+                    self.notice(ToastKind::Error, "日记读取失败，请重试。");
+                }
+                _ => {
+                    if let Some(date) = pending {
+                        self.fail_requested_journal(date);
+                    }
+                }
             }
             return;
         }

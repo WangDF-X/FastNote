@@ -170,7 +170,8 @@ fn test_native_text_focus_underline_is_only_visually_covered_and_errors_stay_on_
         focus_handlers.contains("multi.focus();") && focus_handlers.contains("single.focus();")
     );
     assert!(!focus_handlers.contains("ShellFocus.show-indicators"));
-    assert!(field.contains("accepted(value) => { root.accepted(); }"));
+    assert!(field
+        .contains("accepted(value) => { if (!ShellFocus.ime-composing) { root.accepted(); } }"));
 }
 
 #[test]

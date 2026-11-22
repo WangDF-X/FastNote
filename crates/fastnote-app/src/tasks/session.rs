@@ -81,6 +81,8 @@ pub(crate) struct TaskSession {
     pub discard_exit_allowed: bool,
     /// 仅用户点击隐藏组提示的快捷按钮后请求，等待已提交偏好的查询结果。
     pub reveal_unscheduled: bool,
+    /// SET-03 §3.2：仅显式保存默认值后产生，下一次今日投影消费一次。
+    pub later_default: Option<bool>,
 }
 
 impl TaskSession {
@@ -198,6 +200,19 @@ impl TaskSession {
     pub(crate) fn request_unscheduled_reveal(&mut self) {
         self.collapsed[TodaySectionKind::Unscheduled as usize] = Some(false);
         self.reveal_unscheduled = true;
+    }
+
+    /// 不提前改变隐藏页的会话，也不重置分页和其它分组的折叠。
+    pub(crate) fn request_later_default(&mut self, collapsed: bool) {
+        self.later_default = Some(collapsed);
+    }
+
+    pub(crate) fn apply_later_default(&mut self) {
+        if self.today.is_some() {
+            if let Some(collapsed) = self.later_default.take() {
+                self.collapsed[TodaySectionKind::Later as usize] = Some(collapsed);
+            }
+        }
     }
 
     pub(crate) fn take_unscheduled_reveal(&mut self) -> bool {

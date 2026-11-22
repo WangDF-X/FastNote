@@ -1,5 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { ShellPalette } from "../palette.slint";
+import { ShellFocus } from "../shell-focus.slint";
 import { TaskStyle } from "task-style.slint";
 
 /// 只实例化可见菜单项；年份、分钟与状态菜单共用同一排版。
@@ -42,6 +43,7 @@ export component TaskSelectPopup inherits PopupWindow {
     menu-keys := FocusScope {
         width: parent.width; height: parent.height;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.UpArrow) { root.move-selection(-1); return accept; }
             if (event.text == Key.DownArrow) { root.move-selection(1); return accept; }
             if (event.text == Key.PageUp) { root.move-selection(-TaskStyle.menu-visible-rows); return accept; }

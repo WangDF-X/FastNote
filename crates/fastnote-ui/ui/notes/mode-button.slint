@@ -1,4 +1,6 @@
 import { ShellPalette } from "../palette.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { ShellDensity } from "../density.slint";
 
 /// 小记模式和目录导航共用的轻量图标按钮。
 export component NoteModeButton inherits Rectangle {
@@ -7,9 +9,10 @@ export component NoteModeButton inherits Rectangle {
     in property <angle> icon-rotation: 0deg;
     in property <bool> selected: false;
     in property <bool> enabled: true;
+    in property <string> shortcut-hint;
     out property <bool> hovered: root.enabled && area.has-hover;
     callback activated();
-    width: 32px; height: 30px; border-radius: 5px;
+    width: 32px; height: ShellDensity.note-row-height; border-radius: 5px;
     background: root.enabled && area.pressed ? ShellPalette.subtle : root.selected ? ShellPalette.surface : root.hovered ? ShellPalette.hover : transparent;
     animate background { duration: 120ms; }
     opacity: root.enabled ? 1 : 0.45;
@@ -26,9 +29,22 @@ export component NoteModeButton inherits Rectangle {
     key := FocusScope {
         enabled: root.enabled;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == " " || event.text == Key.Return) { root.activated(); return accept; }
             return reject;
         }
-        area := TouchArea { enabled: root.enabled; clicked => { key.focus(); root.activated(); } }
+        area := TouchArea {
+            enabled: root.enabled; clicked => { key.focus(); root.activated(); }
+            changed has-hover => { if (self.has-hover && root.shortcut-hint != "") { hint.show(); } else { hint.close(); } }
+        }
+    }
+    hint := PopupWindow {
+        x: 0px; y: root.height + 4px;
+        width: max(154px, hint-text.preferred-width + 20px); height: 32px;
+        close-policy: no-auto-close;
+        Rectangle {
+            background: ShellPalette.surface; border-radius: 6px; border-width: 1px; border-color: ShellPalette.border;
+            hint-text := Text { x: 10px; height: parent.height; text: root.shortcut-hint; color: ShellPalette.text-primary; font-size: ShellDensity.caption; vertical-alignment: center; }
+        }
     }
 }

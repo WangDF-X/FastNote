@@ -1,3 +1,5 @@
+mod idle;
+
 use std::rc::Rc;
 
 use fastnote_core::{restore_ball, snap_ball, DesktopSetting, EntryMode};
@@ -15,8 +17,6 @@ use super::presentation::activation::native_configuration;
 use super::presentation::{entry_view, Presentation};
 use super::runtime::{Completion, Runtime};
 use super::window::native_handle;
-
-const BALL_WINDOW: f64 = 48.0;
 
 impl Runtime {
     pub(super) fn change_entry(&self, mode: EntryMode) -> Result<(), ()> {
@@ -85,10 +85,21 @@ impl Runtime {
     }
 
     pub(super) fn show_ball_window(&self) -> Result<(), ()> {
+        if !self.ball.window().is_visible() {
+            self.reset_ball_interaction();
+        }
         self.refresh_system_theme();
+        let diameter = self.settings.borrow().ball_size as f64;
+        self.ball.set_diameter(diameter as f32);
+        self.ball
+            .set_idle_opacity(self.settings.borrow().ball_opacity as f32 / 100.0);
+        self.ball_interacted();
+        self.ball
+            .window()
+            .set_size(slint::LogicalSize::new(diameter as f32, diameter as f32));
         let monitors = monitors().map_err(|_| ())?;
         let saved = self.ball_position.borrow();
-        let (position, _) = restore_ball(saved.as_ref(), &monitors, BALL_WINDOW).ok_or(())?;
+        let (position, _) = restore_ball(saved.as_ref(), &monitors, diameter).ok_or(())?;
         let monitor = monitors
             .iter()
             .find(|monitor| monitor.name == position.monitor)
@@ -110,6 +121,7 @@ impl Runtime {
         self.ball_native_pending.set(!ready);
         drop(saved);
         *self.ball_position.borrow_mut() = Some(position);
+        self.start_ball_idle();
         Ok(())
     }
 
@@ -170,6 +182,7 @@ impl Runtime {
     pub(super) fn ball_pointer(self: &Rc<Self>, phase: i32) {
         self.check_ui_lease();
         if self.presentation.get() != Presentation::Ball
+            || !self.ball.window().is_visible()
             || self.finished.get()
             || self.closing.get()
         {
@@ -178,6 +191,7 @@ impl Runtime {
         let Ok(pointer) = cursor_position() else {
             return;
         };
+        self.ball_interacted();
         match phase {
             0 => {
                 self.hide_menu();
@@ -194,6 +208,7 @@ impl Runtime {
             }
             1 => self.move_ball(pointer),
             2 | 3 => {
+                self.start_ball_idle();
                 self.move_ball(pointer);
                 let moved = self
                     .drag
@@ -254,7 +269,7 @@ impl Runtime {
         ));
         let monitor = monitor_at_point(point.0, point.1).map_err(|_| ())?;
         let (x, y) = monitor.to_logical(f64::from(position.x), f64::from(position.y));
-        let saved = snap_ball(x, y, BALL_WINDOW, &monitor).ok_or(())?;
+        let saved = snap_ball(x, y, self.settings.borrow().ball_size as f64, &monitor).ok_or(())?;
         let (x, y) = monitor.to_physical(saved.x, saved.y);
         self.ball
             .window()
@@ -281,17 +296,24 @@ impl Runtime {
             return;
         };
         let (x, y) = monitor.to_logical(f64::from(position.x), f64::from(position.y));
-        let (width, height) = (232.0, 380.0);
+        let diameter = self.settings.borrow().ball_size as f64;
+        let (width, height) = (
+            f64::from(self.menu.get_logical_menu_width()),
+            f64::from(self.menu.get_logical_menu_height()),
+        );
+        self.menu
+            .window()
+            .set_size(slint::LogicalSize::new(width as f32, height as f32));
         let work = monitor.work;
-        let menu_x = if x + BALL_WINDOW + width <= work.x + work.w {
-            x + BALL_WINDOW
+        let menu_x = if x + diameter + width <= work.x + work.w {
+            x + diameter
         } else {
             x - width
         };
         let menu_y = if y + height <= work.y + work.h {
             y
         } else {
-            y + BALL_WINDOW - height
+            y + diameter - height
         };
         let menu_x = menu_x.clamp(work.x, (work.x + work.w - width).max(work.x));
         let menu_y = menu_y.clamp(work.y, (work.y + work.h - height).max(work.y));

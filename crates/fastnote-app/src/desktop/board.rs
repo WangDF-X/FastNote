@@ -5,6 +5,7 @@ mod lifetime;
 mod move_dialog;
 mod projection;
 mod render;
+mod shortcuts;
 mod summary;
 mod today;
 
@@ -26,6 +27,7 @@ pub(super) struct BoardSession {
     pub preserve_form: bool,
     pub last_command: Option<BoardCommand>,
     pub hovered: Vec<String>,
+    shortcut_stage: Option<(PlanId, TaskId)>,
     move_dialog: move_dialog::MoveSession,
     today: today::TodayBoardSession,
 }
@@ -34,6 +36,14 @@ impl Runtime {
     pub(super) fn connect_board(self: &Rc<Self>) {
         let _ = self.with_ui(|ui| {
             let window = ui.shell.component();
+            window.on_board_new_current({
+                let target = self.ui_target();
+                move || {
+                    if let Some(runtime) = target.upgrade() {
+                        runtime.board_new_current();
+                    }
+                }
+            });
             self.connect_move_dialog(window);
             self.connect_today_board(window);
             window.on_board_date_seed(|value| {
@@ -118,8 +128,12 @@ impl Runtime {
             return;
         }
         let id: Option<TaskId> = value.parse().ok();
+        if matches!(kind, "open" | "expand" | "select-stage") {
+            self.track_board_stage(value);
+        }
         match kind {
             "repaint" => self.paint_board(),
+            "select-stage" => {}
             "priority" => {
                 if let Some(id) = id {
                     self.task_transition(crate::tasks::Transition::Priority(id));

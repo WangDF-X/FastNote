@@ -1,4 +1,4 @@
-import { ScrollView, LineEdit, TextEdit, ComboBox } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { ShellPalette } from "../palette.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { BoardRow, BoardChoice } from "types.slint";
@@ -9,6 +9,11 @@ import { InfoLine } from "../tasks/info-line.slint";
 import { BoardTreeRow } from "row.slint";
 import { BoardContextMenu } from "context-menu.slint";
 import { BoardAddButton } from "add-button.slint";
+import { ShellDensity } from "../density.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { TaskField } from "../tasks/task-field.slint";
+import { TaskSelect } from "../tasks/task-select.slint";
+import { MarkdownEditor } from "../components/markdown-editor.slint";
 export { BoardRow }
 export { BoardChoice }
 
@@ -24,7 +29,9 @@ export component BoardPage inherits Rectangle {
     in property <int> plan-incomplete-count;
     in property <string> plan-id;
     in property <bool> archived;
+    in property <string> new-shortcut;
     in property <bool> busy;
+    in-out property <length> scroll-y;
     in property <string> error;
     in-out property <int> dependency-count;
     changed dependency-count => {
@@ -44,6 +51,7 @@ export component BoardPage inherits Rectangle {
     private property <int> plan-choice: 0;
     private property <int> target-choice: 0;
     in-out property <bool> form-open: false;
+    in-out property <string> form-origin;
     in-out property <string> form-kind;
     in-out property <string> form-id;
     in-out property <string> form-parent;
@@ -64,7 +72,7 @@ export component BoardPage inherits Rectangle {
         triggered => {
             if (handle.mouse-y + list.content-y < 24px) { list.content-y = min(0px,list.content-y + 16px); }
             if (handle.mouse-y + list.content-y > list.visible-height - 24px) { list.content-y = max(list.visible-height - list.content-height,list.content-y - 16px); }
-            root.drag-target = floor(handle.mouse-y / 60px);
+            root.drag-target = floor(handle.mouse-y / ShellDensity.board-row-pitch);
         }
     }
     Timer { interval: 600ms; running: root.drag-active && root.drag-id != "" && root.drag-target >= 0 && root.drag-target < root.rows.length && root.rows[root.drag-target].stage && !root.rows[root.drag-target].expanded;
@@ -80,7 +88,37 @@ export component BoardPage inherits Rectangle {
     private property <int> context-version;
     init => { root.action("load", ""); }
     function ask(kind: string, id: string, text: string) { root.confirm-kind = kind; root.confirm-id = id; root.confirm-text = text; }
-    function begin(kind: string, id: string, parent: string) { root.action(kind, id); if (kind != "move") { root.plan-choice = 0; root.target-choice = 0; root.form-kind = kind; root.form-id = id; root.form-parent = parent; root.form-open = true; } }
+    function begin(kind: string, id: string, parent: string) { root.form-origin = ShellFocus.anchor; root.action(kind, id); if (kind != "move") { root.plan-choice = 0; root.target-choice = 0; root.form-kind = kind; root.form-id = id; root.form-parent = parent; root.form-open = true; } }
+    changed form-open => { if (!root.form-open && root.form-origin != "") { ShellFocus.anchor = root.form-origin; ShellFocus.restore(); } }
+    changed busy => { if (!root.busy && root.form-open) { ShellFocus.restore(); } }
+    private property <bool> form-has-description: root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "task-new";
+    function submit-form() { if (!root.busy) { root.save(root.form-kind,root.form-id,root.form-parent,root.form-title,root.form-description,root.form-start,root.form-end); } }
+    function focus-form(key: string) { ShellFocus.anchor = key; ShellFocus.restore(); }
+    function form-tab(backward: bool) {
+        let anchor = ShellFocus.anchor;
+        if (root.form-kind == "move") {
+            root.focus-form(anchor == "board:form:move-plan" ? (backward ? "board:form:save" : "board:form:move-target")
+                : anchor == "board:form:move-target" ? (backward ? "board:form:move-plan" : "board:form:cancel")
+                : anchor == "board:form:cancel" ? (backward ? "board:form:move-target" : "board:form:save")
+                : backward ? "board:form:cancel" : "board:form:move-plan");
+            return;
+        }
+        if (root.form-kind == "import") {
+            root.focus-form(anchor == "board:form:import-target" ? (backward ? "board:form:save" : "board:form:cancel")
+                : anchor == "board:form:cancel" ? (backward ? "board:form:import-target" : "board:form:save")
+                : backward ? "board:form:cancel" : "board:form:import-target");
+            return;
+        }
+        // 与视觉顺序一致，清除按钮仅在有日期时加入；不保留会脱离鼠标焦点的索引。
+        root.focus-form(anchor == "board:form:title" ? (backward ? "board:form:save" : root.form-has-description ? "board:form:description" : "board:start")
+            : anchor == "board:form:description" ? (backward ? "board:form:title" : "board:start")
+            : anchor == "board:start" ? (backward ? (root.form-has-description ? "board:form:description" : "board:form:title") : root.form-start != "" ? "board:start:clear" : "board:end")
+            : anchor == "board:start:clear" ? (backward ? "board:start" : "board:end")
+            : anchor == "board:end" ? (backward ? (root.form-start != "" ? "board:start:clear" : "board:start") : root.form-end != "" ? "board:end:clear" : "board:form:cancel")
+            : anchor == "board:end:clear" ? (backward ? "board:end" : "board:form:cancel")
+            : anchor == "board:form:cancel" ? (backward ? (root.form-end != "" ? "board:end:clear" : "board:end") : "board:form:save")
+            : backward ? "board:form:cancel" : "board:form:title");
+    }
     function delete-row(row: BoardRow) {
         if (!root.busy && !root.archived) {
             root.confirm-total = row.total-count;
@@ -90,7 +128,7 @@ export component BoardPage inherits Rectangle {
         }
     }
     VerticalLayout {
-        padding: 24px; spacing: 12px;
+        padding: ShellDensity.page-inset; spacing: 12px;
         HorizontalLayout {
             spacing: 8px;
             if root.plan-id != "": ActionButton { label: "返回计划列表"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/arrow-left.svg"); enabled: !root.busy; activated => { root.action("back", ""); } }
@@ -98,7 +136,7 @@ export component BoardPage inherits Rectangle {
             if root.plan-id == "": ActionButton { label: "已归档"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/folder.svg"); text-color: root.archived ? ShellPalette.accent : ShellPalette.text-secondary; enabled: !root.busy; activated => { root.action("archived", ""); } }
             Rectangle { horizontal-stretch: 1; }
             ActionButton { label: "刷新"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/refresh.svg"); enabled: !root.busy; activated => { root.action("load", ""); } }
-            if root.plan-id == "" && !root.archived: ActionButton { label: "新建计划"; primary: true; with-icon: true; icon: @image-url("../../../../ui/icons/plus.svg"); enabled: !root.busy; activated => { root.begin("plan-new", "", ""); } }
+            if root.plan-id == "" && !root.archived: ActionButton { label: "新建计划"; primary: true; with-icon: true; icon: @image-url("../../../../ui/icons/plus.svg"); focus-key: "board:plan-new"; shortcut-hint: root.new-shortcut; enabled: !root.busy; activated => { root.begin("plan-new", "", ""); } }
             if root.plan-id != "" && !root.archived: ActionButton { label: "编辑计划"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/note-edit.svg"); enabled: !root.busy; activated => { root.begin("plan-edit", root.plan-id, ""); } }
             if root.plan-id != "": ActionButton { label: root.archived ? "恢复计划" : "归档计划"; ghost: true; with-icon: true; icon: root.archived ? @image-url("../../../../ui/icons/undo.svg") : @image-url("../../../../ui/icons/folder.svg"); enabled: !root.busy; activated => { if (root.archived) { root.action("restore",root.plan-id); } else if (root.plan-incomplete-count > 0) { root.ask("archive",root.plan-id,"仍有 " + root.plan-incomplete-count + " 个未完成任务。归档后计划只读，任务将从今日和日历隐藏。"); } else { root.action("archive",root.plan-id); } } }
             if root.plan-id != "" && root.archived: ActionButton { label: "删除计划"; danger: true; enabled: !root.busy; activated => { root.ask("delete-plan",root.plan-id,"永久删除计划及 " + root.plan-task-count + " 个任务和关联依赖？此操作不可撤销。"); } }
@@ -112,14 +150,15 @@ export component BoardPage inherits Rectangle {
             spacing: 6px;
             Text { text: root.heading; color: ShellPalette.text-primary; font-size: 22px; font-weight: 600; }
             InfoLine { parts: root.summary-parts; accessible-role: text; accessible-label: root.summary; }
-            if root.description != "": Text { text: root.description; color: ShellPalette.text-secondary; font-size: 14px; wrap: word-wrap; max-height: 60px; overflow: elide; }
+            if root.description != "": Text { text: root.description; color: ShellPalette.text-secondary; font-size: ShellDensity.body; wrap: word-wrap; max-height: 60px; overflow: elide; }
             if root.archived: Text { text: "所属计划已归档，仅供查看"; color: ShellPalette.text-secondary; }
         }
         if root.busy: Text { text: "正在保存或加载…"; color: ShellPalette.text-secondary; }
         list := ScrollView {
+            content-y <=> root.scroll-y;
             vertical-stretch: 1;
             content-width: self.visible-width;
-            content-height: max(self.visible-height,root.rows.length * 60px + 80px);
+            content-height: max(self.visible-height,root.rows.length * ShellDensity.board-row-pitch + 80px);
             Rectangle {
             width: list.visible-width; height: list.content-height;
             VerticalLayout {
@@ -133,6 +172,7 @@ export component BoardPage inherits Rectangle {
                     action(kind,id) => { if (kind == "plan-edit") { root.begin(kind, id, ""); } else { root.action(kind,id); } }
                     context-requested(x,y) => {
                         if (!root.busy && !root.archived && root.plan-id != "") {
+                            root.action("select-stage", row.id);
                             root.context-row = row;
                             root.context-x = clamp(item.absolute-position.x - root.absolute-position.x + x, 0px, max(0px, root.width - 200px));
                             root.context-y = clamp(item.absolute-position.y - root.absolute-position.y + y, 0px, max(0px, root.height - 200px));
@@ -144,19 +184,19 @@ export component BoardPage inherits Rectangle {
                 Rectangle { vertical-stretch: 1; }
             }
             handle-keys := FocusScope {
-                x: 0px; y: 0px; width: 20px; height: root.rows.length * 60px + 60px;
-                key-pressed(event) => { if (event.text == Key.Escape) { root.drag-id = ""; root.drag-active = false; root.action("drag-cancel",""); return accept; } return reject; }
+                x: 0px; y: 0px; width: 20px; height: (root.rows.length + 1) * ShellDensity.board-row-pitch;
+                key-pressed(event) => { if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; } if (event.text == Key.Escape) { root.drag-id = ""; root.drag-active = false; root.action("drag-cancel",""); return accept; } return reject; }
                 handle := TouchArea {
                     enabled: !root.busy && !root.archived && root.plan-id != "";
                     mouse-cursor: grab;
                     pointer-event(event) => {
                         if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                            handle-keys.focus(); root.drag-start-index = floor(self.mouse-y / 60px); root.drag-target = root.drag-start-index; root.drag-start-y = self.mouse-y; root.drag-active = false;
+                            handle-keys.focus(); root.drag-start-index = floor(self.mouse-y / ShellDensity.board-row-pitch); root.drag-target = root.drag-start-index; root.drag-start-y = self.mouse-y; root.drag-active = false;
                             if (root.drag-start-index >= 0 && root.drag-start-index < root.rows.length) { root.drag-id = root.rows[root.drag-start-index].id; }
                         }
                         if (event.kind == PointerEventKind.cancel) { root.drag-id = ""; root.drag-active = false; root.action("drag-cancel",""); }
                         if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
-                            if (root.drag-active && self.mouse-x >= 0px && self.mouse-x < list.visible-width && self.mouse-y >= 0px && self.mouse-y < root.rows.length * 60px + 60px) { root.dropped(root.drag-id,root.drag-target,root.drag-child ? 1 : 0); }
+                            if (root.drag-active && self.mouse-x >= 0px && self.mouse-x < list.visible-width && self.mouse-y >= 0px && self.mouse-y < (root.rows.length + 1) * ShellDensity.board-row-pitch) { root.dropped(root.drag-id,root.drag-target,root.drag-child ? 1 : 0); }
                             else { root.action("drag-cancel",""); }
                             root.drag-id = ""; root.drag-active = false;
                         }
@@ -164,14 +204,14 @@ export component BoardPage inherits Rectangle {
                     moved => {
                         if (self.pressed && root.drag-id != "") {
                             if (abs(self.mouse-y - root.drag-start-y) > 6px || self.mouse-x > 24px) { root.drag-active = true; }
-                            root.drag-target = floor(self.mouse-y / 60px);
+                            root.drag-target = floor(self.mouse-y / ShellDensity.board-row-pitch);
                             if (root.drag-target >= 0 && root.drag-target < root.rows.length) { root.drag-child = self.mouse-x > 80px + root.rows[root.drag-target].depth * 20px; }
                         }
                     }
                 }
             }
-            for row[index] in root.rows: Text { visible: root.plan-id != "" && !root.archived; x: 2px; y: index * 60px + 18px; width: 16px; height: 20px; text: "⠿"; color: ShellPalette.text-tertiary; accessible-role: none; }
-            if root.drag-active && root.drag-target >= 0 && root.drag-target < root.rows.length: Rectangle { x: root.drag-child ? 80px + root.rows[root.drag-target].depth * 20px : 20px; y: root.drag-target * 60px; width: parent.width - self.x; height: 2px; background: ShellPalette.accent; }
+            for row[index] in root.rows: Text { visible: root.plan-id != "" && !root.archived; x: 2px; y: index * ShellDensity.board-row-pitch + (ShellDensity.task-row-height - 20px) / 2; width: 16px; height: 20px; text: "⠿"; color: ShellPalette.text-tertiary; accessible-role: none; }
+            if root.drag-active && root.drag-target >= 0 && root.drag-target < root.rows.length: Rectangle { x: root.drag-child ? 80px + root.rows[root.drag-target].depth * 20px : 20px; y: root.drag-target * ShellDensity.board-row-pitch; width: parent.width - self.x; height: 2px; background: ShellPalette.accent; }
             }
         }
         if root.drag-id != "": Text { text: root.drag-target == root.rows.length ? "移动到计划根末尾" : root.drag-target < 0 || root.drag-target > root.rows.length ? "无效位置 · 松开取消" : (root.drag-child ? "移入：" : "插入到前面：") + root.rows[root.drag-target].title; color: ShellPalette.accent; }
@@ -200,18 +240,29 @@ export component BoardPage inherits Rectangle {
         visible: root.confirm-kind == "";
         background: #00000055;
         TouchArea { }
+        form-keys := FocusScope {
+            width: parent.width; height: parent.height;
+            focus-on-tab-navigation: false;
+            key-pressed(event) => {
+                if (ShellFocus.ime-composing || root.busy) { return reject; }
+                if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !event.modifiers.shift && event.text == Key.Return) { root.submit-form(); return accept; }
+                if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
+                if (event.text == Key.Escape) { root.form-open = false; return accept; }
+                if (event.text == Key.Tab || event.text == "\u{19}") { root.form-tab(event.modifiers.shift || event.text == "\u{19}"); return accept; }
+                return reject;
+            }
         Rectangle {
             width: 520px; height: min(540px,parent.height - 24px); x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
             background: ShellPalette.surface; border-radius: 12px;
-            VerticalLayout { padding: 24px; spacing: 10px;
+            VerticalLayout { padding: ShellDensity.page-inset; spacing: 10px;
                 Text { text: root.form-kind == "import" ? "加入已有任务" : root.form-kind == "move" ? "移动任务" : root.form-kind == "plan-new" ? "新建计划" : root.form-kind == "plan-edit" ? "编辑计划" : root.form-kind == "stage-new" ? "新建阶段" : root.form-kind == "task-new" ? "添加任务" : "编辑节点"; color: ShellPalette.text-primary; font-size: 18px; font-weight: 600; }
-                if root.form-kind != "move" && root.form-kind != "import": LineEdit { text <=> root.form-title; placeholder-text: "名称"; enabled: !root.busy; accepted(value) => { root.save(root.form-kind,root.form-id,root.form-parent,root.form-title,root.form-description,root.form-start,root.form-end); } }
+                if root.form-kind != "move" && root.form-kind != "import": TaskField { text <=> root.form-title; placeholder: "名称"; label: "名称"; focus-key: "board:form:title"; enabled: !root.busy; init => { self.focus-input(); } accepted => { root.submit-form(); } escaped => { root.form-open = false; } }
                 if root.form-kind == "import": VerticalLayout { spacing: 12px;
                     Text { text: "选择已有独立任务，连同它的子任务加入指定任务或阶段下。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
-                    ComboBox { model: root.target-labels; current-index <=> root.target-choice; enabled: !root.busy; selected(value) => { root.form-id = root.targets[self.current-index].id; } }
+                    TaskSelect { model: root.target-labels; current-index: root.target-choice; label: "选择已有任务"; focus-key: "board:form:import-target"; enabled: !root.busy; init => { ShellFocus.anchor = self.focus-key; self.focus-select(); } selected(index) => { if (index >= 0 && index < root.targets.length) { root.target-choice = index; root.form-id = root.targets[index].id; } } }
                 }
                 if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "task-new": Text { text: "描述（可选）"; color: ShellPalette.text-secondary; }
-                if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "task-new": TextEdit { text <=> root.form-description; height: 120px; enabled: !root.busy; }
+                if root.form-has-description: MarkdownEditor { text <=> root.form-description; height: 120px; vertical-stretch: 0; enabled: !root.busy; focus-key: "board:form:description"; submit-on-primary-enter: true; submitted => { root.submit-form(); } }
                 if root.form-kind == "plan-new" || root.form-kind == "plan-edit" || root.form-kind == "rename" || root.form-kind == "task-new" || root.form-kind == "stage-new": BoardDateField {
                     text <=> root.form-start; label: "开始日期"; focus-key: "board:start"; seed: root.date-seed(root.form-start); today: root.date-seed(""); years: root.date-years; enabled: !root.busy;
                     month-days(year, month, today) => { return root.month-days(year, month, today); }
@@ -231,17 +282,18 @@ export component BoardPage inherits Rectangle {
                 if root.form-kind == "move": VerticalLayout {
                     spacing: 8px;
                     Text { text: "选择目标计划和阶段或父任务，整棵子树一起移动。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
-                    ComboBox { model: root.plan-labels; current-index <=> root.plan-choice; enabled: !root.busy; selected(value) => { root.form-title = root.plans[self.current-index].id; root.target-choice = 0; root.form-parent = ""; root.action("targets",root.form-title); } }
-                    ComboBox { model: root.target-labels; current-index <=> root.target-choice; enabled: !root.busy; selected(value) => { root.form-parent = root.targets[self.current-index].id; } }
+                    TaskSelect { model: root.plan-labels; current-index: root.plan-choice; label: "目标计划"; focus-key: "board:form:move-plan"; enabled: !root.busy; init => { ShellFocus.anchor = self.focus-key; self.focus-select(); } selected(index) => { if (index >= 0 && index < root.plans.length) { root.plan-choice = index; root.form-title = root.plans[index].id; root.target-choice = 0; root.form-parent = ""; root.action("targets",root.form-title); } } }
+                    TaskSelect { model: root.target-labels; current-index: root.target-choice; label: "目标阶段或父任务"; focus-key: "board:form:move-target"; enabled: !root.busy; selected(index) => { if (index >= 0 && index < root.targets.length) { root.target-choice = index; root.form-parent = root.targets[index].id; } } }
                     Text { text: "遇到跨计划依赖时操作会拒绝，不会静默删除关系。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
                 }
                 if root.error != "": Text { text: root.error; color: ShellPalette.danger; wrap: word-wrap; }
                 Rectangle { vertical-stretch: 1; }
                 HorizontalLayout { spacing: 8px;
-                    ActionButton { label: "取消"; enabled: !root.busy; activated => { root.form-open = false; } }
-                    ActionButton { label: "保存"; primary: true; enabled: !root.busy; activated => { root.save(root.form-kind,root.form-id,root.form-parent,root.form-title,root.form-description,root.form-start,root.form-end); } }
+                    ActionButton { label: "取消"; focus-key: "board:form:cancel"; enabled: !root.busy; activated => { root.form-open = false; } }
+                    ActionButton { label: "保存"; focus-key: "board:form:save"; primary: true; enabled: !root.busy; activated => { root.submit-form(); } }
                 }
             }
+        }
         }
     }
     menu := BoardContextMenu {

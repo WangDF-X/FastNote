@@ -1,0 +1,21 @@
+import { ScrollView } from "std-widgets.slint";
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+
+export component SettingsPlaceholder inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in-out property <length> scroll-y;
+    scroll := ScrollView {
+        content-y <=> root.scroll-y;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, body.preferred-height);
+        body := VerticalLayout {
+            padding: ShellDensity.page-inset; spacing: 12px;
+            Text { text: root.title; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
+            Text { text: "尚未接入"; color: ShellPalette.text-secondary; font-size: ShellDensity.body; }
+            Text { text: root.description; wrap: word-wrap; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
+        }
+    }
+}

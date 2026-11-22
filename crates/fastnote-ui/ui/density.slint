@@ -1,0 +1,15 @@
+/// ARCH-05 / SET-02：仅改变信息密度，窗口尺寸、页面层级和功能可见性不变。
+export global ShellDensity {
+    in-out property <bool> compact: false;
+    out property <length> body: compact ? 13px : 14px;
+    out property <length> caption: compact ? 11px : 12px;
+    out property <length> page-inset: compact ? 20px : 24px;
+    out property <length> card-inset: compact ? 14px : 16px;
+    out property <length> control-inset: compact ? 10px : 12px;
+    out property <length> control-height: compact ? 28px : 32px;
+    out property <length> input-height: compact ? 32px : 36px;
+    out property <length> list-row-height: compact ? 32px : 40px;
+    out property <length> task-row-height: compact ? 44px : 52px;
+    out property <length> board-row-pitch: task-row-height + 8px;
+    out property <length> note-row-height: compact ? 26px : 30px;
+}

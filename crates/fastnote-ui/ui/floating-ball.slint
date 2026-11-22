@@ -1,33 +1,49 @@
 import { ShellPalette } from "palette.slint";
 import { ShellFocus } from "shell-focus.slint";
+import { ShellDensity } from "density.slint";
 
 export component FloatingBall inherits Window {
+    in property <length> diameter: 48px;
+    in property <float> idle-opacity: 0.9;
+    in-out property <bool> idle: false;
+    out property <bool> hovered: ball-touch.has-hover;
+    out property <bool> pressed: ball-touch.pressed;
+    callback hover-changed(bool);
     title: "FastNote 悬浮球";
-    preferred-width: 48px;
-    preferred-height: 48px;
-    min-width: 48px;
-    max-width: 48px;
-    min-height: 48px;
-    max-height: 48px;
+    preferred-width: root.diameter;
+    preferred-height: root.diameter;
+    min-width: root.diameter;
+    max-width: root.diameter;
+    min-height: root.diameter;
+    max-height: root.diameter;
     no-frame: true;
     always-on-top: true;
     background: transparent;
     callback pointer-phase(int);
     callback menu-requested();
 
-    Rectangle {
-        width: 48px; height: 48px;
-        border-radius: 24px;
-        background: ShellPalette.surface;
+    private property <bool> idle-dimming: root.idle && !root.hovered && !root.pressed;
+
+    ball-face := Rectangle {
+        width: root.diameter; height: root.diameter;
+        border-radius: root.diameter / 2;
+        background: ShellPalette.accent;
         border-width: 1px;
         border-color: ShellPalette.border;
-        opacity: ball-touch.has-hover || ball-touch.pressed ? 1 : 0.9;
+        opacity: root.idle-dimming ? root.idle-opacity : 1;
+        // SET-02 §3.3：3 秒计时仍归 app；这里只执行有限缓降，交互立即中止并恢复。
+        animate opacity {
+            duration: root.idle-dimming ? 600ms : 0ms;
+            easing: ease-in-out;
+            iteration-count: 1;
+        }
         Image {
-            x: 8px; y: 8px; width: 32px; height: 32px;
+            x: parent.width / 6; y: parent.height / 6; width: parent.width * 2 / 3; height: self.width;
             source: ShellPalette.brand-icon-small;
             accessible-role: none;
         }
         ball-touch := TouchArea {
+            changed has-hover => { root.hover-changed(self.has-hover); }
             mouse-cursor: pointer;
             pointer-event(event) => {
                 if (event.button == PointerEventButton.left) {
@@ -47,9 +63,12 @@ struct EntryMenuItem { label: string, action: string }
 /// 自绘的独立小窗口：winit 的嵌入 PopupWindow 无法越过 48px 球体窗口边界。
 /// app 负责按工作区翻转/夹取位置、失焦关闭；不使用原生菜单。
 export component BallMenuWindow inherits Window {
+    in property <[string]> shortcut-hints;
+    out property <float> logical-menu-width: 360;
+    out property <float> logical-menu-height: ShellDensity.list-row-height / 1px * 9 + 20;
     title: "FastNote 入口菜单";
-    width: 232px;
-    height: 380px;
+    width: root.logical-menu-width * 1px;
+    height: root.logical-menu-height * 1px;
     no-frame: true;
     always-on-top: true;
     background: ShellPalette.surface;
@@ -82,7 +101,7 @@ export component BallMenuWindow inherits Window {
             return accept;
         }
         for item[index] in root.items: Rectangle {
-            x: 8px; y: 8px + index * 40px; width: parent.width - 16px; height: 36px;
+            x: 8px; y: 8px + index * ShellDensity.list-row-height; width: parent.width - 16px; height: ShellDensity.list-row-height - 4px;
             border-radius: 6px;
             background: root.active-index == index || mouse.has-hover ? ShellPalette.hover : transparent;
             border-width: ShellFocus.show-indicators && root.active-index == index && keyboard.has-focus ? 1px : 0px;
@@ -90,7 +109,11 @@ export component BallMenuWindow inherits Window {
             accessible-role: button;
             accessible-label: item.label;
             accessible-action-default => { root.action(item.action); }
-            Text { x: 12px; height: parent.height; text: item.label; color: ShellPalette.text-primary; font-size: 13px; vertical-alignment: center; }
+            HorizontalLayout {
+                padding-left: 12px; padding-right: 12px; spacing: 8px;
+                Text { min-width: 112px; text: item.label; color: ShellPalette.text-primary; font-size: ShellDensity.body; vertical-alignment: center; }
+                Text { horizontal-stretch: 1; text: root.shortcut-hints[index]; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; wrap: word-wrap; horizontal-alignment: right; vertical-alignment: center; }
+            }
             mouse := TouchArea { mouse-cursor: pointer; clicked => { root.active-index = index; root.action(item.action); } }
         }
     }

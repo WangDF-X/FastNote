@@ -30,6 +30,9 @@ impl Runtime {
         if self.finished.get() {
             return;
         }
+        if self.calendar_created_reply(id, &result) {
+            return;
+        }
         let pending = self.tasks.borrow_mut().pending.remove(&id);
         let Some(pending) = pending else {
             return;

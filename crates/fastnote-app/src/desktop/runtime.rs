@@ -9,8 +9,7 @@ use fastnote_core::{
     BallPosition, DesktopSetting, DesktopSettings, EntryMode, ResolvedGeometry, WindowGeometry,
 };
 use fastnote_platform::{
-    install_event_handlers, NativeEvent, NativeWindowHandle, WindowsHotkey, WindowsThemeMonitor,
-    WindowsTray,
+    install_event_handlers, NativeEvent, NativeWindowHandle, WindowsThemeMonitor, WindowsTray,
 };
 use fastnote_ui::{BallMenuWindow, FloatingBall, RetainedFeedback, ToastKind, ToastRequest};
 use slint::Timer;
@@ -33,9 +32,6 @@ use super::worker::{DbWorker, Reply};
 
 pub(super) enum Completion {
     Background,
-    Preference { previous: DesktopSetting },
-    Rollback,
-    TaskPreference { reveal_unscheduled: bool },
     Close { exit: bool },
 }
 
@@ -60,13 +56,13 @@ pub(super) struct Runtime {
     pub menu: BallMenuWindow,
     pub controller: RefCell<AppController<SystemClock>>,
     pub settings: RefCell<DesktopSettings>,
-    pub task_preferences_error: RefCell<Option<String>>,
+    pub settings_session: RefCell<super::settings::SettingsSession>,
     pub theme: RefCell<ThemeState>,
     pub theme_monitor: RefCell<Option<WindowsThemeMonitor>>,
     pub worker: DbWorker,
     pub native: Receiver<NativeEvent>,
     pub tray: RefCell<Option<WindowsTray>>,
-    pub hotkey: RefCell<Option<WindowsHotkey>>,
+    pub hotkeys: RefCell<super::settings::hotkeys::GlobalHotkeys>,
     pub entry: Cell<Option<EntryMode>>,
     pub ready: Cell<bool>,
     pub initialized: Cell<bool>,
@@ -83,6 +79,7 @@ pub(super) struct Runtime {
     pub restore: Cell<Option<ResolvedGeometry>>,
     pub ball_position: RefCell<Option<BallPosition>>,
     pub geometry_timer: Timer,
+    pub ball_idle_timer: Timer,
     /// 已设置过大图标的 HWND；窗口重建后 HWND 变化，用于避免每次 Resized 重复设置。
     pub main_icon: Cell<isize>,
     pub main_caption: Cell<isize>,
@@ -96,6 +93,8 @@ pub(super) struct Runtime {
     pub pending: RefCell<HashMap<u64, PendingWrite>>,
     pub tasks: RefCell<TaskSession>,
     pub calendar: RefCell<super::calendar::CalendarSession>,
+    pub capture: RefCell<Option<super::capture::CaptureSession>>,
+    pub focus_task_when_today: Cell<bool>,
     /// 无会话导航及后续任务事件只失效，进入今日页时再查询。
     pub today_dirty: Cell<bool>,
     /// 当前详情在无会话时只记录失效，保存确认仍由内核处理。
@@ -109,6 +108,7 @@ pub(super) struct Runtime {
     pub note_syncing: Cell<bool>,
     pub note_save_timer: Timer,
     pub journal: RefCell<super::journal::JournalSession>,
+    pub journal_shortcut: Cell<super::journal::JournalShortcut>,
     pub journal_syncing: Cell<bool>,
     pub journal_save_timer: Timer,
 }
@@ -146,13 +146,13 @@ impl Runtime {
             menu: BallMenuWindow::new()?,
             controller: RefCell::new(controller),
             settings: RefCell::new(DesktopSettings::default()),
-            task_preferences_error: RefCell::new(None),
+            settings_session: RefCell::new(super::settings::SettingsSession::default()),
             theme: RefCell::new(ThemeState::default()),
             theme_monitor: RefCell::new(theme_monitor),
             worker,
             native: native_rx,
             tray: RefCell::new(None),
-            hotkey: RefCell::new(None),
+            hotkeys: RefCell::new(super::settings::hotkeys::GlobalHotkeys::default()),
             entry: Cell::new(None),
             ready: Cell::new(false),
             initialized: Cell::new(false),
@@ -169,6 +169,7 @@ impl Runtime {
             restore: Cell::new(None),
             ball_position: RefCell::new(None),
             geometry_timer: Timer::default(),
+            ball_idle_timer: Timer::default(),
             main_icon: Cell::new(0),
             main_caption: Cell::new(0),
             main_frame: Cell::new(None),
@@ -181,6 +182,8 @@ impl Runtime {
             board: RefCell::new(super::board::BoardSession::default()),
             tasks: RefCell::new(TaskSession::new()),
             calendar: RefCell::new(super::calendar::CalendarSession::default()),
+            capture: RefCell::new(None),
+            focus_task_when_today: Cell::new(false),
             today_dirty: Cell::new(true),
             detail_dirty: Cell::new(true),
             task_day_timer: Timer::default(),
@@ -190,6 +193,7 @@ impl Runtime {
             note_syncing: Cell::new(false),
             note_save_timer: Timer::default(),
             journal: RefCell::new(super::journal::JournalSession::default()),
+            journal_shortcut: Cell::new(super::journal::JournalShortcut::default()),
             journal_syncing: Cell::new(false),
             journal_save_timer: Timer::default(),
         });
@@ -218,8 +222,10 @@ impl Runtime {
         while let Some(reply) = self.worker.try_reply() {
             match reply {
                 Reply::Board { id, result } => self.board_reply(id, result),
-                Reply::Loaded(result) => self.loaded(result),
+                Reply::Loaded(result) => self.loaded(result.map(|settings| *settings)),
                 Reply::Saved { id, result } => self.saved(id, result),
+                Reply::SettingsSaved { id, result } => self.setting_saved(id, result),
+                Reply::SettingSuperseded { id } => self.setting_superseded(id),
                 Reply::Executed { id, result } => self.task_executed(id, result),
                 Reply::Queried { id, result } => self.task_queried(id, result),
                 Reply::NoteExecuted { id, result } => self.note_executed(id, result),
@@ -241,7 +247,7 @@ impl Runtime {
     pub(super) fn set_busy(&self, value: bool) {
         self.busy.set(value);
         self.emit_ui(UiEffect::SetBusy(value));
-        self.sync_task_preferences();
+        self.sync_setting_view();
         self.sync_task_editor();
     }
 
@@ -261,8 +267,8 @@ impl Runtime {
                 .component()
                 .set_week_start(self.settings.borrow().week_start.as_str().into());
         });
-        self.sync_theme();
-        self.sync_task_preferences();
+        self.sync_setting_preview();
+        self.sync_setting_view();
         self.sync_task_editor();
     }
 

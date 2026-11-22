@@ -4,6 +4,49 @@ use crate::tasks::test_support::{detail, id};
 
 use super::*;
 
+#[test]
+fn test_later_default_is_consumed_once_without_resetting_pagination_or_other_sections() {
+    let mut session = TaskSession::new();
+    session.collapsed = [Some(false); 4];
+    session.limits = [400; 4];
+    session.request_later_default(true);
+    session.apply_later_default();
+    assert_eq!(session.later_default, Some(true));
+    session.today = Some(TodayView {
+        date: "2026-11-22".parse().unwrap(),
+        evaluated_at: "2026-11-22T09:00:00".parse().unwrap(),
+        next_overdue_at: None,
+        sections: Vec::new(),
+        open_count: 0,
+        overdue_count: 0,
+        completed_today_count: 0,
+        children: Vec::new(),
+    });
+    session.apply_later_default();
+    assert_eq!(session.later_default, None);
+    assert_eq!(
+        session.collapsed[TodaySectionKind::Later as usize],
+        Some(true)
+    );
+    assert_eq!(session.limits, [400; 4]);
+    for kind in [
+        TodaySectionKind::Focus,
+        TodaySectionKind::Unscheduled,
+        TodaySectionKind::CompletedToday,
+    ] {
+        assert_eq!(session.collapsed[kind as usize], Some(false));
+    }
+    session.collapsed[TodaySectionKind::Later as usize] = Some(false);
+    session.apply_later_default();
+    assert_eq!(
+        session.collapsed[TodaySectionKind::Later as usize],
+        Some(false)
+    );
+    session.request_later_default(true);
+    session.request_later_default(false);
+    assert_eq!(session.later_default, Some(false));
+}
+
 fn session() -> TaskSession {
     let mut session = TaskSession::new();
     session.today = Some(TodayView {

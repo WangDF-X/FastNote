@@ -35,6 +35,7 @@ component CaptionButton inherits Rectangle {
     }
     keyboard := FocusScope {
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == "\n" || event.text == " ") { root.activated(); return accept; }
             return reject;
         }

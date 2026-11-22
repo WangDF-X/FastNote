@@ -4,6 +4,7 @@ mod actions;
 mod ball;
 mod board;
 mod calendar;
+mod capture;
 mod close;
 mod effects;
 mod gesture;
@@ -14,6 +15,7 @@ mod notes;
 mod presentation;
 mod resources;
 mod runtime;
+mod settings;
 mod task_preferences;
 mod tasks;
 mod theme;
@@ -48,6 +50,9 @@ fn configure_window_attributes(attributes: WindowAttributes) -> WindowAttributes
         "FastNote" => attributes
             .with_undecorated_shadow(true)
             .with_corner_preference(CornerPreference::Round),
+        "FastNote - 快速捕获" => attributes
+            .with_window_level(WindowLevel::AlwaysOnTop)
+            .with_drag_and_drop(false),
         _ => attributes,
     }
 }

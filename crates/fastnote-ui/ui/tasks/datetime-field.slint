@@ -29,9 +29,9 @@ export component TaskDateTimeField inherits Rectangle {
     pure callback select-month(Date, int, int) -> Date;
     pure callback date-label(string, int) -> string;
 
-    preferred-height: 36px;
-    min-height: 36px;
-    max-height: 36px;
+    preferred-height: TaskStyle.input-height;
+    min-height: TaskStyle.input-height;
+    max-height: TaskStyle.input-height;
     horizontal-stretch: 1;
     private property <Date> snapshot-date;
     private property <int> snapshot-hour;
@@ -50,7 +50,7 @@ export component TaskDateTimeField inherits Rectangle {
         choose := ActionButton {
             horizontal-stretch: 1;
             width: parent.width - 40px;
-            height: 36px;
+            height: TaskStyle.input-height;
             icon: @image-url("../../../../ui/icons/calendar.svg"); with-icon: true;
             text-size: TaskStyle.body; text-family: TaskStyle.font-family; left-aligned: true;
             label: root.date-text == "" ? "选择日期" : root.date-label(root.date-text, root.today.year) + (root.time-text == "" ? " · 全天" : "  " + root.time-text);

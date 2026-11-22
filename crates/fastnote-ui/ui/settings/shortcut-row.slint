@@ -1,0 +1,33 @@
+import { ShortcutRow } from "types.slint";
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { ActionButton } from "../components/action-button.slint";
+
+export component ShortcutSettingRow inherits Rectangle {
+    in property <ShortcutRow> data;
+    in property <bool> enabled;
+    in property <bool> global;
+    callback action(string);
+    preferred-height: body.preferred-height;
+    vertical-stretch: 0;
+    min-height: body.preferred-height;
+    body := VerticalLayout {
+        padding-top: 8px; padding-bottom: 8px; spacing: 6px;
+        HorizontalLayout {
+            spacing: 12px; cross-axis-alignment: center;
+            VerticalLayout {
+                horizontal-stretch: 1; spacing: 5px;
+                Text { text: root.data.label; wrap: word-wrap; font-size: ShellDensity.body; color: ShellPalette.text-primary; }
+                if root.global && root.data.status != "": Text { text: root.data.status; wrap: word-wrap; font-size: ShellDensity.caption; color: root.data.error != "" ? ShellPalette.danger : ShellPalette.text-secondary; }
+            }
+            Text { min-width: 150px; preferred-width: 170px; max-width: 210px; text: root.data.binding == "" ? "未设置" : root.data.binding; wrap: word-wrap; font-family: "Segoe UI"; font-size: ShellDensity.body; color: ShellPalette.text-primary; }
+            ActionButton { label: "编辑"; ghost: true; enabled: root.enabled && !root.data.busy; focus-key: "settings:binding:edit:" + root.data.key; activated => { root.action("settings:binding:edit:" + root.data.key); } }
+            ActionButton { label: "清除"; ghost: true; enabled: root.enabled && !root.data.busy && root.data.binding != ""; focus-key: "settings:binding:clear:" + root.data.key; activated => { root.action("settings:binding:clear:" + root.data.key); } }
+        }
+        if root.data.error != "": Text { text: root.data.error; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.danger; }
+        if root.global && root.data.error != "": HorizontalLayout {
+            ActionButton { label: "重试注册"; ghost: true; enabled: root.enabled && !root.data.busy; focus-key: "settings:binding:retry:" + root.data.key; activated => { root.action("settings:binding:retry:" + root.data.key); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}

@@ -5,6 +5,9 @@ mod connect;
 mod editing;
 mod render;
 mod replies;
+mod shortcut;
+
+pub(in crate::desktop) use shortcut::JournalShortcut;
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -151,6 +154,7 @@ impl Runtime {
         if !self.ready.get() || self.finished.get() || !self.journal_visible() {
             return;
         }
+        self.apply_requested_journal();
         let route_date = match self.controller.borrow().route() {
             Route::Journal { date } => date,
             _ => return,

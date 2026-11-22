@@ -12,6 +12,7 @@ import { ErrorState } from "../components/error-state.slint";
 import { PageSkeleton } from "../components/page-skeleton.slint";
 import { TaskCounter } from "task-counter.slint";
 import { TaskStyle } from "task-style.slint";
+import { ShellDensity } from "../density.slint";
 
 export component TodayPage inherits Rectangle {
     in property <[TodaySectionData]> sections;
@@ -25,6 +26,7 @@ export component TodayPage inherits Rectangle {
     in property <string> error-message;
     in property <string> error-log-id;
     in property <string> create-error;
+    in property <string> new-shortcut;
     in-out property <string> quick-title;
     in-out property <length> scroll-y: 0px;
     in-out property <int> reveal-kind: -1;
@@ -52,7 +54,7 @@ export component TodayPage inherits Rectangle {
     private property <int> context-version;
     public function focus-quick-add() { quick.focus-input(); }
     VerticalLayout {
-        padding: 24px; spacing: 16px;
+        padding: ShellDensity.page-inset; spacing: 16px;
         HorizontalLayout {
             height: 32px; spacing: 8px;
             TaskCounter {
@@ -70,7 +72,7 @@ export component TodayPage inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
         }
         Rectangle {
-            height: 60px;
+            height: TaskStyle.input-height + 24px;
             background: ShellPalette.surface;
             border-width: 1px; border-color: ShellPalette.border;
             border-radius: TaskStyle.card-radius;
@@ -92,7 +94,8 @@ export component TodayPage inherits Rectangle {
                     label: root.busy ? "正在处理…" : "添加任务";
                     primary: true; icon: @image-url("../../../../ui/icons/plus.svg"); with-icon: true;
                     text-size: TaskStyle.body; text-family: TaskStyle.font-family;
-                    height: 36px;
+                    height: TaskStyle.input-height;
+                    shortcut-hint: root.new-shortcut;
                     enabled: root.enabled && !root.busy && root.state == 1;
                     focus-key: "today:add";
                     activated => { root.created(root.quick-title); }
@@ -124,6 +127,7 @@ export component TodayPage inherits Rectangle {
                     height: 180px;
                     icon: @image-url("../../../../ui/icons/today.svg");
                     title: "当前没有显示的未完成任务";
+                    description: root.new-shortcut == "" ? "在上方快速添加任务。" : "按 " + root.new-shortcut + " 聚焦上方快速添加。";
                 }
                 for section in root.sections: Rectangle {
                     // 新建重复项先持有空数据；目标就绪后从 0 变为请求版本，不能错过首次恢复。

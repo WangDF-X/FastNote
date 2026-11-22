@@ -2,6 +2,7 @@ import { ActionButton } from "../components/action-button.slint";
 import { TaskIconButton } from "../tasks/icon-button.slint";
 import { TaskSelectPopup } from "../tasks/select-popup.slint";
 import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
 
 /// 一个组合按钮：主区域执行当前添加类型，下拉区域切换类型并打开表单。
 export component BoardAddButton inherits Rectangle {
@@ -10,7 +11,7 @@ export component BoardAddButton inherits Rectangle {
     callback activated(string);
     private property <bool> stage: false;
     private property <int> active-index: 0;
-    width: 148px; height: 32px;
+    width: 148px; height: ShellDensity.control-height;
     border-radius: 6px; background: ShellPalette.accent;
     HorizontalLayout {
         spacing: 0px; cross-axis-alignment: center;

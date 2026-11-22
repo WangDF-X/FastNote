@@ -1,0 +1,54 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { ShellDensity } from "../density.slint";
+import { TaskField } from "../tasks/task-field.slint";
+import { ActionButton } from "../components/action-button.slint";
+
+/// CAL-02：标题和开始日期的简化确认，默认不设置到期日期。
+export component CalendarCreateDialog inherits Rectangle {
+    in-out property <string> title;
+    in-out property <string> date;
+    in property <string> error;
+    in property <bool> busy;
+    callback confirmed();
+    callback cancelled();
+    background: ShellPalette.overlay;
+    TouchArea { }
+    keys := FocusScope {
+        width: parent.width; height: parent.height;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (ShellFocus.ime-composing || root.busy) { return reject; }
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !event.modifiers.shift && event.text == Key.Return) { root.confirmed(); return accept; }
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
+            if (event.text == Key.Escape) { root.cancelled(); return accept; }
+            if (event.text == Key.Tab || event.text == "\u{19}") {
+                let backward = event.modifiers.shift || event.text == "\u{19}";
+                if (title-field.focused) { if (backward) { confirm.focus-button(); } else { date-field.focus-input(); } }
+                else if (date-field.focused) { if (backward) { title-field.focus-input(); } else { cancel.focus-button(); } }
+                else if (cancel.focused) { if (backward) { date-field.focus-input(); } else { confirm.focus-button(); } }
+                else { if (backward) { cancel.focus-button(); } else { title-field.focus-input(); } }
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle {
+            width: min(440px, parent.width - 32px); height: body.preferred-height;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            background: ShellPalette.surface; border-radius: 12px;
+            body := VerticalLayout {
+                padding: ShellDensity.page-inset; spacing: 12px;
+                Text { text: "新建任务"; font-size: 18px; font-weight: 600; color: ShellPalette.text-primary; }
+                title-field := TaskField { text <=> root.title; label: "任务标题"; placeholder: "任务标题"; focus-key: "calendar:form:title"; enabled: !root.busy; init => { self.focus-input(); } accepted => { root.confirmed(); } escaped => { root.cancelled(); } }
+                Text { text: "开始日期（YYYY-MM-DD）"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+                date-field := TaskField { text <=> root.date; label: "开始日期"; focus-key: "calendar:form:date"; enabled: !root.busy; accepted => { root.confirmed(); } escaped => { root.cancelled(); } }
+                if root.error != "": Text { text: root.error; color: ShellPalette.danger; wrap: word-wrap; font-size: ShellDensity.caption; }
+                HorizontalLayout {
+                    spacing: 8px; Rectangle { horizontal-stretch: 1; }
+                    cancel := ActionButton { label: "取消"; focus-key: "calendar:form:cancel"; enabled: !root.busy; activated => { root.cancelled(); } }
+                    confirm := ActionButton { label: root.busy ? "正在创建…" : "创建"; primary: true; focus-key: "calendar:form:create"; enabled: !root.busy; activated => { root.confirmed(); } }
+                }
+            }
+        }
+    }
+}

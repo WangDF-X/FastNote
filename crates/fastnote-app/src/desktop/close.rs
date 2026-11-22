@@ -39,11 +39,21 @@ impl Runtime {
         if self.transient_input_blocks_close() {
             return;
         }
-        if self.busy.get() {
+        if self.busy.get() || self.settings_session.borrow().pending() {
             self.notice(ToastKind::Info, "正在保存设置，请稍候再关闭。");
             return;
         }
         if self.defer_note_transition(
+            if explicit_exit {
+                "desktop:quit"
+            } else {
+                "desktop:close"
+            }
+            .to_owned(),
+        ) {
+            return;
+        }
+        if self.defer_journal_transition(
             if explicit_exit {
                 "desktop:quit"
             } else {
@@ -63,6 +73,10 @@ impl Runtime {
             self.settings.borrow().close_behavior,
             self.entry.get().is_some(),
         );
+        if (plan == ClosePlan::Exit || !self.ready.get()) && self.defer_capture_exit(explicit_exit)
+        {
+            return;
+        }
         if !self.ready.get() {
             self.finish_exit();
             return;
@@ -98,6 +112,7 @@ impl Runtime {
     }
 
     fn begin_close(self: &Rc<Self>, plan: ClosePlan) {
+        self.capture_settings_scroll();
         if self.ui_resource_protected() {
             self.notice(
                 ToastKind::Error,
@@ -170,11 +185,7 @@ impl Runtime {
             changes.push(DesktopSetting::BallPosition(Some(position)));
         }
         if self.preference_repair.get() {
-            changes.push(DesktopSetting::Theme(self.settings.borrow().theme));
-            changes.push(DesktopSetting::EntryMode(self.settings.borrow().entry_mode));
-            changes.push(DesktopSetting::CloseBehavior(
-                self.settings.borrow().close_behavior,
-            ));
+            changes.extend(self.setting_repair_values());
         }
         changes
     }

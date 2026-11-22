@@ -65,6 +65,9 @@ impl ThemeState {
 }
 
 impl Runtime {
+    pub(super) fn effective_theme_is_dark(&self) -> bool {
+        self.theme.borrow().dark(self.settings.borrow().theme)
+    }
     pub(super) fn refresh_system_theme(&self) {
         let result = fastnote_platform::system_theme_is_dark();
         let mut state = self.theme.borrow_mut();
@@ -84,6 +87,10 @@ impl Runtime {
     }
 
     pub(super) fn preview_theme(&self, mode: ThemeMode) {
+        if self.theme.borrow().preview == Some(mode) {
+            self.sync_theme();
+            return;
+        }
         self.theme.borrow_mut().preview = Some(mode);
         if mode == ThemeMode::System {
             // 手动模式期间也可能发生系统变化，回到 system 时不要沿用旧快照。
@@ -136,6 +143,7 @@ impl Runtime {
                 .global::<fastnote_ui::Palette>()
                 .set_color_scheme(scheme);
         }
+        self.sync_capture_settings();
     }
 
     pub(super) fn apply_main_caption(&self) {
