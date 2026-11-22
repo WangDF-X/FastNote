@@ -1,6 +1,6 @@
 # ARCH-03 领域模型与业务规则
 
-> 文档编号：ARCH-03 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-08
+> 文档编号：ARCH-03 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-21
 > 上游：[ARCH-02](02-architecture.md) ｜ 下游：全部功能模块（**唯一事实来源**）
 
 > **小记模型调整：** [NOTE-03](../05-notes/03-files-and-markdown.md) 已确认独立文件名、文件夹层级、允许空正文及取消小记与任务的关联；本文中与这些规则冲突的旧小记字段、校验、派生标题和转任务描述不再适用。任务描述上限不变。
@@ -157,11 +157,11 @@ erDiagram
 | --- | --- | --- | --- |
 | `id` | JournalId | 是 | UUIDv7 |
 | `entry_date` | `NaiveDate` | 是 | 本地日期，**全局唯一** |
-| `content` | string | 是 | 去空白后非空；≤ 50,000 字符 |
+| `content` | string | 否 | Markdown 源码；≤10,000 Unicode 字符；有图片时可为空 |
 | `created_at` / `updated_at` | DateTime | 是 | — |
 
 - 每个自然日最多一篇（D-12）。
-- 空内容不创建条目；已有条目内容被清空后删除该条目。
+- 正文为空且无图片时不创建/删除条目；有图片时可保留空正文。附件规则见 DIARY-01。
 
 ### 3.6 设置与其它
 
@@ -514,16 +514,16 @@ progress(nodes) = { done: 自身或任一任务祖先 status=done 的叶子任�
 | `E_JOURNAL_DUP` | 同日重复创建（内部） | —（服务层应更新而非插入） |
 | `E_NOTE_EMPTY` | 小记内容为空 | 请输入内容 |
 | `E_NOTE_TOO_LONG` | 小记 > 20,000 字符 | 小记内容过长 |
-| `E_JOURNAL_TOO_LONG` | 日记 > 50,000 字符 | 日记内容过长 |
+| `E_JOURNAL_TOO_LONG` | 日记 > 10,000 字符 | 日记内容过长 |
 | `E_NOTE_ALREADY_CONVERTED` | 已关联任务再次转换 | 该小记已转为任务，请先解除关联 |
 | `E_CONFLICT` | 并发/唯一约束冲突 | 内容已变化，请刷新后重试 |
 | `E_HOTKEY_FORMAT` | 快捷键语法非法、超长、修饰键重复 | 快捷键格式无效 |
 | `E_HOTKEY_NEEDS_MODIFIER` | 只有主键、没有修饰键 | 请至少使用一个修饰键 |
 | `E_HOTKEY_INCOMPLETE` | 只有修饰键、没有主键 | 请再按一个字母、数字或功能键 |
-| `E_HOTKEY_UNSUPPORTED_KEY` | 方向键、标点、媒体键等 | 该按键不支持 |
-| `E_HOTKEY_DUPLICATE` | 与另两个动作组合重复 | 该组合已用于其他动作 |
+| `E_HOTKEY_UNSUPPORTED_KEY` | 不在对应全局/应用内主键白名单，或试图配置固定组件按键 | 该按键不支持 |
+| `E_HOTKEY_DUPLICATE` | 与任一全局或应用内命令实际组合重复 | 该组合已用于其他动作 |
+| `E_HOTKEY_RESERVED` | 应用内组合占用复制/粘贴/撤销等标准编辑键，或系统保留组合 | 该组合已被保留 |
 | `E_HOTKEY_OCCUPIED` | 注册被系统/其它程序占用 | 该组合已被占用，请更换 |
-| `E_HOTKEY_RESERVED` | 系统保留组合 | 该组合由系统保留 |
 | `E_HOTKEY_REGISTER_FAILED` | 其它平台注册失败 | 快捷键注册失败，请重试 |
 | `E_HOTKEY_UNSUPPORTED_PLATFORM` | Wayland 等不支持全局快捷键 | 当前桌面环境不支持全局快捷键 |
 | `E_STORAGE_FULL` | 磁盘空间不足 | 磁盘空间不足，无法保存 |
@@ -539,12 +539,21 @@ progress(nodes) = { done: 自身或任一任务祖先 status=done 的叶子任�
 | `E_BACKUP_FAILED` | 备份创建中的 IO/rename/元数据错误 | 备份失败，请检查磁盘空间与目录权限 |
 | `E_RESTORE_FAILED` | 安全备份失败、替换或重启阶段失败（已回滚） | 恢复未完成，当前数据未被修改 |
 | `E_DATA_TASK_BUSY` | 已有数据管理任务运行 | 请等待当前数据任务完成 |
-| `E_IMPORT_FORMAT` | JSON 语法错误、`format` 不符、非 UTF-8 | 文件格式不正确，请选择 FastNote 导出的 JSON 文件 |
+| `E_IMPORT_FORMAT` | `.fnzip`/ZIP 结构、manifest、JSON、UTF-8、压缩方法或头一致性不合法 | 文件格式不正确，请选择 FastNote 导出的数据包 |
 | `E_IMPORT_VERSION` | `format_version` 或 `schema_version` 不兼容 | 文件由不兼容的版本导出，请升级 FastNote |
 | `E_IMPORT_VALIDATION` | 字段/枚举/日期/引用/环/上限校验失败 | 文件内容校验未通过 |
-| `E_IMPORT_TOO_LARGE` | 文件超过 50MB 或全局数量超限 | 文件过大，上限 50MB |
+| `E_IMPORT_TOO_LARGE` | 超过 [DATA-04](../09-data-management/04-zip-dependency-review.md) 的 1 GiB 输入、2 GiB 解压量、1,200,000 条、压缩比或单项上限 | 数据包超过安全上限，无法导入 |
 | `E_IMPORT_FAILED` | 导入事务失败并已回滚 | 导入失败，数据未改变 |
+| `E_EXPORT_TOO_LARGE` | 当前快照或写出的 `.fnzip` 超过 DATA-04 条目数、未压缩量或归档大小上限 | 当前数据超过导出包安全上限，请清理后重试 |
 | `E_EXPORT_FAILED` | 快照、写文件或 rename 失败 | 导出失败，请重试 |
+| `E_UPDATE_NETWORK` | 更新请求的 DNS、代理、连接、TLS、HTTP 或超时失败 | 无法连接更新服务，请检查网络后重试 |
+| `E_UPDATE_RESPONSE_TOO_LARGE` | Release 元数据、manifest、签名或 MSI 的声明/实际响应超过 SET-04 上限 | 更新服务返回的数据超过安全上限 |
+| `E_UPDATE_RELEASE_CONTRACT` | 稳定版本、Release 状态、固定资产、严格 JSON 或字段契约不一致 | 此版本的发布信息不完整，暂时无法更新 |
+| `E_UPDATE_SIGNATURE` | key ID、manifest SHA-256 或严格 Ed25519 验签失败 | 更新签名无效，已停止下载或安装 |
+| `E_UPDATE_PACKAGE_MISMATCH` | MSI 实际大小或 SHA-256 与已签名清单不一致 | 更新文件校验失败，已停止安装 |
+| `E_UPDATE_INSTALL_IDENTITY` | 当前程序不是唯一可验证的正式 per-user MSI 安装，或安装路径/身份异常 | 当前安装方式不支持应用内更新，请前往发布页面 |
+| `E_UPDATE_HANDOFF` | staging、helper、父进程句柄、会话描述或文件身份校验失败 | 无法安全启动安装，请重试或手动下载安装 |
+| `E_UPDATE_INSTALL_FAILED` | MSI 返回非成功/非取消结果，或成功后身份/版本复验或启动新版本失败 | 更新安装未完成，请重新打开 FastNote 或前往发布页面 |
 
 ### 10.2 警告（允许继续，需要提示）
 
@@ -858,7 +867,7 @@ pub struct JournalSummary {
 | AC-CORE-07 | 归档计划任务不出现在今日/日历，但出现在日记当日回顾。 |
 | AC-CORE-08 | 删除未归档计划被拒绝；删除归档计划级联清除任务与依赖。 |
 | AC-CORE-09 | 所有错误码与警告码在 UI 有对应中文文案，且允许继续的警告不阻断保存。 |
-| AC-CORE-10 | 领域规则单测覆盖 §8、§9、§10 的每个分支。 |
+| AC-CORE-11 | 领域规则单测覆盖 §8、§9、§10 的每个分支。 |
 
 ---
 

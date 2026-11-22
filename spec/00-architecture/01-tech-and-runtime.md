@@ -1,6 +1,6 @@
 # ARCH-01 技术栈与运行时
 
-> 文档编号：ARCH-01 ｜ 模块：00 总览与架构 ｜ 状态：Confirmed ｜ 更新：2026-11-04
+> 文档编号：ARCH-01 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-21
 > 上游：[product.md](../../product.md) §1.1、§8 ｜ 下游：[ARCH-02 架构](02-architecture.md)、[ARCH-06 平台](06-platform-integration.md)
 
 ---
@@ -37,12 +37,14 @@
 | `chrono` | 日期时间 | 日期用 `NaiveDate`，时刻用 `DateTime<Utc>`。 |
 | `uuid` (v7) | 实体 ID | 时间有序、字符串存储，便于调试与合并。 |
 | `serde` / `serde_json` | 导入导出、配置 JSON 值 | 仅用于文件边界，不作为主存储。 |
+| `rawzip` / `flate2` | `.fnzip` ZIP64 容器与 Deflate | 精确锁定；同步流式 IO；仅 Store/Deflate；`flate2` 只启用纯 Rust `rust_backend`；安全边界见 [DATA-04](../09-data-management/04-zip-dependency-review.md)。 |
+| `ed25519-dalek` / `sha2` / `base64` | 手动更新清单严格验签、MSI 流式 SHA-256、规范签名解码 | 精确锁定 `3.0.0` / `0.11.1` / `0.23.1`，关闭默认 features；只由 `fastnote-app` 使用 `verify_strict()`，不启用私钥生成、legacy/batch/pem/serde；详见 [SET-05](../08-settings/05-update-dependency-review.md)。 |
 | `thiserror` | 领域错误 | 错误码稳定，供 UI 映射文案。 |
 | `tracing` + `tracing-subscriber` + `tracing-appender` | 日志 | 按日滚动，单文件 ≤ 5MB，保留 7 天。 |
 | `crossbeam-channel` | 线程通信 | 有界通道，命令队列容量 256。 |
 | `tray-icon` / `muda` | 托盘图标与原生菜单 | Linux 需要 AppIndicator 运行时支持，见 ARCH-06。 |
 | `global-hotkey` | 全局快捷键 | X11 可用；Wayland 走 Portal 或降级。 |
-| `auto-launch` | 开机启动 | 三平台分别使用注册表 / LaunchAgent / autostart。 |
+| 平台自启 API | 开机启动 | Windows v1 使用注册表；未来平台分别评估 LaunchAgent / autostart。 |
 | `single-instance` | 单实例 | 第二次启动唤醒已运行实例。 |
 | `directories` | 标准数据目录 | 按 OS 约定定位数据/日志/备份目录。 |
 | `windows`（v1 Windows） / Slint/winit | 跟随系统主题 | 复用已有依赖读取注册表、监听 `WM_SETTINGCHANGE`；不新增 `dark-light`，检测失败回退浅色，并允许手动指定。 |
@@ -50,7 +52,11 @@
 | `arboard` | 剪贴板 | 复制小记、复制任务信息。 |
 | `open` | 打开数据目录 | 调用系统文件管理器。 |
 
-依赖新增规则：新增第三方依赖必须在 PR 中说明体积/内存影响；禁止引入网络、遥测、WebView 类依赖（与 D-06 冲突）。
+依赖新增规则：新增第三方依赖必须在 PR 中说明体积/内存影响；禁止引入遥测、云同步、WebView 和未登记网络依赖。[SET-04](../08-settings/04-update-check.md) 已确认更新检查只能在用户点击时查询公开 GitHub Releases 稳定版，Windows HTTP 复用已有 `windows` crate 的 WinHTTP feature，不引入异步运行时或独立 TLS 栈。Q-SET-17 已完成密码依赖、离线签名工具、MSI 身份和 helper API 评审；但正式依赖、实现与发布门禁未落地前仍不得发起请求。
+
+> **2026-11-21 Q-DATA-24 评审：** `.fnzip` 采用 `rawzip 0.5.2` + `flate2 1.1.10/rust_backend`。`rawzip` 为 MIT、MSRV 1.85、零运行时依赖并禁止 unsafe；试验构建、许可证检查与本地 RustSec 快照检查通过，但在线漏洞库刷新因连接失败未完成。正式加入依赖时仍须联网执行当日审计与 [DATA-04](../09-data-management/04-zip-dependency-review.md) 的恶意归档测试。
+>
+> **2026-11-21 Q-SET-17 评审：** 运行时采用 `ed25519-dalek 3.0.0` + `sha2 0.11.1` + 既有 `base64 0.23.1`；Windows x64 抗优化微型 Release 相对空程序约 +93,696 B，许可证、已声明 MSRV 元数据及当日 advisory 检查通过，但实际构建仅使用 Rust 1.99.1，MSRV 1.92 构建仍是正式接入门禁。较 `ed25519-compact 2.6.1` 多约 39,936 B，但采用明确的 `verify_strict()`、MSRV 与维护群体。正式加入依赖时仍须按最终锁文件复审，候选细节见 [SET-05](../08-settings/05-update-dependency-review.md)，恶意向量见 SET-04 §11。
 
 ### 2.3 不使用的技术
 
@@ -58,7 +64,7 @@
 - **Tokio / async-std**：无高并发 IO 需求。
 - **ORM（Diesel/SeaORM）**：查询简单且需精细控制，使用手写 SQL + 仓储层。
 - **前端状态框架**：Slint 模型 + 应用服务层足够。
-- **云服务/SDK**：第一版纯本地。
+- **云服务/遥测 SDK**：第一版不使用；已确认的手动更新检查也不得扩展为遥测或云同步。
 
 ---
 
@@ -71,7 +77,7 @@
 | UI 线程（main） | Slint 事件循环、窗口、视图模型、用户输入 | 禁止任何阻塞 IO / DB 调用超过 5ms；原生文件对话框等用户主动等待的模态交互除外。 |
 | DB 工作线程 | 唯一写连接、事务、查询、迁移、备份 | 串行执行命令；崩溃不影响已提交事务。 |
 | 平台事件线程 | 托盘/全局快捷键/主题变化回调 | 只投递事件到 UI 线程，不直接改状态。 |
-| 短任务线程 | 导出、备份校验等长任务 | 带进度回调，可取消；同一时刻最多 1 个。 |
+| 短任务线程 | 导出、备份校验、用户触发的更新检查/下载等长任务 | 带进度回调，可取消；数据任务同一时刻最多 1 个；更新任务另有单实例槽位，不与 DB worker 混用。 |
 
 > 单写连接避免 SQLite 多写锁竞争；WAL 模式下读操作也走同一工作线程，换取实现简单与顺序一致。数据量（≤1 万任务）下查询延迟远低于一帧预算。
 
@@ -189,7 +195,7 @@ fastnote-app → fastnote-ui → fastnote-core
 - 主窗口隐藏时停止页面定时器、查询和重绘；保留资源必须符合 §5.4 的白名单、容量及最长 120 秒期限，不再默认长期保留全部页面模型。
 - 列表采用对应模块已确认的分页/虚拟化策略，并在查询层限制分配规模，不以全量读取后截断显示冒充按需加载。今日任务沿用每组初始 200、最多 1000 的分页及不采用虚拟列表的确认，不改变分组/完整计数/排序规则；内存峰值仍须满足预算。
 - 图片/图标全部编译进二进制或按需加载小尺寸 SVG，不引入大图。
-- 小记超过 20,000 字符（上限）、日记超过 20,000 字符时启用分段渲染/输入限流；日记上限 50,000（见 DIARY-01）。不因长文本阻塞 UI 线程。
+- 小记上限 20,000 Unicode 字符，日记上限 10,000；预览按解析块渲染并避免在 UI 线程执行大文本/图片处理（见 NOTE-03、DIARY-01）。
 - 日志异步写入，不阻塞 UI。
 
 ### 5.4 分级加载、热缓存与回收（D-RES-01，2026-11-04 已确认）
@@ -250,9 +256,9 @@ strip = true
 
 | 平台 | 最低版本 | 产物 | 说明 |
 | --- | --- | --- | --- |
-| Windows | Windows 10 1809+ | `.msi`（WiX）或 NSIS `.exe` | x64 + arm64 可选；WebView 不依赖。 |
-| macOS | 12 Monterey+ | `.dmg` / `.app` | Universal（arm64 + x86_64）；需签名与公证。 |
-| Linux | glibc 2.31+ | AppImage + `.deb` | AppImage 打包 AppIndicator 运行库；X11 完整，Wayland 尽力。 |
+| Windows（v1） | Windows 10 1809+ | 纯 per-user x64 `.msi`（WiX） | 固定安装身份；仅 x64；不依赖 WebView。 |
+| macOS（未来） | 12 Monterey+ | `.dmg` / `.app` | 兼容契约，v1 不构建或验收。 |
+| Linux（未来） | glibc 2.31+ | AppImage + `.deb` | 兼容契约，v1 不构建或验收。 |
 
 - SQLite 使用 `bundled`，不依赖系统库。
 - Linux 托盘依赖 `libayatana-appindicator3`；AppImage 内置，deb 声明依赖。
@@ -261,10 +267,11 @@ strip = true
 
 ### 6.3 发布前检查
 
-- 三平台冒烟：启动、入口、快捷键、创建任务、备份/恢复。
+- Windows x64 冒烟：启动、入口、快捷键、创建任务、备份/恢复、完整导入导出。
+- 若启用 SET-04：手动更新的网络恶意样例、严格验签、纯 per-user MSI 连续/跳版升级、helper 防替换与取消/失败恢复矩阵全部通过。
 - 升级迁移：用上一版本数据库副本启动新版本，数据完整。
 - 资源预算回归（§5.1）。
-- 代码签名/公证（macOS）、安装包静默安装/卸载测试（Windows）。
+- 代码签名/公证（未来 macOS）；Windows MSI 以非交互参数做 CI 安装/卸载测试，并另按 SET-04 手工验证用户可见、非静默的应用内安装流程。
 
 ---
 
@@ -286,12 +293,12 @@ strip = true
 
 | 编号 | 风险 | 影响 | 应对 |
 | --- | --- | --- | --- |
-| SPIKE-01 | Slint 透明/无边框/置顶悬浮球窗口在三平台表现不一 | 入口形态不可用 | 第 1 周做三平台最小验证；必要时用 `winit` 原生窗口承载 Slint 渲染并设置窗口属性 |
-| SPIKE-02 | Slint 中文输入法（IME）候选框定位与组合输入 | 日记/小记不可用 | 尽早在三平台实测；记录规避方案（独立输入区域、升级 Slint） |
+| SPIKE-01 | Slint 透明/无边框/置顶悬浮球窗口 | 入口形态不可用 | v1 先完成 Windows x64 验证；未来平台启动开发时分别预研 |
+| SPIKE-02 | Slint 中文输入法（IME）候选框定位与组合输入 | 日记/小记不可用 | v1 在 Windows x64 实测；未来平台另测 |
 | SPIKE-03 | Linux 托盘（GNOME 默认无 AppIndicator） | 状态栏模式不可见 | 文档提示安装扩展；悬浮球作为默认；检测失败时提示切换 |
 | SPIKE-04 | Wayland 全局快捷键/窗口定位限制 | 快捷键失效、球无法固定位置 | 走 XDG Portal GlobalShortcuts；失败时禁用并说明；建议 Wayland 用户用托盘模式 |
 | SPIKE-05 | 长文本编辑性能（>2 万字符） | 输入卡顿 | 限制长度、分段渲染、降级为只读预览 |
-| SPIKE-06 | 三平台代码签名/公证成本 | 无法分发 | 早期申请证书；Linux 提供免签 AppImage |
+| SPIKE-06 | Windows 安装签名与发布 | 无法可信分发 | v1 验证 Windows 安装身份；macOS 公证/Linux 打包留待未来平台开发 |
 
 > **已确认（2026-10-26）Q-01：** Slint 稳定版对 `no-frame`、`always-on-top`、透明背景的支持程度需以实际版本文档与 Spike 结果为准；本 spec 只约定产品行为，不锁定 API。当前默认：优先 Slint 原生属性，不足时通过 winit 原生窗口句柄设置。
 
@@ -301,12 +308,12 @@ strip = true
 
 | 编号 | 验收标准 |
 | --- | --- |
-| AC-ARCH-01 | 三平台均可完成安装、启动、显示常驻入口、打开主界面。 |
+| AC-ARCH-01 | Windows x64 可完成安装、启动、显示常驻入口、打开主界面；macOS/Linux 不属于 v1 验收。 |
 | AC-ARCH-02 | 在同一参考机以 Release 和 QA-03 §8 的统一口径达到 §5.1 指标；Debug 占用、编译通过或工作集瞬时下降不替代验收。 |
 | AC-ARCH-03 | 无交互 5 分钟 CPU 均值 < 0.5%，无持续重绘。 |
 | AC-ARCH-04 | 所有数据库写入均在事务内，强制结束进程后重启无部分写入。 |
 | AC-ARCH-05 | 从上一版本数据库升级后，计划/任务/小记/日记/设置数量与内容一致。 |
-| AC-ARCH-06 | 生产代码无 `unwrap()`（CI 静态检查），无网络依赖。 |
+| AC-ARCH-06 | 生产代码无 `unwrap()`（CI 静态检查）；除已确认的 SET-04 外无网络依赖或请求，且更新网络也只能在用户点击并通过实现门禁后进入经登记和测试的边界。 |
 | AC-ARCH-07 | 日志不包含任何任务/日记正文内容。 |
 | AC-ARCH-08 | 单实例生效：重复启动不产生第二个进程，原窗口被唤醒。 |
 | AC-ARCH-25 | 正常 `--hidden` 启动处于冷驻留，不创建主窗/业务页、不发起页面列表/正文查询；必要后台服务可用。 |
