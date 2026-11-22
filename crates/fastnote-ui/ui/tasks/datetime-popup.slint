@@ -93,6 +93,7 @@ export component TaskDateTimePopup inherits PopupWindow {
         width: parent.width; height: parent.height;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.Escape) { root.close(); return accept; }
             return reject;
         }

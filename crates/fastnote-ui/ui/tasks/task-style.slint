@@ -1,15 +1,16 @@
 import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
 
 /// D-UI-01：共享排版、状态底色与信息分段语义色。
 export global TaskStyle {
     out property <string> font-family: "Microsoft YaHei UI";
     out property <string> date-font-family: "Segoe UI";
-    out property <length> body: 14px;
-    out property <length> caption: 12px;
+    out property <length> body: ShellDensity.body;
+    out property <length> caption: ShellDensity.caption;
     out property <length> heading: 15px;
-    out property <length> control-height: 32px;
-    out property <length> input-height: 36px;
-    out property <length> row-height: 52px;
+    out property <length> control-height: ShellDensity.control-height;
+    out property <length> input-height: ShellDensity.input-height;
+    out property <length> row-height: ShellDensity.task-row-height;
     out property <length> row-radius: 8px;
     out property <length> icon-size: 16px;
     out property <length> popup-width: 320px;

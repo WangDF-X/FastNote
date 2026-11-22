@@ -17,7 +17,7 @@ use crate::tasks::DraftFields;
 use super::policy::may_focus_tasks;
 use state::{close_editor, discard_for_reload, editor_focus_matches, while_syncing};
 
-pub(super) fn error_message(error: &TaskStoreError) -> String {
+pub(in crate::desktop) fn error_message(error: &TaskStoreError) -> String {
     if let Some(error) = error.domain_error() {
         return task_error_message(error).to_owned();
     }
@@ -114,7 +114,8 @@ impl Runtime {
         }
         let projected = self.with_ui(|ui| {
             let (view, collapsed) = {
-                let tasks = self.tasks.borrow();
+                let mut tasks = self.tasks.borrow_mut();
+                tasks.apply_later_default();
                 (tasks.today.clone(), tasks.collapsed)
             };
             view.is_some_and(|view| ui.apply_today(&view, collapsed))

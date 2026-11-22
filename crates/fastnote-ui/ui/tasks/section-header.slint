@@ -57,6 +57,7 @@ export component SectionHeader inherits Rectangle {
     keyboard := FocusScope {
         width: parent.width; height: parent.height;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.Return || event.text == " ") { root.toggled(); return accept; }
             return reject;
         }

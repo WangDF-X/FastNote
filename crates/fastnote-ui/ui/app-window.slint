@@ -11,6 +11,14 @@ import { BannerData, BannerTone } from "components/page-banner.slint";
 import { GeneralSettings } from "components/general-settings.slint";
 import { SettingsWorkspace } from "settings/workspace.slint";
 import { TaskPreferences } from "settings/task-preferences.slint";
+import { HotkeySettings } from "settings/hotkeys.slint";
+import { ShortcutDialog } from "settings/shortcut-dialog.slint";
+import { SettingsPlaceholder } from "settings/placeholder.slint";
+import { SettingField, SettingsView, ShortcutRow } from "settings/types.slint";
+import { ShellDensity } from "density.slint";
+import { QuickCaptureWindow } from "notes/quick-capture.slint";
+export { QuickCaptureWindow }
+export { SettingField, SettingsView, ShortcutRow, ShellDensity }
 import { FloatingBall, BallMenuWindow } from "floating-ball.slint";
 import { TitleBar } from "components/title-bar.slint";
 import { WindowOutline } from "components/window-outline.slint";
@@ -22,6 +30,7 @@ import { SubtaskDialog } from "tasks/subtask-dialog.slint";
 import { TaskRowData, TodaySectionData, CalendarDayData, InfoPart } from "tasks/types.slint";
 export { InfoPart }
 import { CalendarPage } from "calendar/page.slint";
+import { CalendarCreateDialog } from "calendar/create-dialog.slint";
 import { CalendarCellView, CalendarSectionData } from "calendar/types.slint";
 import { NotesPage, NoteRowData, NotePreviewBlock } from "notes/page.slint";
 import { JournalPage, JournalRowData, JournalAttachmentView } from "journal/page.slint";
@@ -59,6 +68,7 @@ export component MainWindow inherits Window {
     in property <[string]> board-target-labels;
     pure callback board-date-seed(string) -> Date;
     in-out property <bool> board-form-open;
+    in-out property <string> board-form-origin;
     out property <bool> board-modal-open;
     in-out property <string> board-form-kind;
     in-out property <string> board-form-id;
@@ -68,6 +78,7 @@ export component MainWindow inherits Window {
     in-out property <string> board-form-start;
     in-out property <string> board-form-end;
     callback board-action(string,string);
+    callback board-new-current();
     callback board-save(string,string,string,string,string,string,string);
     callback board-drop(string,int,float);
     title: "FastNote";
@@ -79,7 +90,7 @@ export component MainWindow inherits Window {
     min-width: 1024px;
     min-height: 680px;
     default-font-family: "Microsoft YaHei UI";
-    default-font-size: 14px;
+    default-font-size: ShellDensity.body;
     background: ShellPalette.canvas;
     no-frame: root.custom-titlebar;
     resize-border-width: root.window-maximized ? 0px : 6px;
@@ -99,6 +110,16 @@ export component MainWindow inherits Window {
     in property <[CalendarCellView]> calendar-days;
     in property <bool> calendar-week-mode;
     in property <bool> calendar-panel-open;
+    in-out property <string> calendar-quick-title;
+    in-out property <length> calendar-scroll-y;
+    in-out property <length> calendar-day-scroll-y;
+    in property <string> calendar-quick-error;
+    in-out property <bool> calendar-create-open;
+    in-out property <string> calendar-create-title;
+    in-out property <string> calendar-create-date;
+    in property <string> calendar-create-error;
+    in property <bool> calendar-create-busy;
+    callback calendar-create(string, string, bool);
     callback calendar-action(string);
     callback calendar-select-date(string);
     in property <[NoteRowData]> note-rows;
@@ -119,6 +140,8 @@ export component MainWindow inherits Window {
     in property <[NotePreviewBlock]> note-preview-blocks;
     in property <string> note-preview-warning;
     in-out property <string> note-content;
+    in-out property <length> note-scroll-y;
+    in-out property <length> note-preview-scroll-y;
     in-out property <string> note-create-name;
     in property <string> note-create-error;
     in property <bool> note-create-busy;
@@ -157,6 +180,8 @@ export component MainWindow inherits Window {
     in property <string> journal-selected-date;
     in property <bool> journal-editing;
     in-out property <string> journal-content;
+    in-out property <length> journal-scroll-y;
+    in-out property <length> journal-preview-scroll-y;
     in property <string> journal-save-label;
     in property <string> journal-error;
     in property <bool> journal-preview-mode;
@@ -201,6 +226,28 @@ export component MainWindow inherits Window {
     in property <bool> plan-detail: false;
     in property <bool> general-settings: false;
     in property <string> settings-section;
+    in property <string> settings-data-section: "storage";
+    in-out property <length> settings-scroll-y: 0px;
+    in-out property <int> settings-scroll-token;
+    in-out property <int> density-scroll-token;
+    in-out property <length> board-scroll-y;
+    in property <SettingsView> settings-view;
+    in property <[ShortcutRow]> global-shortcuts;
+    in property <[ShortcutRow]> navigation-shortcuts;
+    in property <[ShortcutRow]> operation-shortcuts;
+    in property <[string]> shortcut-hints;
+    in property <bool> hotkeys-all-failed;
+    in-out property <bool> ime-composing <=> ShellFocus.ime-composing;
+    in property <bool> shortcut-dialog-open;
+    in property <string> shortcut-edit-label;
+    in property <string> shortcut-edit-current;
+    in property <string> shortcut-edit-draft;
+    in property <string> shortcut-edit-error;
+    in property <bool> shortcut-edit-valid;
+    callback resolve-shortcut(string, bool, bool, bool, bool) -> string;
+    callback shortcut-captured(string, bool, bool, bool, bool);
+    callback shortcut-confirmed();
+    callback shortcut-cancelled();
     in property <bool> task-preferences-enabled: false;
     in property <string> task-preferences-error;
     in property <int> task-sort-index;
@@ -367,11 +414,36 @@ export component MainWindow inherits Window {
 
     /// SHELL-02 §8.1 / D-SHELL-02：路由焦点落在内容区，不抢走模态焦点。
     public function focus-route-content() {
-        if (!root.dialog-visible) {
+        if (!root.dialog-visible && !root.shortcut-dialog-open) {
+            if (root.current-page == "设置") {
+                ShellFocus.anchor = root.desktop-state == 2 ? "settings-retry" : root.desktop-state == 0 ? "settings-back"
+                    : root.settings-section == "general" ? (!root.settings-view.entry.busy ? "entry-ball" : !root.settings-view.close.busy ? "close-entry" : !root.settings-view.density.busy ? "settings:density:comfortable" : !root.settings-view.size.busy ? "settings:ball:size" : !root.settings-view.opacity.busy ? "settings:ball:opacity" : !root.settings-view.week.busy ? "week-monday" : !root.settings-view.appearance-defaults.busy ? "settings:defaults:appearance" : "settings-back")
+                    : root.settings-section == "task-preferences" ? (!root.settings-view.sort.busy ? "settings:tasks:sort" : !root.settings-view.unscheduled.busy ? "settings:tasks:unscheduled" : !root.settings-view.completed.busy ? "settings:tasks:completed" : !root.settings-view.later.busy ? "settings:tasks:later" : !root.settings-view.task-defaults.busy ? "settings:defaults:tasks" : "settings-back")
+                    : root.settings-section == "hotkeys" ? (!root.settings-view.hotkeys.busy ? "settings:hotkeys:enabled" : "settings-back")
+                    : root.settings-section == "storage" || root.settings-section == "backup" || root.settings-section == "import-export" ? "settings:data:storage"
+                    : "settings-back";
+                ShellFocus.restore();
+                return;
+            }
             ShellFocus.anchor = "";
             workspace.focus();
         }
     }
+
+    public function perform-new-current() {
+        if (root.current-page == "今日任务") { root.focus-task-create(); }
+        else if (root.current-page == "日历") { root.calendar-action("create"); }
+        else if (root.current-page == "小记") {
+            if (!root.note-has-selection) { root.note-create-start("", false); }
+            else { if (root.note-preview-mode) { root.note-toggle-preview(); } ShellFocus.anchor = "note:content"; ShellFocus.restore(); }
+        } else if (root.current-page == "日记") {
+            ShellFocus.anchor = "journal:content";
+            if (!root.journal-editing) { root.journal-new-today(); }
+            else { if (root.journal-preview-mode) { root.journal-toggle-preview(); } ShellFocus.restore(); }
+        } else if (root.current-page == "计划板") { root.board-new-current(); }
+    }
+
+    changed desktop-state => { if (root.current-page == "设置") { root.focus-route-content(); } }
 
     init => {
         shortcuts.focus();
@@ -461,20 +533,20 @@ export component MainWindow inherits Window {
         focus-on-tab-navigation: false;
         key-pressed(event) => {
             // SHELL-02 §6.1：对话框打开期间应用级快捷键不得穿透。
-            if (root.dialog-visible) { return reject; }
+            if (root.dialog-visible || root.shortcut-dialog-open || root.ime-composing) { return reject; }
             if (root.move-open) {
-                if (event.text == Key.Return && !root.move-busy) {
+                if (event.text == Key.Return && !root.move-busy && !event.modifiers.alt && !event.modifiers.meta && !event.modifiers.shift) {
                     if (root.move-dependency-count > 0) { root.move-detach-confirmed(); }
                     else { root.move-confirmed(); }
                     return accept;
                 }
                 return reject;
             }
-            if (event.text == Key.Escape && root.task-detail-visible && !root.task-picker-open) {
+            if (ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta) && event.text == Key.Escape && root.task-detail-visible && !root.task-picker-open) {
                 root.task-close();
                 return accept;
             }
-            if (root.current_page == "日记" && !root.dialog-visible) {
+            if (root.current_page == "日记" && !root.dialog-visible && ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) {
                 if (event.text == Key.Escape) {
                     if (root.journal-viewer-visible) { root.journal-viewer-close(); return accept; }
                     if (root.journal-editing) { root.journal-close(); return accept; }
@@ -489,32 +561,31 @@ export component MainWindow inherits Window {
                     if (event.text == "t" || event.text == "T") { root.journal-today(); return accept; }
                 }
             }
-            if (!event.modifiers.control || event.modifiers.alt || event.modifiers.shift) {
-                return reject;
-            }
-            if (event.text == "/" && root.current_page == "小记" && root.note-has-selection && !root.note-shortcut-blocked) {
+            if (root.subtask-open || root.task-picker-open || root.note-shortcut-blocked || root.board-modal-open || root.journal-viewer-visible || root.calendar-create-open) { return reject; }
+            let command = root.resolve-shortcut(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
+            if (command == "shortcuts.toggle_edit_preview" && root.current_page == "小记" && root.note-has-selection && !root.note-shortcut-blocked) {
                 root.note-toggle-preview();
-            } else if ((event.text == "s" || event.text == "S") && root.current_page == "小记" && root.note-has-selection && !root.note-create-open && root.note-rename-id == "") {
+            } else if (command == "shortcuts.save_current" && root.current_page == "小记" && root.note-has-selection && !root.note-create-open && root.note-rename-id == "") {
                 root.note-flush();
-            } else if ((event.text == "s" || event.text == "S") && root.current_page == "日记" && root.journal-editing) {
+            } else if (command == "shortcuts.save_current" && root.current_page == "日记" && root.journal-editing) {
                 root.journal-flush();
-            } else if (event.text == "/" && root.current_page == "日记" && root.journal-editing) {
+            } else if (command == "shortcuts.toggle_edit_preview" && root.current_page == "日记" && root.journal-editing) {
                 root.journal-toggle-preview();
-            } else if ((event.text == "n" || event.text == "N") && root.current_page == "今日任务") {
-                root.focus-task-create();
-            } else if (event.text == "1") {
+            } else if (command == "shortcuts.new_current" && root.current_page != "设置") {
+                root.perform-new-current();
+            } else if (command == "shortcuts.open_today") {
                 root.route_action("navigate:今日任务");
-            } else if (event.text == "2") {
+            } else if (command == "shortcuts.open_calendar") {
                 root.route_action("navigate:日历");
-            } else if (event.text == "3") {
+            } else if (command == "shortcuts.open_notes") {
                 root.route_action("navigate:小记");
-            } else if (event.text == "4") {
+            } else if (command == "shortcuts.open_journal") {
                 root.route_action("navigate:日记");
-            } else if (event.text == "5") {
+            } else if (command == "shortcuts.open_plans") {
                 root.route_action("navigate:计划板");
-            } else if (event.text == ",") {
+            } else if (command == "shortcuts.open_settings") {
                 root.route_action("navigate:设置");
-            } else if (event.text == "w" || event.text == "W") {
+            } else if (command == "shortcuts.close_main_window") {
                 root.route_action("desktop:close");
             } else {
                 return reject;
@@ -558,18 +629,19 @@ export component MainWindow inherits Window {
                     }
 
                     VerticalLayout {
-                        height: 232px;
+                        height: ShellDensity.list-row-height * 5 + 32px;
                         padding-top: 12px;
                         padding-bottom: 4px;
                         padding-left: 12px;
                         padding-right: 12px;
                         spacing: 4px;
 
-                        for page in root.pages: ShellControl {
+                        for page[index] in root.pages: ShellControl {
                             navigation: true;
                             label: page.label;
                             icon: page.icon;
                             focus-key: "nav:" + page.label;
+                            shortcut-hint: root.shortcut-hints[index + 4];
                             selected: root.current_page == page.label;
                             activated => {
                                 root.route_action("navigate:" + page.label);
@@ -595,13 +667,14 @@ export component MainWindow inherits Window {
                         background: transparent;
                         ShellControl {
                             x: 12px;
-                            y: 12px;
+                            y: (parent.height - self.height) / 2;
                             // 让出右侧 40px，主题按钮与设置行垂直居中且不重叠。
                             width: parent.width - 64px;
                             navigation: true;
                             label: "设置";
                             icon: root.settings-icon;
                             focus-key: "nav:设置";
+                            shortcut-hint: root.shortcut-hints[9];
                             selected: root.current_page == "设置";
                             activated => {
                                 root.route_action("navigate:设置");
@@ -612,7 +685,7 @@ export component MainWindow inherits Window {
                             x: parent.width - 48px;
                             y: 14px;
                             mode: root.theme-mode;
-                            enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible;
+                            enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible && !root.shortcut-dialog-open && !root.settings-view.theme.busy;
                             cycle => { root.route_action("desktop:theme:cycle"); }
                         }
                     }
@@ -636,10 +709,10 @@ export component MainWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     can-go-back: root.can-go-back;
-                    back-enabled: !root.dialog-visible;
+                    back-enabled: !root.dialog-visible && !root.shortcut-dialog-open;
                     back-focus-key: root.plan-detail ? "plan-back" : "settings-back";
                     back => { root.route_action("back"); }
-                    state: root.effective-state;
+                    state: root.current-page == "设置" ? PageState.ready : root.effective-state;
                     empty-icon: root.pages[root.active-index].icon;
                     empty-title: root.plan-detail ? "这个计划还没有阶段" : root.pages[root.active-index].empty-title;
                     empty-description: root.plan-detail ? "添加阶段来组织任务，或直接在计划下添加任务。" : root.pages[root.active-index].empty-description;
@@ -666,33 +739,42 @@ export component MainWindow inherits Window {
 
                     if root.current_page == "设置": SettingsWorkspace {
                         section: root.settings-section;
-                        enabled: !root.desktop-busy && !root.dialog-visible;
-                        selected(section) => { root.route_action("navigate:设置?section=" + section); }
+                        enabled: !root.dialog-visible && !root.shortcut-dialog-open;
+                        state: root.desktop-state;
+                        error-message: root.storage-error-message;
+                        error-log-id: root.storage-error-log-id;
+                        retry => { root.route_action("desktop:retry"); }
+                        selected(section) => { root.route_action(section == "data" ? "settings:section:data" : "navigate:设置?section=" + section); }
                         if root.general-settings: GeneralSettings {
-                            entry-mode: root.entry-mode;
+                            view: root.settings-view;
+                            enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible && !root.shortcut-dialog-open;
                             entry-available: root.entry-available;
-                            close-behavior: root.close-behavior;
-                            week-start: root.week-start;
-                            busy: root.desktop-busy;
-                            hotkey-status: root.show-hotkey-status;
+                            close-shortcut: root.shortcut-hints[12];
+                            scroll-y <=> root.settings-scroll-y;
                             action(value) => { root.route_action(value); }
                         }
                         if root.settings-section == "task-preferences": TaskPreferences {
-                            sort-index: root.task-sort-index;
-                            show-unscheduled: root.task-show-unscheduled;
-                            show-completed: root.task-show-completed;
-                            enabled: root.task-preferences-enabled && !root.dialog-visible;
-                            busy: root.desktop-busy;
-                            error-message: root.task-preferences-error;
+                            view: root.settings-view;
+                            enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible && !root.shortcut-dialog-open;
+                            scroll-y <=> root.settings-scroll-y;
                             action(value) => { root.route_action(value); }
                         }
-                        if !root.general-settings && root.settings-section != "task-preferences": PagePlaceholder {
-                            icon: root.settings-icon;
+                        if root.settings-section == "hotkeys": HotkeySettings {
+                            view: root.settings-view;
+                            global-rows: root.global-shortcuts; navigation-rows: root.navigation-shortcuts; operation-rows: root.operation-shortcuts;
+                            enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible && !root.shortcut-dialog-open;
+                            all-failed: root.hotkeys-all-failed;
+                            scroll-y <=> root.settings-scroll-y;
+                            action(value) => { root.route_action(value); }
+                        }
+                        if !root.general-settings && root.settings-section != "task-preferences" && root.settings-section != "hotkeys": SettingsPlaceholder {
                             title: root.route-context;
-                            description: "此设置分组尚未接入。";
+                            description: root.settings-section == "about" ? "版本、许可证与手动更新将在关于页面阶段接入。" : "数据路径、备份恢复与完整导入导出将在数据管理阶段分别接入；这里不执行任何数据操作。";
+                            scroll-y <=> root.settings-scroll-y;
                         }
                     }
                     if root.current_page == "今日任务" && root.today-mounted: today-page := TodayPage {
+                        new-shortcut: root.shortcut-hints[10];
                         sections: root.today-sections;
                         state: root.today-state;
                         busy: root.task-busy;
@@ -724,6 +806,11 @@ export component MainWindow inherits Window {
                         escaped => { root.focus-route-content(); }
                     }
                     if root.current_page == "日历": CalendarPage {
+                        scroll-y <=> root.calendar-scroll-y;
+                        day-scroll-y <=> root.calendar-day-scroll-y;
+                        quick-title <=> root.calendar-quick-title; quick-error: root.calendar-quick-error;
+                        new-shortcut: root.shortcut-hints[10]; create-busy: root.calendar-create-busy;
+                        created => { root.calendar-create(root.calendar-quick-title, "", false); }
                         heading: root.calendar-heading;
                         selected-label: root.calendar-selected-label;
                         selected-context: root.calendar-selected-context;
@@ -739,6 +826,8 @@ export component MainWindow inherits Window {
                         select-date(value) => { root.calendar-select-date(value); }
                     }
                     if root.current_page == "小记": NotesPage {
+                        scroll-y <=> root.note-scroll-y; preview-scroll-y <=> root.note-preview-scroll-y;
+                        toggle-shortcut: root.shortcut-hints[13]; new-shortcut: root.shortcut-hints[10];
                         changed shortcut-blocked => { root.note-shortcut-blocked = self.shortcut-blocked; }
                         rows: root.note-rows; total: root.note-total; selected-id: root.note-selected-id;
                         current-name: root.note-current-name; selected-path: root.note-selected-path;
@@ -771,6 +860,9 @@ export component MainWindow inherits Window {
                         open-link(url) => { root.note-open-link(url); }
                     }
                     if root.current_page == "日记": JournalPage {
+                        save-shortcut: root.shortcut-hints[11];
+                        scroll-y <=> root.journal-scroll-y; preview-scroll-y <=> root.journal-preview-scroll-y;
+                        toggle-shortcut: root.shortcut-hints[13]; new-shortcut: root.shortcut-hints[10];
                         rows: root.journal-rows;
                         period-label: root.journal-period-label;
                         week-mode: root.journal-week-mode;
@@ -816,7 +908,9 @@ export component MainWindow inherits Window {
                         viewer-delete(id) => { root.journal-viewer-delete(id); }
                         image-delete(id) => { root.journal-image-delete(id); }
                     }
-                    if root.current_page == "计划板": BoardPage {
+                    if root.current_page == "计划板": board-page := BoardPage {
+                        scroll-y <=> root.board-scroll-y;
+                        new-shortcut: root.shortcut-hints[10];
                         changed modal-open => { root.board-modal-open = self.modal-open; }
                         rows: root.board-rows; heading: root.board-heading;
                         description: root.board-description; summary: root.board-summary; summary-parts: root.board-summary-parts;
@@ -833,7 +927,7 @@ export component MainWindow inherits Window {
                         shift-month(date, offset) => { return root.task-calendar-month-move(date, offset); }
                         select-month(date, year, month) => { return root.task-calendar-select-month(date, year, month); }
                         date-label(date, year) => { return root.task-date-label(date, year); }
-                        form-open <=> root.board-form-open; form-kind <=> root.board-form-kind;
+                        form-open <=> root.board-form-open; form-kind <=> root.board-form-kind; form-origin <=> root.board-form-origin;
                         form-id <=> root.board-form-id; form-parent <=> root.board-form-parent;
                         form-title <=> root.board-form-title; form-description <=> root.board-form-description;
                         form-start <=> root.board-form-start; form-end <=> root.board-form-end;
@@ -923,7 +1017,7 @@ export component MainWindow inherits Window {
         }
 
         if root.move-open: MoveTaskDialog {
-            init => { self.focus(); }
+            init => { self.focus-dialog(); }
             x: 0px; y: root.caption-height;
             width: parent.width; height: parent.height - self.y;
             task-title: root.move-task-title;
@@ -947,6 +1041,22 @@ export component MainWindow inherits Window {
             error: root.subtask-error; busy: root.subtask-busy || root.dialog-visible;
             confirmed(value) => { root.subtask-confirmed(value); }
             cancelled => { root.subtask-cancelled(); }
+        }
+        if root.calendar-create-open: CalendarCreateDialog {
+            x: 0px; y: root.caption-height; width: parent.width; height: parent.height - self.y;
+            title <=> root.calendar-create-title; date <=> root.calendar-create-date;
+            error: root.calendar-create-error; busy: root.calendar-create-busy;
+            confirmed => { root.calendar-create(root.calendar-create-title, root.calendar-create-date, true); }
+            cancelled => { root.calendar-action("cancel-create"); }
+        }
+
+        if root.shortcut-dialog-open: ShortcutDialog {
+            x: 0px; y: root.caption-height; width: parent.width; height: parent.height - self.y;
+            label: root.shortcut-edit-label; current: root.shortcut-edit-current;
+            draft: root.shortcut-edit-draft; error: root.shortcut-edit-error; valid: root.shortcut-edit-valid;
+            captured(text, control, alt, shift, meta) => { root.shortcut-captured(text, control, alt, shift, meta); }
+            confirmed => { root.shortcut-confirmed(); }
+            cancelled => { root.shortcut-cancelled(); }
         }
 
         // SHELL-02 §6：对话框覆盖整个窗口，在 Toast 之上，打开时抢走焦点。

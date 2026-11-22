@@ -1,7 +1,10 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
+use slint::winit_030::{
+    winit::event::{Ime, WindowEvent},
+    EventResult, WinitWindowAccessor,
+};
 use slint::{ComponentHandle, RenderingState, Timer};
 
 use crate::desktop::runtime::Runtime;
@@ -84,6 +87,17 @@ impl Runtime {
                     let weak = self.ui_target();
                     move |_, event| {
                         if let Some(runtime) = weak.upgrade() {
+                            let composing = match event {
+                                WindowEvent::Ime(Ime::Preedit(text, _)) => Some(!text.is_empty()),
+                                WindowEvent::Ime(Ime::Commit(_) | Ime::Disabled)
+                                | WindowEvent::Focused(false) => Some(false),
+                                _ => None,
+                            };
+                            if let Some(composing) = composing {
+                                let _ = runtime.with_ui(|ui| {
+                                    ui.shell.component().set_ime_composing(composing)
+                                });
+                            }
                             if runtime.main_activation_pending() {
                                 runtime.defer_main_activation();
                             }
@@ -136,6 +150,7 @@ impl Runtime {
             })
             .unwrap_or(false);
         if connected {
+            self.connect_settings();
             self.connect_tasks();
         }
     }

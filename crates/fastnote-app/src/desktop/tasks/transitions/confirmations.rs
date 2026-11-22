@@ -66,7 +66,8 @@ impl Runtime {
                 },
                 |_| {
                     self.close_task_editor();
-                    self.finish_exit();
+                    // 只丢弃已获许可的任务输入，仍要保护独立快速捕获中的草稿。
+                    self.request_close(true);
                     true
                 },
                 |_| self.tasks.borrow_mut().discard_exit_allowed = true,

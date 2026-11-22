@@ -65,6 +65,9 @@ impl Runtime {
                     !window.get_task_quick_title().is_empty()
                         || window.get_task_picker_open()
                         || window.get_board_modal_open()
+                        || window.get_calendar_create_open()
+                        || window.get_calendar_create_busy()
+                        || !window.get_calendar_quick_title().is_empty()
                 })
                 .unwrap_or(false)
     }
@@ -254,6 +257,7 @@ impl Runtime {
         if self.with_ui(|_| ()).is_none() {
             return true;
         }
+        self.capture_settings_scroll();
         if !exit {
             let feedback = self
                 .with_ui(|ui| ui.shell.take_retained_feedback())

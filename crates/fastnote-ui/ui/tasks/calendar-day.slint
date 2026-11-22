@@ -45,6 +45,7 @@ export component PickerDay inherits Rectangle {
         enabled: root.enabled && root.data.enabled;
         focus-on-tab-navigation: root.selected;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.LeftArrow) { root.moved(-1); return accept; }
             if (event.text == Key.RightArrow) { root.moved(1); return accept; }
             if (event.text == Key.UpArrow) { root.moved(-7); return accept; }

@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
 import { CalendarCell } from "cell.slint";
@@ -20,13 +21,20 @@ export component CalendarPage inherits Rectangle {
     in property <string> panel-message;
     in property <[CalendarSectionData]> panel-sections;
     in property <string> error-message;
+    in-out property <length> scroll-y;
+    in-out property <length> day-scroll-y;
+    in-out property <string> quick-title;
+    in property <string> quick-error;
+    in property <string> new-shortcut;
+    in property <bool> create-busy;
     callback action(string);
+    callback created();
     callback select-date(string);
     // 使用 PageFrame 的圆角卡片背景，避免方形页面背景覆盖卡片边角。
     background: transparent;
 
     VerticalLayout {
-        padding: 20px;
+        padding: ShellDensity.page-inset;
         spacing: 12px;
         HorizontalLayout {
             height: 44px;
@@ -118,6 +126,7 @@ export component CalendarPage inherits Rectangle {
                         }
                     }
                     grid-scroll := ScrollView {
+                        content-y <=> root.scroll-y;
                         vertical-stretch: 1;
                         min-height: 0px;
                         content-width: self.visible-width;
@@ -144,6 +153,9 @@ export component CalendarPage inherits Rectangle {
                 }
             }
             if root.panel-open && !root.compact: CalendarDayPanel {
+                scroll-y <=> root.day-scroll-y;
+                quick-title <=> root.quick-title; quick-error: root.quick-error; new-shortcut: root.new-shortcut; create-busy: root.create-busy;
+                created => { root.created(); } new-task => { root.action("new-task"); }
                 selected-label: root.selected-label;
                 selected-context: root.selected-context;
                 message: root.panel-message;
@@ -153,6 +165,9 @@ export component CalendarPage inherits Rectangle {
         }
     }
     if root.panel-open && root.compact: CalendarDayPanel {
+        scroll-y <=> root.day-scroll-y;
+        quick-title <=> root.quick-title; quick-error: root.quick-error; new-shortcut: root.new-shortcut; create-busy: root.create-busy;
+        created => { root.created(); } new-task => { root.action("new-task"); }
         x: parent.width - self.width - 20px;
         y: 84px;
         height: parent.height - 104px;

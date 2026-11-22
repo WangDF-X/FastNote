@@ -24,6 +24,14 @@ pub(super) fn native_handle(window: &Window) -> Option<NativeWindowHandle> {
 impl Runtime {
     /// 入口回调属于内核，主窗缺失时仍保持球/托盘菜单可用。
     pub(super) fn connect_kernel(self: &Rc<Self>) {
+        self.ball.on_hover_changed({
+            let weak = Rc::downgrade(self);
+            move |hovered| {
+                if let Some(runtime) = weak.upgrade() {
+                    runtime.ball_hover_changed(hovered);
+                }
+            }
+        });
         self.ball.on_pointer_phase({
             let weak = Rc::downgrade(self);
             move |phase| {

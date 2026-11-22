@@ -1,4 +1,5 @@
 import { ShellPalette } from "../palette.slint";
+import { ShellFocus } from "../shell-focus.slint";
 import { BoardRow } from "types.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { TaskIconButton } from "../tasks/icon-button.slint";
@@ -42,7 +43,9 @@ export component BoardTreeRow inherits Rectangle {
             accessible-action-default => { if (root.enabled) { root.action(root.plan-list ? "open" : "expand", root.data.id); } }
             keys := FocusScope {
                 enabled: root.enabled;
+                changed has-focus => { if (self.has-focus && !root.plan-list) { root.action("select-stage", root.data.id); } }
                 key-pressed(event) => {
+                    if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
                     if (event.text == Key.Return || event.text == " ") { root.action(root.plan-list ? "open" : "expand", root.data.id); return accept; }
                     if (!root.plan-list && (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift))) { root.context-requested(32px, root.height); return accept; }
                     return reject;

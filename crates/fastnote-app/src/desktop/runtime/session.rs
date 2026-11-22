@@ -50,6 +50,7 @@ impl Runtime {
                 let _ = self.with_ui(|ui| ui.shell.restore_retained_feedback(feedback));
             }
             self.sync_settings();
+            self.restore_settings_scroll(&self.controller.borrow().shell_view().settings_section);
             self.sync_entry_availability();
             self.emit_ui(UiEffect::SetBusy(self.busy.get()));
             self.flush_ui_effects();

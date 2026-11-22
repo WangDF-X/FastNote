@@ -16,6 +16,7 @@ use crate::desktop::runtime::Runtime;
 
 use self::presentation::{panel_message, weekday_label};
 
+mod create;
 mod presentation;
 
 #[derive(Default)]
@@ -26,6 +27,7 @@ pub(super) struct CalendarSession {
     latest: u64,
     data: Vec<(NaiveDate, DayAgenda)>,
     read_error: bool,
+    creation: Option<create::CalendarCreation>,
 }
 
 impl CalendarSession {
@@ -54,6 +56,7 @@ impl Runtime {
     }
 
     pub(super) fn connect_calendar(self: &Rc<Self>) {
+        self.connect_calendar_creation();
         let _ = self.with_ui(|ui| {
             let window = ui.shell.component();
             window.on_calendar_action({
@@ -147,6 +150,21 @@ impl Runtime {
     fn calendar_action(&self, action: &str) {
         if !self.calendar_page_visible() {
             return;
+        }
+        match action {
+            "create" => {
+                self.focus_calendar_create(false);
+                return;
+            }
+            "new-task" => {
+                self.focus_calendar_create(true);
+                return;
+            }
+            "cancel-create" => {
+                self.cancel_calendar_create();
+                return;
+            }
+            _ => {}
         }
         let mut state = self.calendar.borrow_mut();
         let date = state.selected.unwrap_or_else(|| SystemClock.today());
@@ -348,6 +366,7 @@ mod tests {
             latest: 12,
             data: vec![(date, DayAgenda::default())],
             read_error: true,
+            creation: None,
         };
         state.release_data();
         assert_eq!(state.selected, Some(date));

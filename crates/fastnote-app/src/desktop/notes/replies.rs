@@ -14,6 +14,9 @@ impl Runtime {
         id: u64,
         result: Result<NoteCommandResult, NoteStoreError>,
     ) {
+        if self.capture_reply(id, &result) {
+            return;
+        }
         let session = self.notes.borrow();
         let created = session
             .create_request

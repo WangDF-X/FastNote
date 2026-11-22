@@ -1,4 +1,5 @@
 import { ShellPalette } from "../palette.slint";
+import { ShellFocus } from "../shell-focus.slint";
 import { TaskStyle } from "task-style.slint";
 
 struct TaskMenuItem { label: string, action: string }
@@ -33,6 +34,7 @@ export component TaskContextMenu inherits PopupWindow {
     }
     keys := FocusScope {
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.DownArrow) { root.active-index = mod(root.active-index + 1, root.items.length); return accept; }
             if (event.text == Key.UpArrow) { root.active-index = mod(root.active-index + root.items.length - 1, root.items.length); return accept; }
             if (event.text == Key.Return || event.text == " ") { root.choose(root.active-index); return accept; }

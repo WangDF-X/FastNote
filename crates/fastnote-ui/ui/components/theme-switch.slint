@@ -21,7 +21,7 @@ export component ThemeSwitch inherits Rectangle {
     private property <bool> focused: keyboard.has-focus;
     private property <int> focus-tick: ShellFocus.restore-tick;
     changed focused => { if (focused) { ShellFocus.claim("theme-switch"); } }
-    changed focus-tick => { if (ShellFocus.anchor == "theme-switch") { keyboard.focus(); } }
+    changed focus-tick => { if (root.enabled && ShellFocus.anchor == "theme-switch") { keyboard.focus(); } }
 
     Image {
         x: 8px; y: 8px; width: 20px; height: 20px;
@@ -38,6 +38,7 @@ export component ThemeSwitch inherits Rectangle {
     keyboard := FocusScope {
         enabled: root.enabled;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (!event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "\n" || event.text == " ")) {
                 root.cycle();
                 return accept;

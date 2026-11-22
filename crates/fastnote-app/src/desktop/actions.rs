@@ -2,8 +2,9 @@ mod dispatch;
 
 use std::rc::Rc;
 
-use fastnote_core::derive::calendar::WeekStart;
-use fastnote_core::{CloseBehavior, DesktopSetting, EntryMode, ThemeMode};
+#[cfg(test)]
+use fastnote_core::{CloseBehavior, ThemeMode};
+use fastnote_core::{DesktopSetting, EntryMode};
 use fastnote_platform::{EntryAction, NativeEvent};
 use fastnote_ui::{ShellUpdate, ToastKind};
 
@@ -16,10 +17,14 @@ use dispatch::{dispatch_or_handle, should_refresh_today};
 
 impl Runtime {
     pub(super) fn handle_action(self: &Rc<Self>, action: &str) -> ShellUpdate {
+        if action == "settings:section:data" {
+            let section = self.settings_data_section();
+            return self.handle_action(&format!("navigate:设置?section={section}"));
+        }
         if self.finished.get() {
             return self.unchanged_shell();
         }
-        if self.handle_task_preferences_action(action) || self.handle_task_action(action) {
+        if self.handle_setting_action(action) || self.handle_task_action(action) {
             return ShellUpdate {
                 view: self.controller.borrow().shell_view(),
                 route_changed: false,
@@ -28,40 +33,32 @@ impl Runtime {
         }
         match action {
             "desktop:show" => self.show_main(),
+            "board:new-current" => self.board_new_current(),
             "desktop:minimize" => self.minimize_window(),
             "desktop:maximize" => self.maximize_window(),
             "desktop:close" => self.request_close(false),
             "desktop:quit" => self.request_close(true),
-            "desktop:force-quit" if self.force_allowed.get() => self.finish_exit(),
+            "desktop:force-quit" if self.force_allowed.get() => {
+                if !self.defer_force_capture_exit() {
+                    self.finish_exit();
+                }
+            }
             "desktop:retry" => {
-                if !self.busy.get() && self.worker.reload().is_ok() {
+                if !self.busy.get()
+                    && !self.settings_session.borrow().pending()
+                    && self.worker.reload().is_ok()
+                {
                     self.set_busy(true);
                     self.set_desktop_state(0);
                 }
             }
-            "desktop:entry:ball" => self.preference(DesktopSetting::EntryMode(EntryMode::Ball)),
-            "desktop:entry:tray" => self.preference(DesktopSetting::EntryMode(EntryMode::Tray)),
-            "desktop:theme:cycle" => {
-                let next = self.settings.borrow().theme.next_mode();
-                self.preference(DesktopSetting::Theme(next));
-            }
-            "desktop:theme:system" => self.preference(DesktopSetting::Theme(ThemeMode::System)),
-            "desktop:theme:light" => self.preference(DesktopSetting::Theme(ThemeMode::Light)),
-            "desktop:theme:dark" => self.preference(DesktopSetting::Theme(ThemeMode::Dark)),
-            "desktop:week-start:monday" => {
-                self.preference(DesktopSetting::WeekStart(WeekStart::Monday))
-            }
-            "desktop:week-start:sunday" => {
-                self.preference(DesktopSetting::WeekStart(WeekStart::Sunday))
-            }
-            "desktop:close-behavior:entry" => {
-                self.preference(DesktopSetting::CloseBehavior(CloseBehavior::Entry))
-            }
-            "desktop:close-behavior:quit" => {
-                self.preference(DesktopSetting::CloseBehavior(CloseBehavior::Quit))
-            }
             _ => {
                 let navigation = action.starts_with("navigate:") || action == "back";
+                if navigation && parse_action(action).is_ok() {
+                    let mut request = self.journal_shortcut.get();
+                    request.retain_navigation(action);
+                    self.journal_shortcut.set(request);
+                }
                 if navigation
                     && (self.dialog_blocked()
                         || self.transient_input_blocks_close()
@@ -78,8 +75,15 @@ impl Runtime {
                         issue: None,
                     };
                 }
+                if navigation {
+                    self.capture_settings_scroll();
+                }
                 let update = self.controller.borrow_mut().handle_action(action);
                 if update.route_changed {
+                    if update.view.page_label != "今日任务" {
+                        self.focus_task_when_today.set(false);
+                    }
+                    self.restore_settings_scroll(&update.view.settings_section);
                     self.release_notes();
                     self.release_journal();
                     self.release_calendar();
@@ -104,6 +108,7 @@ impl Runtime {
                         self.defer_page_tasks();
                     }
                 }
+                self.defer_requested_task_focus();
                 return update;
             }
         }
@@ -114,50 +119,16 @@ impl Runtime {
         }
     }
 
-    fn preference(self: &Rc<Self>, change: DesktopSetting) {
-        if !can_change_desktop(
-            self.ready.get(),
-            self.finished.get(),
-            self.closing.get(),
-            self.busy.get(),
-            self.dialog_blocked(),
-        ) {
-            return;
-        }
-        let previous = match &change {
-            DesktopSetting::EntryMode(_) => {
-                DesktopSetting::EntryMode(self.settings.borrow().entry_mode)
-            }
-            DesktopSetting::CloseBehavior(_) => {
-                DesktopSetting::CloseBehavior(self.settings.borrow().close_behavior)
-            }
-            DesktopSetting::Theme(_) => DesktopSetting::Theme(self.settings.borrow().theme),
-            DesktopSetting::WeekStart(_) => {
-                DesktopSetting::WeekStart(self.settings.borrow().week_start)
-            }
-            _ => return,
-        };
-        if !should_write_preference(
-            &change,
-            &previous,
-            self.entry.get(),
-            self.preference_repair.get(),
-        ) {
-            return;
-        }
-        let theme = match change {
-            DesktopSetting::Theme(mode) => Some(mode),
-            _ => None,
-        };
-        if self.queue(vec![change], Completion::Preference { previous }, false) {
-            if let Some(mode) = theme {
-                self.preview_theme(mode);
-            }
-            self.set_busy(true);
-        }
-    }
-
     pub(super) fn native_action(self: &Rc<Self>, event: NativeEvent) {
+        if let NativeEvent::HotkeyShow(id) = event {
+            let command = self.hotkeys.borrow().action(id);
+            if let Some(command) = command {
+                if !self.capture_registered_shortcut(command) {
+                    self.global_shortcut(command);
+                }
+            }
+            return;
+        }
         let action = match event {
             NativeEvent::SystemThemeChanged => {
                 self.refresh_system_theme();
@@ -174,12 +145,7 @@ impl Runtime {
                 .borrow()
                 .as_ref()
                 .and_then(|tray| tray.menu_action(&id)),
-            NativeEvent::HotkeyShow(id) => self
-                .hotkey
-                .borrow()
-                .as_ref()
-                .filter(|hotkey| hotkey.id() == Some(id))
-                .map(|_| EntryAction::Show),
+            NativeEvent::HotkeyShow(_) => None,
         };
         match action {
             Some(EntryAction::Show) => self.show_main(),
@@ -187,7 +153,14 @@ impl Runtime {
                 self.dispatch_action(format!("navigate:{page}"));
                 self.show_main();
             }
-            Some(EntryAction::Switch(mode)) => self.preference(DesktopSetting::EntryMode(mode)),
+            Some(EntryAction::Switch(mode)) => {
+                self.queue_setting(
+                    vec![DesktopSetting::EntryMode(mode)],
+                    "general.entry_mode",
+                    false,
+                    false,
+                );
+            }
             Some(EntryAction::Quit) => self.request_close(true),
             None => {}
         }
@@ -256,7 +229,7 @@ impl Runtime {
     }
 }
 
-fn can_change_desktop(
+pub(super) fn can_change_desktop(
     ready: bool,
     finished: bool,
     closing: bool,
@@ -266,7 +239,7 @@ fn can_change_desktop(
     ready && !finished && !closing && !busy && !dialog
 }
 
-fn should_write_preference(
+pub(super) fn should_write_preference(
     change: &DesktopSetting,
     previous: &DesktopSetting,
     active: Option<EntryMode>,

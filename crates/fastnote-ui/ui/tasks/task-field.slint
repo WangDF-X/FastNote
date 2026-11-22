@@ -17,15 +17,15 @@ export component TaskField inherits Rectangle {
     callback accepted();
     callback escaped();
 
-    preferred-height: root.multiline ? 200px : 36px;
-    min-height: root.multiline ? 200px : 36px;
-    max-height: root.multiline ? 200px : 36px;
+    preferred-height: root.multiline ? 200px : TaskStyle.input-height;
+    min-height: root.multiline ? 200px : TaskStyle.input-height;
+    max-height: root.multiline ? 200px : TaskStyle.input-height;
     horizontal-stretch: 1;
     preferred-width: 200px;
     background: ShellPalette.surface;
     border-radius: TaskStyle.control-radius;
     clip: true;
-    private property <bool> focused: root.multiline ? multi.has-focus : single.has-focus;
+    out property <bool> focused: root.multiline ? multi.has-focus : single.has-focus;
     private property <int> focus-tick: ShellFocus.restore-tick;
     changed focused => {
         if (root.focused) { ShellFocus.claim(root.focus-key); }
@@ -35,8 +35,10 @@ export component TaskField inherits Rectangle {
         if (root.focus-key != "" && ShellFocus.anchor == root.focus-key) { root.focus-input(); }
     }
     public function focus-input() {
+        if (!root.enabled) { return; }
         if (root.multiline) { multi.focus(); } else { single.focus(); }
     }
+    init => { if (root.enabled && root.focus-key != "" && ShellFocus.anchor == root.focus-key) { root.focus-input(); } }
     single := LineEdit {
         visible: !root.multiline;
         x: 0px; y: 0px;
@@ -48,8 +50,9 @@ export component TaskField inherits Rectangle {
         placeholder-text: root.placeholder;
         accessible-label: root.label;
         edited(value) => { root.edited(value); }
-        accepted(value) => { root.accepted(); }
+        accepted(value) => { if (!ShellFocus.ime-composing) { root.accepted(); } }
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.Escape) { root.escaped(); return accept; }
             return reject;
         }
@@ -67,6 +70,7 @@ export component TaskField inherits Rectangle {
         wrap: word-wrap;
         edited(value) => { root.edited(value); }
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.Escape) { root.escaped(); return accept; }
             return reject;
         }

@@ -1,6 +1,6 @@
 ﻿# ENTRY-01 悬浮球入口
 
-> 文档编号：ENTRY-01 ｜ 模块：02 桌面常驻入口 ｜ 状态：In Progress ｜ 更新日期：2026-11-21
+> 文档编号：ENTRY-01 ｜ 模块：02 桌面常驻入口 ｜ 状态：In Progress ｜ 更新日期：2026-11-22
 > 上游：[ARCH-06](../00-architecture/06-platform-integration.md)、[product §1.2–1.4](../../product.md) ｜ 下游：[SHELL-01](../01-app-shell/01-overview.md)、[ENTRY-02](02-tray-and-lifecycle.md)、[SET-02](../08-settings/02-general-and-appearance.md)
 
 ---
@@ -40,11 +40,11 @@
 | --- | --- |
 | 尺寸 | 默认 48 × 48 球体和透明工具窗口，无额外留白；设置范围按 ARCH-04 的 48–96 |
 | 形状 | 固定圆形（超出部分 clip）；内容区居中对齐 |
-| 背景 | 半透明填充（`bg.canvas` + `opacity`），圆角 = 半径（完全圆形） |
+| 背景 | 圆形底色使用当前主题主色（现有 `ShellPalette.accent`）＋闲置不透明度，圆角 = 半径；Logo 图片内部底板不修改 |
 | 图标 | Slint Image，居中；Windows v1 浅色使用现有小尺寸彩色 SVG，深色使用现有反色 SVG，不手工重新着色 |
 | 层级 | AlwaysOnTop / LevelAboveNormal；始终浮于普通窗口之上，但允许被全屏窗口覆盖 |
 | 交互 | 不提供鼠标穿透；球体始终正常接收点击、右键、悬停和拖拽事件 |
-| 动画 | 无持续动画；出现时 fade-in 200ms，消失时 fade-out 150ms |
+| 动画 | 无持续动画；闲置满3秒后600ms ease-in-out缓降，交互立即恢复100%；出现 fade-in 200ms / 消失 fade-out 150ms 仍为未接入的后续项 |
 
 ### 3.2 渲染模式
 
@@ -58,6 +58,7 @@
 ### 3.3 图标与颜色适配
 
 - Windows v1 Logo 按 SET-02 的实际主题（包括手动主题）切换现有彩色/反色 SVG；球体背景、边框与菜单文字同步，不改写图标资产。
+- 2026-11-22 用户确认：圆形球体底色跟随当前主题主色，设置卡片示意同步；仅改 Logo 外面的圆形底色，Logo 内部底板/图片原样保留，不提前接入仍为 Draft 的七主题选择。
 - 不跟随操作系统 accent color（区别于 macOS Dock icon）。
 - 焦点态：实际键盘操作保持，获取焦点时不额外描边；自绘入口菜单保留当前项的淡色背景，不绘制蓝色焦点框（ARCH-05 D-TODAY-07，2026-11-03 用户要求）。
 
@@ -153,7 +154,7 @@
 2. 检测平台能力：Windows/macOS 通过；Linux → 检查 X11/Wayland
 3. 创建无边框窗口，加载 Logo Image，设置 alpha/layer
 4. 注册鼠标事件：press + move(超过4px→drag), click, right_click
-5. 校验工作区位置 → 仅在主窗隐藏时显示，主窗可见时不显示球（本轮无 fade 动画）
+5. 校验工作区位置 → 仅在主窗隐藏时显示，主窗可见时不显示球（不接入出现/消失 fade；闲置缓降按 SET-02 §3.3）
 ```
 
 ### 7.2 失败降级
@@ -193,7 +194,7 @@
 
 - 悬浮球尺寸与闲置透明度由 [SET-02](../08-settings/02-general-and-appearance.md) §3.3 管理；设置卡片只预览示意图，真实球在主窗口隐藏后使用已确认值。
 - `entry_mode` 开关位于 SET-02 §3.1，切换后立即生效（销毁旧入口 → 创建新入口）。
-- `appearance.ball_opacity`、`appearance.ball_size`、`appearance.ball_position` 存于 SQLite `app_settings`；真实球刚显示、悬停或拖动时为 100%，无交互 3 秒后使用已确认闲置透明度。
+- `appearance.ball_opacity`、`appearance.ball_size`、`appearance.ball_position` 存于 SQLite `app_settings`；真实球刚显示、悬停或拖动时为 100%，无交互满 3 秒后用 600ms 缓降至已确认闲置不透明度，交互立即中止缓降并恢复 100%。隐藏恢复时清理旧输入状态并重新计时，见 SET-02 §3.3。
 - 设置页不提供鼠标穿透或重置位置；球位置由拖拽自动保存，在屏幕拓扑变化或旧坐标越界时自动校正。
 
 ---

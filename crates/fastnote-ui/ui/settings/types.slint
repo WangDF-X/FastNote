@@ -1,0 +1,36 @@
+export struct SettingField {
+    text: string,
+    number: int,
+    checked: bool,
+    busy: bool,
+    error: string,
+}
+
+export struct SettingsView {
+    entry: SettingField,
+    close: SettingField,
+    theme: SettingField,
+    density: SettingField,
+    size: SettingField,
+    opacity: SettingField,
+    week: SettingField,
+    sort: SettingField,
+    unscheduled: SettingField,
+    completed: SettingField,
+    later: SettingField,
+    hotkeys: SettingField,
+    appearance-defaults: SettingField,
+    task-defaults: SettingField,
+    global-defaults: SettingField,
+    local-defaults: SettingField,
+    bindings-busy: bool,
+}
+
+export struct ShortcutRow {
+    key: string,
+    label: string,
+    binding: string,
+    status: string,
+    error: string,
+    busy: bool,
+}

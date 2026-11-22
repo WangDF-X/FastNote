@@ -1,5 +1,6 @@
 import { ShellPalette } from "../palette.slint";
 import { ShellFocus } from "../shell-focus.slint";
+import { ShellDensity } from "../density.slint";
 
 /// ARCH-05 §5.1：Primary / Secondary / Danger 按钮，高 32、圆角 6。
 export component ActionButton inherits Rectangle {
@@ -9,7 +10,8 @@ export component ActionButton inherits Rectangle {
     in property <bool> with-icon: false;
     /// 默认不旋转；成对方向按钮可复用同一矢量图标。
     in property <angle> icon-rotation: 0deg;
-    in property <length> text-size: 14px;
+    in property <length> text-size: ShellDensity.body;
+    in property <string> shortcut-hint;
     in property <string> text-family: "";
     in property <color> text-color: ShellPalette.text-primary;
     /// 语义色可只作用于图标，不必改变按钮文字。
@@ -37,8 +39,8 @@ export component ActionButton inherits Rectangle {
     private property <int> focus-tick: ShellFocus.restore-tick;
     private property <bool> keyboard-focused: keyboard.has-focus;
     private property <length> icon-space: root.with-icon ? 22px : 0px;
-    private property <length> content-width: min(root.width - 24px, label-text.preferred-width + root.icon-space);
-    private property <length> content-x: root.left-aligned ? 12px : (root.width - root.content-width) / 2;
+    private property <length> content-width: min(root.width - 2 * ShellDensity.control-inset, label-text.preferred-width + root.icon-space);
+    private property <length> content-x: root.left-aligned ? ShellDensity.control-inset : (root.width - root.content-width) / 2;
 
     changed keyboard-focused => {
         if (keyboard-focused) {
@@ -47,18 +49,19 @@ export component ActionButton inherits Rectangle {
     }
 
     changed focus-tick => {
-        if (root.focus-key != "" && ShellFocus.anchor == root.focus-key) {
+        if (root.enabled && root.focus-key != "" && ShellFocus.anchor == root.focus-key) {
             keyboard.focus();
         }
     }
 
     /// 让外部（如 DialogHost）把键盘焦点移到这个按钮上。
     public function focus-button() {
-        keyboard.focus();
+        if (root.enabled) { keyboard.focus(); }
     }
+    init => { if (root.enabled && root.focus-key != "" && ShellFocus.anchor == root.focus-key) { keyboard.focus(); } }
 
-    height: 32px;
-    width: max(72px, label-text.preferred-width + 32px + root.icon-space);
+    height: ShellDensity.control-height;
+    width: max(72px, label-text.preferred-width + 2 * ShellDensity.control-inset + 8px + root.icon-space);
     border-radius: 6px;
     border-width: filled || root.ghost ? 0px : 1px;
     border-color: ShellPalette.border;
@@ -67,7 +70,7 @@ export component ActionButton inherits Rectangle {
     opacity: enabled ? 1 : 0.45;
     forward-focus: keyboard;
     accessible-role: button;
-    accessible-label: label;
+    accessible-label: label + (root.shortcut-hint != "" ? "，快捷键 " + root.shortcut-hint : "");
     accessible-action-default => {
         if (root.enabled) {
             root.activated();
@@ -116,6 +119,7 @@ export component ActionButton inherits Rectangle {
         width: parent.width; height: parent.height;
         enabled: root.enabled;
         key-pressed(event) => {
+            if (ShellFocus.ime-composing || event.modifiers.control || event.modifiers.alt || event.modifiers.meta) { return reject; }
             if (event.text == "\n" || event.text == " ") {
                 root.activated();
                 return accept;
@@ -126,10 +130,24 @@ export component ActionButton inherits Rectangle {
         mouse-area := TouchArea {
             enabled: root.enabled;
             mouse-cursor: pointer;
+            changed has-hover => {
+                if (self.has-hover && root.shortcut-hint != "") { hint.show(); }
+                else { hint.close(); }
+            }
             clicked => {
                 keyboard.focus();
                 root.activated();
             }
+        }
+    }
+    hint := PopupWindow {
+        x: 0px; y: root.height + 4px;
+        width: max(160px, hint-text.preferred-width + 20px); height: 32px;
+        close-policy: no-auto-close;
+        Rectangle {
+            background: ShellPalette.surface; border-radius: 6px;
+            border-width: 1px; border-color: ShellPalette.border;
+            hint-text := Text { x: 10px; height: parent.height; text: root.shortcut-hint; font-size: ShellDensity.caption; color: ShellPalette.text-primary; vertical-alignment: center; }
         }
     }
 }

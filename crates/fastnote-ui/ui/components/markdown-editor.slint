@@ -1,0 +1,54 @@
+import { TextEdit } from "std-widgets.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { ShellDensity } from "../density.slint";
+import { ShellPalette } from "../palette.slint";
+
+/// 保留原生 TextEdit 的 IME、撤销、选区和剪贴板；应用命令统一向窗口冒泡。
+export component MarkdownEditor inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> focus-key;
+    in property <bool> enabled: true;
+    in property <bool> auto-focus: false;
+    in property <bool> submit-on-primary-enter: false;
+    out property <bool> focused: editor.has-focus;
+    callback edited(string);
+    callback blurred();
+    callback submitted();
+    vertical-stretch: 1;
+    forward-focus: editor;
+    public function focus-input() { if (root.enabled) { editor.focus(); } }
+    private property <int> focus-tick: ShellFocus.restore-tick;
+    changed focus-tick => {
+        if (root.enabled && root.focus-key != "" && ShellFocus.anchor == root.focus-key) { editor.focus(); }
+    }
+    editor := TextEdit {
+        width: parent.width; height: parent.height;
+        text <=> root.text; placeholder-text: root.placeholder;
+        enabled: root.enabled; wrap: word-wrap;
+        font-family: "Microsoft YaHei UI"; font-size: ShellDensity.body;
+        init => {
+            if (root.enabled && (root.auto-focus || (root.focus-key != "" && ShellFocus.anchor == root.focus-key))) { self.focus(); }
+        }
+        edited(value) => { root.edited(value); }
+        key-pressed(event) => {
+            if (ShellFocus.ime-composing) { return reject; }
+            if (root.submit-on-primary-enter && event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !event.modifiers.shift && event.text == Key.Return) { root.submitted(); return accept; }
+            return reject;
+        }
+        changed has-focus => {
+            if (self.has-focus) { ShellFocus.claim(root.focus-key); }
+            else { root.blurred(); }
+        }
+    }
+    Rectangle {
+        x: 4px; y: parent.height - 2px; width: parent.width - 8px; height: 2px;
+        background: ShellPalette.surface; visible: !ShellFocus.show-indicators;
+        accessible-role: none;
+    }
+    Rectangle {
+        border-radius: 6px; border-width: 1px; border-color: ShellPalette.border;
+        background: transparent; visible: !ShellFocus.show-indicators;
+        accessible-role: none;
+    }
+}

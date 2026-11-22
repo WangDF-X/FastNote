@@ -1,0 +1,59 @@
+import { ScrollView } from "std-widgets.slint";
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingsView, ShortcutRow } from "types.slint";
+import { SettingCard } from "card.slint";
+import { ShortcutSettingRow } from "shortcut-row.slint";
+import { VisibilitySwitch } from "visibility-switch.slint";
+import { ActionButton } from "../components/action-button.slint";
+
+export component HotkeySettings inherits Rectangle {
+    in property <SettingsView> view;
+    in property <[ShortcutRow]> global-rows;
+    in property <[ShortcutRow]> navigation-rows;
+    in property <[ShortcutRow]> operation-rows;
+    in property <bool> enabled;
+    in property <bool> all-failed;
+    in-out property <length> scroll-y;
+    callback action(string);
+    scroll := ScrollView {
+        content-y <=> root.scroll-y;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, body.preferred-height);
+        body := VerticalLayout {
+            padding: ShellDensity.page-inset; spacing: 16px;
+            Text { text: "快捷键"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
+            Text { text: "点击编辑后录入组合，确认才替换；全局与应用内组合不能重复。"; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+            if root.all-failed: SettingCard { title: "全局快捷键均不可用"; description: "应用仍可使用；请逐项修改或重试，不能据此推断占用者。"; }
+            SettingCard {
+                title: "全局快捷键"; description: "跨应用可用，提供唤起、新建任务、新建小记和新建日记四项。";
+                error: root.view.hotkeys.error; busy: root.view.hotkeys.busy;
+                VisibilitySwitch {
+                    label: "启用全局快捷键"; description: "关闭只注销组合，保留绑定；关闭时仍可编辑。";
+                    checked: root.view.hotkeys.checked; enabled: root.enabled && !root.view.hotkeys.busy;
+                    focus-key: "settings:hotkeys:enabled";
+                    toggled(value) => { root.action("settings:hotkeys:enabled:" + (value ? "true" : "false")); }
+                }
+                for row in root.global-rows: ShortcutSettingRow { data: row; enabled: root.enabled; global: true; action(value) => { root.action(value); } }
+                if root.view.global-defaults.error != "": Text { text: root.view.global-defaults.error; wrap: word-wrap; color: ShellPalette.danger; font-size: ShellDensity.caption; }
+                HorizontalLayout {
+                    ActionButton { label: "恢复全局默认"; enabled: root.enabled && !root.view.global-defaults.busy; focus-key: "settings:defaults:global"; activated => { root.action("settings:defaults:global"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            SettingCard {
+                title: "应用内快捷键";
+                Text { text: "导航"; font-size: ShellDensity.body; font-weight: 600; color: ShellPalette.text-secondary; }
+                for row in root.navigation-rows: ShortcutSettingRow { data: row; enabled: root.enabled; action(value) => { root.action(value); } }
+                Text { text: "操作"; font-size: ShellDensity.body; font-weight: 600; color: ShellPalette.text-secondary; }
+                for row in root.operation-rows: ShortcutSettingRow { data: row; enabled: root.enabled; action(value) => { root.action(value); } }
+                if root.view.local-defaults.error != "": Text { text: root.view.local-defaults.error; wrap: word-wrap; color: ShellPalette.danger; font-size: ShellDensity.caption; }
+                HorizontalLayout {
+                    ActionButton { label: "恢复应用内默认"; enabled: root.enabled && !root.view.local-defaults.busy; focus-key: "settings:defaults:local"; activated => { root.action("settings:defaults:local"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+}

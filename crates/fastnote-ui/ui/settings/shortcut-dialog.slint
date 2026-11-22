@@ -1,0 +1,68 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { ActionButton } from "../components/action-button.slint";
+
+export component ShortcutDialog inherits Rectangle {
+    in property <string> label;
+    in property <string> current;
+    in property <string> draft;
+    in property <string> error;
+    in property <bool> valid;
+    callback captured(string, bool, bool, bool, bool);
+    callback confirmed();
+    callback cancelled();
+    background: ShellPalette.overlay;
+    TouchArea { }
+    function move-focus(backward: bool) {
+        // 读取真实焦点，鼠标和键盘共享同一个顺序；禁用确认时跳过它。
+        if (cancel.focused) {
+            if (!backward && root.valid) { confirm.focus-button(); } else { capture.focus(); }
+        } else if (confirm.focused) {
+            if (backward) { cancel.focus-button(); } else { capture.focus(); }
+        } else {
+            if (backward && root.valid) { confirm.focus-button(); } else { cancel.focus-button(); }
+        }
+    }
+    keys := FocusScope {
+        width: parent.width; height: parent.height;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (ShellFocus.ime-composing) { return reject; }
+            if (event.text == Key.Control || event.text == Key.ControlR || event.text == Key.Shift || event.text == Key.ShiftR || event.text == Key.Alt || event.text == Key.AltGr || event.text == Key.Meta || event.text == Key.MetaR) { return accept; }
+            if (event.text == Key.Escape) { root.cancelled(); return accept; }
+            if ((event.text == Key.Tab || event.text == "\u{19}") && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta) { root.move-focus(event.modifiers.shift || event.text == "\u{19}"); return accept; }
+            if (event.text == Key.Return && event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !event.modifiers.shift) { if (root.valid) { root.confirmed(); } return accept; }
+            if (event.text == Key.Return && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta) { if (root.valid) { confirm.focus-button(); } return accept; }
+            root.captured(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
+            return accept;
+        }
+        Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: min(480px, parent.width - 32px); height: body.preferred-height;
+            border-radius: 12px; background: ShellPalette.surface;
+            body := VerticalLayout {
+                padding: ShellDensity.page-inset; spacing: 16px;
+                Text { text: "修改快捷键"; font-size: 18px; font-weight: 600; color: ShellPalette.text-primary; }
+                Text { text: "功能：" + root.label + "\n当前：" + root.current; wrap: word-wrap; font-size: ShellDensity.body; color: ShellPalette.text-secondary; }
+                capture := FocusScope {
+                    height: 64px;
+                    accessible-role: text; accessible-label: "请输入新组合，仅更新草稿，确认后才保存";
+                    init => { self.focus(); }
+                    Rectangle {
+                        background: ShellPalette.subtle; border-radius: 8px;
+                        Text { x: 16px; y: 8px; width: parent.width - 32px; height: parent.height - 16px; text: root.draft == "" ? "在这里按下新组合…" : root.draft; wrap: word-wrap; color: ShellPalette.text-primary; font-size: ShellDensity.body; vertical-alignment: center; }
+                        TouchArea { clicked => { capture.focus(); } }
+                    }
+                }
+                if root.error != "": Text { text: root.error; wrap: word-wrap; color: ShellPalette.danger; font-size: ShellDensity.caption; }
+                Text { text: "Esc 取消。单项清除请使用列表中的“清除”按钮。"; wrap: word-wrap; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    cancel := ActionButton { label: "取消"; activated => { root.cancelled(); } }
+                    confirm := ActionButton { label: "确认"; primary: true; enabled: root.valid; activated => { root.confirmed(); } }
+                }
+            }
+        }
+    }
+}

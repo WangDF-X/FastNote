@@ -1,4 +1,7 @@
-import { ScrollView, TextEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+import { ShellDensity } from "../density.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { MarkdownEditor } from "../components/markdown-editor.slint";
 import { ShellPalette } from "../palette.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { NotePreviewBlock } from "../components/markdown-preview.slint";
@@ -20,6 +23,11 @@ export component JournalPage inherits Rectangle {
     in property <string> save-label;
     in property <string> error;
     in property <bool> preview-mode: false;
+    in-out property <length> scroll-y;
+    in-out property <length> preview-scroll-y;
+    in property <string> toggle-shortcut;
+    in property <string> new-shortcut;
+    in property <string> save-shortcut;
     in property <[NotePreviewBlock]> preview-blocks;
     in property <[JournalAttachmentView]> attachments;
     in property <string> image-usage;
@@ -63,11 +71,11 @@ export component JournalPage inherits Rectangle {
     changed editing => { if (!root.editing) { root.delete-image-id = ""; } }
 
     if !root.editing: VerticalLayout {
-        padding: 12px;
+        padding: ShellDensity.page-inset;
         spacing: 10px;
 
         HorizontalLayout {
-            height: 40px;
+            height: ShellDensity.list-row-height;
             spacing: 8px;
             cross-axis-alignment: center;
             HorizontalLayout {
@@ -110,10 +118,11 @@ export component JournalPage inherits Rectangle {
                 cross-axis-alignment: center;
                 spacing: 8px;
                 toggle := FocusScope {
-                    width: 88px; height: 34px;
+                    width: 88px; height: ShellDensity.control-height + 2px;
                     accessible-role: button;
                     accessible-label: root.week-mode ? "切换到月视图" : "切换到周视图";
                     key-pressed(event) => {
+                        if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
                         if (event.text == Key.Return || event.text == " ") {
                             root.view-mode(root.week-mode ? 0 : 1);
                             return accept;
@@ -130,7 +139,7 @@ export component JournalPage inherits Rectangle {
                             width: parent.width;
                             height: parent.height;
                             text: root.week-mode ? "月视图" : "周视图";
-                            font-size: 14px;
+                            font-size: ShellDensity.body;
                             color: ShellPalette.text-primary;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -139,7 +148,7 @@ export component JournalPage inherits Rectangle {
                             clicked => { toggle.focus(); root.view-mode(root.week-mode ? 0 : 1); }
                         }
                     }
-                    if toggle.has-focus: Rectangle {
+                    if ShellFocus.show-indicators && toggle.has-focus: Rectangle {
                         x: -3px; y: -3px;
                         width: parent.width + 6px; height: parent.height + 6px;
                         border-radius: 9px;
@@ -149,7 +158,7 @@ export component JournalPage inherits Rectangle {
                     }
                 }
                 ActionButton {
-                    label: "今天"; width: 64px; text-size: 13px;
+                    label: "今天"; width: 64px; text-size: ShellDensity.body;
                     accent-hover: true;
                     activated => { root.today(); }
                 }
@@ -167,16 +176,17 @@ export component JournalPage inherits Rectangle {
             }
             Text {
                 text: "这个月还没有日记 — 写下今天的进展吧";
-                font-size: 14px; color: ShellPalette.text-secondary;
+                font-size: ShellDensity.body; color: ShellPalette.text-secondary;
                 horizontal-alignment: center;
             }
             HorizontalLayout {
                 alignment: center;
-                ActionButton { label: "开始写"; primary: true; activated => { root.new-today(); } }
+                ActionButton { label: "开始写"; primary: true; shortcut-hint: root.new-shortcut; activated => { root.new-today(); } }
             }
         }
 
         if !root.empty: ScrollView {
+            content-y <=> root.scroll-y;
             vertical-stretch: 1;
             content-width: self.visible-width;
             content-height: list.preferred-height;
@@ -188,16 +198,17 @@ export component JournalPage inherits Rectangle {
                     spacing: 2px;
                     if row.group != "": Text {
                         text: row.group;
-                        font-size: 12px; font-weight: 600;
+                        font-size: ShellDensity.caption; font-weight: 600;
                         color: ShellPalette.text-tertiary;
                         height: 26px; vertical-alignment: bottom;
                     }
                     row-focus := FocusScope {
-                        height: root.week-mode ? 76px : 64px;
+                        height: (root.week-mode ? 76px : 64px) - (ShellDensity.compact ? 8px : 0px);
                         enabled: row.openable;
                         accessible-role: button;
                         accessible-label: row.axis + " " + row.excerpt + " " + row.image-count + (row.openable ? "" : "，不可编辑");
                         key-pressed(event) => {
+                            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
                             if (event.text == Key.Return || event.text == " ") {
                                 root.open(row.date);
                                 return accept;
@@ -213,9 +224,9 @@ export component JournalPage inherits Rectangle {
                                 ? ShellPalette.selected
                                 : row.openable ? ShellPalette.surface : ShellPalette.canvas;
                             HorizontalLayout {
-                                padding-left: root.week-mode ? 18px : 14px;
-                                padding-right: root.week-mode ? 18px : 14px;
-                                spacing: root.week-mode ? 14px : 12px;
+                                padding-left: (root.week-mode ? 18px : 14px) - (ShellDensity.compact ? 2px : 0px);
+                                padding-right: (root.week-mode ? 18px : 14px) - (ShellDensity.compact ? 2px : 0px);
+                                spacing: ShellDensity.control-inset + (root.week-mode ? 2px : 0px);
                                 cross-axis-alignment: center;
                                 VerticalLayout {
                                     width: root.week-mode ? 58px : 44px;
@@ -230,14 +241,14 @@ export component JournalPage inherits Rectangle {
                                     }
                                     Text {
                                         text: row.caption;
-                                        font-size: root.week-mode ? 11px : 12px;
+                                        font-size: ShellDensity.caption;
                                         color: row.placeholder ? ShellPalette.text-tertiary : ShellPalette.text-secondary;
                                         horizontal-alignment: center;
                                     }
                                 }
                                 Text {
                                     text: row.excerpt;
-                                    font-size: root.week-mode ? 15px : 14px;
+                                    font-size: ShellDensity.body + (root.week-mode ? 1px : 0px);
                                     color: row.placeholder
                                         ? (row.is-today ? ShellPalette.accent : ShellPalette.text-tertiary)
                                         : ShellPalette.text-primary;
@@ -253,7 +264,7 @@ export component JournalPage inherits Rectangle {
                                     Text {
                                         text: row.image-count;
                                         color: ShellPalette.success;
-                                        font-size: 12px;
+                                        font-size: ShellDensity.caption;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
                                     }
@@ -262,7 +273,7 @@ export component JournalPage inherits Rectangle {
                                     text: row.time;
                                     width: 150px;
                                     horizontal-alignment: right;
-                                    font-size: root.week-mode ? 12px : 12px;
+                                    font-size: ShellDensity.caption;
                                     color: ShellPalette.text-tertiary;
                                     vertical-alignment: center;
                                 }
@@ -279,7 +290,7 @@ export component JournalPage inherits Rectangle {
 
         if root.has-today && !root.empty: HorizontalLayout {
             ActionButton {
-                label: "＋ 新建今日"; primary: true;
+                label: "＋ 新建今日"; primary: true; shortcut-hint: root.new-shortcut;
                 activated => { root.new-today(); }
             }
             Rectangle { horizontal-stretch: 1; }
@@ -287,11 +298,11 @@ export component JournalPage inherits Rectangle {
     }
 
     if root.editing: VerticalLayout {
-        padding: 12px;
+        padding: ShellDensity.page-inset;
         spacing: 8px;
 
         HorizontalLayout {
-            height: 34px;
+            height: ShellDensity.control-height + 2px;
             spacing: 10px;
             ActionButton {
                 label: "返回"; ghost: true; with-icon: true;
@@ -307,16 +318,18 @@ export component JournalPage inherits Rectangle {
                 overflow: elide;
             }
             modes := Rectangle {
-                width: 68px; height: 32px; border-radius: 7px; background: ShellPalette.subtle;
+                width: 68px; height: ShellDensity.note-row-height + 2px; border-radius: 7px; background: ShellPalette.subtle;
                 HorizontalLayout {
                     padding: 1px; spacing: 2px;
                     NoteModeButton {
                         label: "编辑"; icon: @image-url("../../../../ui/icons/note-edit.svg");
+                        shortcut-hint: root.toggle-shortcut;
                         selected: !root.preview-mode;
                         activated => { if (root.preview-mode) { root.toggle-preview(); } }
                     }
                     NoteModeButton {
                         label: "预览"; icon: @image-url("../../../../ui/icons/note-preview.svg");
+                        shortcut-hint: root.toggle-shortcut;
                         selected: root.preview-mode;
                         activated => { if (!root.preview-mode) { root.toggle-preview(); } }
                     }
@@ -332,7 +345,7 @@ export component JournalPage inherits Rectangle {
             border-radius: 10px;
 
             VerticalLayout {
-                padding: 14px;
+                padding: ShellDensity.card-inset;
                 spacing: 8px;
 
                 if root.error != "": HorizontalLayout {
@@ -345,24 +358,17 @@ export component JournalPage inherits Rectangle {
                     ActionButton { label: "重试"; activated => { root.retry(); } }
                 }
 
-                if !root.preview-mode: editor := TextEdit {
+                if !root.preview-mode: MarkdownEditor {
                     vertical-stretch: 1;
                     text <=> root.content;
-                    placeholder-text: "今天的进展与感受…";
-                    wrap: word-wrap;
+                    placeholder: "今天的进展与感受…";
+                    focus-key: "journal:content"; auto-focus: true;
                     edited(value) => { root.edited(value); }
-                    init => { self.focus(); }
-                    changed has-focus => { if (!self.has-focus) { root.flush(); } }
-                    key-pressed(event) => {
-                        if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "s" || event.text == "S")) {
-                            root.flush();
-                            return accept;
-                        }
-                        return reject;
-                    }
+                    blurred => { root.flush(); }
                 }
 
                 if root.preview-mode: ScrollView {
+                    content-y <=> root.preview-scroll-y;
                     vertical-stretch: 1;
                     content-width: self.visible-width;
                     content-height: preview.preferred-height;
@@ -382,7 +388,7 @@ export component JournalPage inherits Rectangle {
                                         default-color: ShellPalette.text-primary;
                                         link-color: ShellPalette.accent;
                                         link-clicked(url) => { root.open-link(url); }
-                                        default-font-size: block.kind == 1 ? 26px : block.kind == 2 ? 23px : block.kind == 3 ? 20px : block.kind == 4 ? 18px : block.kind == 5 ? 16px : block.kind == 6 ? 15px : 14px;
+                                            default-font-size: block.kind == 1 ? 26px : block.kind == 2 ? 23px : block.kind == 3 ? 20px : block.kind == 4 ? 18px : block.kind == 5 ? 16px : block.kind == 6 ? 15px : ShellDensity.body;
                                         default-font-family: block.kind == 7 ? "Consolas" : block.kind >= 1 && block.kind <= 6 ? "SimHei" : "Microsoft YaHei UI";
                                     }
                                 }
@@ -401,7 +407,7 @@ export component JournalPage inherits Rectangle {
                 spacing: 8px;
                 Text {
                     text: root.pending-image-label;
-                    font-size: 12px;
+                    font-size: ShellDensity.caption;
                     color: ShellPalette.warning;
                     vertical-alignment: center;
                 }
@@ -441,6 +447,7 @@ export component JournalPage inherits Rectangle {
                         border-radius: 6px;
                         thumb-focus := FocusScope {
                             key-pressed(event) => {
+                                if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
                                 if (event.text == Key.Return || event.text == " ") {
                                     root.viewer-open(item.index);
                                     return accept;
@@ -517,7 +524,7 @@ export component JournalPage inherits Rectangle {
             }
             Text {
                 text: root.save-label;
-                font-size: 12px; font-weight: 500;
+                font-size: ShellDensity.caption; font-weight: 500;
                 color: root.error != "" || root.save-label == "未保存"
                     ? ShellPalette.danger
                     : root.save-label != "" && root.save-label.starts-with("已保存")
@@ -527,8 +534,10 @@ export component JournalPage inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
             Text {
-                text: "Ctrl+S 保存 · Ctrl+/ 切换预览";
-                font-size: 11px; color: ShellPalette.text-tertiary;
+                text: (root.save-shortcut == "" ? "" : root.save-shortcut + " 保存")
+                    + (root.save-shortcut != "" && root.toggle-shortcut != "" ? " · " : "")
+                    + (root.toggle-shortcut == "" ? "" : root.toggle-shortcut + " 切换预览");
+                font-size: ShellDensity.caption; color: ShellPalette.text-tertiary;
                 vertical-alignment: center;
             }
         }
@@ -547,7 +556,7 @@ export component JournalPage inherits Rectangle {
             border-width: 1px;
             border-color: ShellPalette.border;
             VerticalLayout {
-                padding: 20px;
+                padding: ShellDensity.page-inset - 4px;
                 spacing: 12px;
                 Text { text: "删除这张图片？"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
                 Text { text: "删除后无法恢复；若这是最后一张且正文为空，该日日记也会被删除。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
@@ -586,7 +595,7 @@ export component JournalPage inherits Rectangle {
                 Text {
                     text: root.viewer-title;
                     color: #FFFFFF;
-                    font-size: 14px;
+                    font-size: ShellDensity.body;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                     overflow: elide;
@@ -601,7 +610,7 @@ export component JournalPage inherits Rectangle {
         if root.viewer-loading: Text {
             text: "正在加载图片…";
             color: #FFFFFF;
-            font-size: 13px;
+            font-size: ShellDensity.body;
             horizontal-alignment: center;
             vertical-alignment: center;
             width: parent.width;
@@ -660,7 +669,7 @@ export component JournalPage inherits Rectangle {
                 border-width: 1px;
                 border-color: ShellPalette.border;
                 VerticalLayout {
-                    padding: 20px;
+                    padding: ShellDensity.page-inset - 4px;
                     spacing: 12px;
                     Text { text: "删除这张图片？"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
                     Text { text: "删除后无法恢复；若这是最后一张且正文为空，该日日记也会被删除。"; color: ShellPalette.text-secondary; wrap: word-wrap; }

@@ -1,0 +1,99 @@
+import { MarkdownEditor } from "../components/markdown-editor.slint";
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { ActionButton } from "../components/action-button.slint";
+
+component CaptureCloseDialog inherits Rectangle {
+    callback action(string);
+    background: ShellPalette.overlay;
+    TouchArea { }
+    keys := FocusScope {
+        width: parent.width; height: parent.height;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (ShellFocus.ime-composing) { return reject; }
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !event.modifiers.shift && event.text == Key.Return) { root.action("save"); return accept; }
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
+            if (event.text == Key.Escape) { root.action("cancel-close"); return accept; }
+            if (event.text == Key.Tab || event.text == "\u{19}") {
+                let backward = event.modifiers.shift || event.text == "\u{19}";
+                if (cancel.focused) { if (backward) { save-close.focus-button(); } else { discard-close.focus-button(); } }
+                else if (discard-close.focused) { if (backward) { cancel.focus-button(); } else { save-close.focus-button(); } }
+                else { if (backward) { discard-close.focus-button(); } else { cancel.focus-button(); } }
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: min(420px, parent.width - 24px); height: confirmation.preferred-height;
+            border-radius: 10px; background: ShellPalette.surface;
+            confirmation := VerticalLayout {
+                padding: ShellDensity.card-inset; spacing: 12px;
+                Text { text: "保存这条小记？"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
+                Text { text: "保存到根目录并自动命名，或明确丢弃；取消继续编辑。"; wrap: word-wrap; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    cancel := ActionButton { label: "取消"; init => { self.focus-button(); } activated => { root.action("cancel-close"); } }
+                    discard-close := ActionButton { label: "丢弃"; activated => { root.action("discard"); } }
+                    save-close := ActionButton { label: "保存并关闭"; primary: true; activated => { root.action("save"); } }
+                }
+            }
+        }
+    }
+}
+
+/// NOTE-02：独立、非模态、按需创建；只输入正文，保存成功后关闭。
+export component QuickCaptureWindow inherits Window {
+    title: "FastNote - 快速捕获";
+    icon: ShellPalette.brand-icon;
+    preferred-width: 480px; preferred-height: 320px;
+    min-width: 360px; min-height: 240px;
+    always-on-top: true;
+    default-font-family: "Microsoft YaHei UI";
+    default-font-size: ShellDensity.body;
+    background: ShellPalette.surface;
+    in-out property <string> content;
+    in-out property <bool> ime-composing <=> ShellFocus.ime-composing;
+    in property <bool> busy;
+    in property <bool> saved;
+    in property <string> error;
+    in property <int> count;
+    in property <string> save-hint;
+    in property <bool> confirm-close;
+    callback edited(string);
+    callback action(string);
+    callback resolve-shortcut(string, bool, bool, bool, bool) -> string;
+    public function focus-editor() { if (!root.busy && !root.saved && !root.confirm-close) { editor.focus-input(); } }
+    keys := FocusScope {
+        width: parent.width; height: parent.height;
+        key-pressed(event) => {
+            if (root.ime-composing || root.busy) { return reject; }
+            if (root.confirm-close) { return reject; }
+            if (ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta) && event.text == Key.Escape) { root.action("close"); return accept; }
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && !event.modifiers.meta && event.text == Key.Return) { root.action("save"); return accept; }
+            if (root.resolve-shortcut(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta) == "shortcuts.save_current") { root.action("save"); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            padding: ShellDensity.card-inset; spacing: 10px;
+            editor := MarkdownEditor {
+                vertical-stretch: 1; enabled: !root.busy && !root.saved && !root.confirm-close;
+                text <=> root.content; placeholder: "快速记下想法…";
+                auto-focus: true; focus-key: "capture:content"; submit-on-primary-enter: true;
+                edited(value) => { root.edited(value); }
+                submitted => { root.action("save"); }
+            }
+            if root.error != "": Text { text: root.error; color: ShellPalette.danger; wrap: word-wrap; font-size: ShellDensity.caption; }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: root.saved ? "已保存" : root.busy ? "正在保存…" : root.count + " / 20000"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                ActionButton { label: root.saved ? "关闭" : "保存"; primary: true; shortcut-hint: root.saved ? "" : root.save-hint; enabled: !root.busy && !root.confirm-close; activated => { root.action("save"); } }
+                if !root.saved: ActionButton { label: "丢弃"; enabled: !root.busy && !root.confirm-close; activated => { root.action("discard"); } }
+            }
+        }
+        if root.confirm-close: CaptureCloseDialog { action(kind) => { root.action(kind); } }
+    }
+}

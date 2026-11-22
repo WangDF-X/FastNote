@@ -1,5 +1,6 @@
 import { ShellPalette } from "../palette.slint";
 import { ShellFocus } from "../shell-focus.slint";
+import { ShellDensity } from "../density.slint";
 
 export component ShellControl inherits Rectangle {
     in property <string> label;
@@ -9,6 +10,8 @@ export component ShellControl inherits Rectangle {
     in property <bool> enabled: true;
     /// 焦点锚点标识，用于对话框关闭后精确恢复焦点；空字符串表示不参与。
     in property <string> focus-key: "";
+    /// 仅供无障碍描述使用；侧栏不弹出会覆盖相邻导航项的悬浮提示。
+    in property <string> shortcut-hint;
     callback activated();
 
     private property <length> icon-size: navigation ? 18px : 16px;
@@ -23,12 +26,12 @@ export component ShellControl inherits Rectangle {
     }
 
     changed focus-tick => {
-        if (root.focus-key != "" && ShellFocus.anchor == root.focus-key) {
+        if (root.enabled && root.focus-key != "" && ShellFocus.anchor == root.focus-key) {
             keyboard.focus();
         }
     }
 
-    height: navigation ? 40px : 32px;
+    height: navigation ? ShellDensity.list-row-height : ShellDensity.control-height;
     border-radius: navigation ? 8px : 6px;
     border-width: navigation ? 0px : 1px;
     border-color: ShellPalette.border;
@@ -36,7 +39,7 @@ export component ShellControl inherits Rectangle {
     opacity: enabled ? 1 : 0.45;
     forward-focus: keyboard;
     accessible-role: button;
-    accessible-label: selected && navigation ? label + "，当前页面" : label;
+    accessible-label: (selected && navigation ? label + "，当前页面" : label) + (root.shortcut-hint != "" ? "，快捷键 " + root.shortcut-hint : "");
     accessible-action-default => {
         if (root.enabled) {
             root.activated();
@@ -45,7 +48,7 @@ export component ShellControl inherits Rectangle {
 
     if root.navigation && root.selected: Rectangle {
         x: 0px;
-        y: 12px;
+        y: (parent.height - self.height) / 2;
         width: 3px;
         height: 16px;
         border-radius: 2px;
@@ -69,7 +72,7 @@ export component ShellControl inherits Rectangle {
         height: 20px;
         text: root.label;
         color: root.foreground;
-        font-size: 14px;
+        font-size: ShellDensity.body;
         font-weight: root.selected ? 600 : root.navigation ? 400 : 500;
         vertical-alignment: center;
         accessible-role: none;
@@ -88,8 +91,10 @@ export component ShellControl inherits Rectangle {
     }
 
     keyboard := FocusScope {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
         enabled: root.enabled;
         key-pressed(event) => {
+            if (ShellFocus.ime-composing || event.modifiers.control || event.modifiers.alt || event.modifiers.meta) { return reject; }
             if (event.text == "\n" || event.text == " ") {
                 root.activated();
                 return accept;
@@ -98,6 +103,7 @@ export component ShellControl inherits Rectangle {
         }
 
         mouse-area := TouchArea {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
             enabled: root.enabled;
             mouse-cursor: pointer;
             clicked => {

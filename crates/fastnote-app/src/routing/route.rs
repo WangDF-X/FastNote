@@ -78,7 +78,7 @@ impl PlanTab {
     }
 }
 
-/// SET-01 §3.1–3.2：四个主分组与三个数据管理子页。
+/// SET-01 §3.1–3.2：五个主分组，其中数据管理承载三个子页。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum SettingsSection {
     #[default]
@@ -105,7 +105,8 @@ impl SettingsSection {
         }
     }
 
-    fn value(self) -> &'static str {
+    /// 既有路由参数值，也用于进程内设置滚动位置的索引。
+    pub(crate) fn value(self) -> &'static str {
         match self {
             Self::General => "general",
             Self::Hotkeys => "hotkeys",
@@ -120,7 +121,7 @@ impl SettingsSection {
     fn label(self) -> &'static str {
         match self {
             Self::General => "通用与外观",
-            Self::Hotkeys => "全局快捷键",
+            Self::Hotkeys => "快捷键",
             Self::TaskPreferences => "任务偏好",
             Self::About => "关于",
             Self::Storage => "存储位置",

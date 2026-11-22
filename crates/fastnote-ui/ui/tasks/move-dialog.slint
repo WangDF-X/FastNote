@@ -3,6 +3,7 @@ import { ShellPalette } from "../palette.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { TaskSelect } from "task-select.slint";
 import { TaskStyle } from "task-style.slint";
+import { ShellFocus } from "../shell-focus.slint";
 
 /// 一行「标签 + 选择器 + 精简提示」。
 component MoveField inherits VerticalLayout {
@@ -48,12 +49,15 @@ export component MoveTaskDialog inherits Rectangle {
     callback confirmed();
     callback detach-confirmed();
     callback cancelled();
+    public function focus-dialog() { keys.focus(); }
 
     background: ShellPalette.overlay;
     forward-focus: keys;
     TouchArea { clicked => { if (!root.busy) { root.cancelled(); } } }
     keys := FocusScope {
         key-pressed(event) => {
+            if (ShellFocus.ime-composing) { return reject; }
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.Escape && !root.busy) { root.cancelled(); return accept; }
             return reject;
         }

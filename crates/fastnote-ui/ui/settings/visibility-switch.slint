@@ -63,6 +63,7 @@ export component VisibilitySwitch inherits Rectangle {
         width: parent.width; height: parent.height;
         enabled: root.enabled;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (!event.modifiers.control && !event.modifiers.alt && (event.text == Key.Return || event.text == " ")) {
                 root.activate(); return accept;
             }

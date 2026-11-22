@@ -132,6 +132,10 @@ impl Runtime {
                 let window = ui.shell.component();
                 if window.get_board_modal_open() {
                     Some("请先保存或取消计划板中的操作。")
+                } else if window.get_calendar_create_open() || window.get_calendar_create_busy() {
+                    Some("请先保存或取消日历的新建任务。")
+                } else if !window.get_calendar_quick_title().is_empty() {
+                    Some("日历快速添加中有未提交输入，请先添加或按 Esc 清空。")
                 } else if window.get_task_picker_open() {
                     Some("请先确认或取消日期选择。")
                 } else if !window.get_task_quick_title().is_empty() {
@@ -155,9 +159,11 @@ impl Runtime {
         command: &str,
         outcome: DialogOutcome,
     ) {
+        self.setting_dialog_resolved(command, outcome);
         if outcome != DialogOutcome::Cancelled {
             return;
         }
+        self.focus_task_when_today.set(false);
         self.tasks.borrow_mut().cancel_confirmation(command);
         if command.starts_with("task:status-confirm:") && self.board_page_visible() {
             self.paint_board();

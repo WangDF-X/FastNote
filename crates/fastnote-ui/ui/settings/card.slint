@@ -1,0 +1,26 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+
+export component SettingCard inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <string> error;
+    in property <bool> busy;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    preferred-height: body.preferred-height;
+    min-height: body.preferred-height;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: ShellPalette.border;
+    background: ShellPalette.surface;
+    body := VerticalLayout {
+        padding: ShellDensity.card-inset;
+        spacing: 10px;
+        Text { text: root.title; font-size: 15px; font-weight: 600; color: ShellPalette.text-primary; }
+        if root.description != "": Text { text: root.description; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+        @children
+        if root.error != "": Text { text: root.error; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.danger; }
+        if root.busy: Text { text: "正在保存…"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+    }
+}

@@ -2,26 +2,35 @@ import { ScrollView } from "std-widgets.slint";
 import { ShellControl } from "../components/shell-control.slint";
 import { ShellPalette } from "../palette.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { ErrorState } from "../components/error-state.slint";
+import { PageSkeleton } from "../components/page-skeleton.slint";
+import { ShellDensity } from "../density.slint";
 
 struct SettingsPage { key: string, label: string, icon: image }
+struct DataPage { key: string, label: string }
 
 /// SET-01：导航只发出既有分组键，实际路由与返回来源由应用层持有。
 export component SettingsWorkspace inherits Rectangle {
     in property <string> section;
     in property <bool> enabled: true;
+    in property <int> state;
+    in property <string> error-message;
+    in property <string> error-log-id;
+    callback retry();
     callback selected(string);
     horizontal-stretch: 1;
     vertical-stretch: 1;
     background: transparent;
     private property <[SettingsPage]> pages: [
         { key: "general", label: "通用与外观", icon: @image-url("../../../../ui/icons/settings.svg") },
-        { key: "hotkeys", label: "全局快捷键", icon: @image-url("../../../../ui/icons/keyboard.svg") },
+        { key: "hotkeys", label: "快捷键", icon: @image-url("../../../../ui/icons/keyboard.svg") },
         { key: "task-preferences", label: "任务偏好", icon: @image-url("../../../../ui/icons/today.svg") },
+        { key: "data", label: "数据管理", icon: @image-url("../../../../ui/icons/notes.svg") },
         { key: "about", label: "关于", icon: @image-url("../../../../ui/icons/info.svg") },
-        { key: "storage", label: "存储位置", icon: @image-url("../../../../ui/icons/notes.svg") },
-        { key: "backup", label: "备份与恢复", icon: @image-url("../../../../ui/icons/refresh.svg") },
-        { key: "import-export", label: "导入导出", icon: @image-url("../../../../ui/icons/plan.svg") },
     ];
+    private property <bool> data-section: root.section == "storage" || root.section == "backup" || root.section == "import-export";
+    private property <[DataPage]> data-pages: [{ key: "storage", label: "存储位置" }, { key: "backup", label: "备份与恢复" }, { key: "import-export", label: "导入导出" }];
     HorizontalLayout {
         padding: 0px; spacing: 0px;
         navigation := ScrollView {
@@ -31,12 +40,12 @@ export component SettingsWorkspace inherits Rectangle {
             content-height: max(self.visible-height, links.preferred-height);
             links := VerticalLayout {
                 width: navigation.visible-width;
-                padding: 16px; spacing: 8px;
+                padding: ShellDensity.card-inset; spacing: 8px;
                 Text { text: "设置"; font-size: TaskStyle.heading; font-family: TaskStyle.font-family; font-weight: 600; color: ShellPalette.text-primary; }
                 for page in root.pages: ShellControl {
                     navigation: true;
                     label: page.label; icon: page.icon;
-                    selected: root.section == page.key;
+                    selected: root.section == page.key || (page.key == "data" && root.data-section);
                     enabled: root.enabled;
                     focus-key: "settings:section:" + page.key;
                     activated => { root.selected(page.key); }
@@ -47,7 +56,24 @@ export component SettingsWorkspace inherits Rectangle {
         Rectangle { width: 1px; background: ShellPalette.border; }
         Rectangle {
             horizontal-stretch: 1;
-            VerticalLayout { padding: 0px; spacing: 0px; @children }
+            VerticalLayout {
+                padding: 0px; spacing: 0px;
+                if root.data-section: HorizontalLayout {
+                    padding: ShellDensity.card-inset; spacing: 8px;
+                    for item in root.data-pages: ActionButton {
+                        label: item.label; primary: root.section == item.key; enabled: root.enabled;
+                        focus-key: "settings:data:" + item.key;
+                        activated => { root.selected(item.key); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    VerticalLayout { visible: root.state == 1; @children }
+                    if root.state == 0: PageSkeleton { width: parent.width; height: parent.height; accessible-role: text; accessible-label: "正在读取设置"; }
+                    if root.state == 2: ErrorState { width: parent.width; height: parent.height; title: "无法读取设置"; message: root.error-message; log-id: root.error-log-id; retry-focus-key: "settings-retry"; retry => { root.retry(); } }
+                }
+            }
         }
     }
 }

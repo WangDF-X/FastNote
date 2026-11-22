@@ -42,7 +42,11 @@ fn test_drawer_and_text_fields_have_explicit_nonzero_geometry() {
         .lines()
         .any(|line| line.trim() == "alignment: center;"));
     let field = include_str!("../../ui/tasks/task-field.slint");
-    assert!(field.contains("min-height: root.multiline ? 200px : 36px;"));
+    assert!(field.contains("min-height: root.multiline ? 200px : TaskStyle.input-height;"));
+    let style = include_str!("../../ui/tasks/task-style.slint");
+    for compact in [false, true] {
+        assert!(crate::size_contract::pixels(style, "input-height", compact) >= 32);
+    }
     assert!(field.contains("horizontal-stretch: 1;"));
     assert!(field.contains("preferred-width: 200px;"));
 }

@@ -6,6 +6,7 @@ export component ErrorState inherits Rectangle {
     in property <string> title;
     in property <string> message;
     in property <string> log-id;
+    in property <string> retry-focus-key: "error-retry";
     callback retry();
 
     background: transparent;
@@ -57,7 +58,7 @@ export component ErrorState inherits Rectangle {
 
                 ActionButton {
                     label: "重试";
-                    focus-key: "error-retry";
+                    focus-key: root.retry-focus-key;
                     activated => {
                         root.retry();
                     }

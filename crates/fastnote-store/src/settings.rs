@@ -1,13 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use fastnote_core::{
-    derive::calendar::WeekStart, BallPosition, CloseBehavior, DateTime, DesktopSetting,
-    DesktopSettings, EntryMode, SettingsRepository, ThemeMode, Utc, WindowGeometry,
-};
+use fastnote_core::{DateTime, DesktopSetting, DesktopSettings, SettingsRepository, Utc};
 use rusqlite::{params, Connection, TransactionBehavior};
 
 use crate::{database, StoreError};
+
+mod load;
 
 /// SQLite 设置与任务仓储；实例及其唯一写连接只在 DB 工作线程使用。
 pub struct SqliteSettings {
@@ -41,73 +40,7 @@ impl SettingsRepository for SqliteSettings {
     type Error = StoreError;
 
     fn load_desktop(&self) -> Result<DesktopSettings, StoreError> {
-        // 未知键留在库中，不读入缓存；异常大值按非法配置回退，避免分配巨型字符串。
-        let mut statement = self.connection.prepare(
-            "SELECT key,
-            CASE WHEN length(CAST(value AS BLOB)) <= 4096 THEN value ELSE char(0) END
-            FROM app_settings WHERE key IN ('general.entry_mode', 'general.close_behavior',
-            'hotkeys.enabled', 'general.first_run_done', 'hotkeys.show_app',
-            'window.main_geometry', 'appearance.ball_position', 'appearance.theme', 'appearance.week_starts_on',
-            'tasks.default_sort', 'today.show_unscheduled', 'today.show_completed', 'today.later_collapsed')",
-        )?;
-        let values: HashMap<String, String> = statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<Result<_, _>>()?;
-        let mut result = DesktopSettings::default();
-        result.entry_mode = read(
-            &values,
-            "general.entry_mode",
-            result.entry_mode,
-            EntryMode::parse,
-        );
-        result.theme = read(&values, "appearance.theme", result.theme, ThemeMode::parse);
-        result.week_start = read(
-            &values,
-            "appearance.week_starts_on",
-            result.week_start,
-            WeekStart::parse,
-        );
-        result.close_behavior = read(
-            &values,
-            "general.close_behavior",
-            result.close_behavior,
-            CloseBehavior::parse,
-        );
-        result.hotkeys_enabled = read(
-            &values,
-            "hotkeys.enabled",
-            result.hotkeys_enabled,
-            parse_bool,
-        );
-        result.first_run_done = read(
-            &values,
-            "general.first_run_done",
-            result.first_run_done,
-            parse_bool,
-        );
-        result.show_hotkey = read(&values, "hotkeys.show_app", result.show_hotkey, |value| {
-            fastnote_core::is_valid_hotkey(value).then(|| value.to_owned())
-        });
-        result.geometry = read(&values, "window.main_geometry", None, |value| {
-            if value.is_empty() {
-                return Some(None);
-            }
-            serde_json::from_str::<WindowGeometry>(value)
-                .ok()
-                .filter(|g| g.is_valid())
-                .map(Some)
-        });
-        result.ball_position = read(&values, "appearance.ball_position", None, |value| {
-            if value.is_empty() {
-                return Some(None);
-            }
-            serde_json::from_str::<BallPosition>(value)
-                .ok()
-                .filter(|p| p.is_valid())
-                .map(Some)
-        });
-        result.today_preferences = crate::tasks::preferences::from_values(&values);
-        Ok(result)
+        load::settings(&self.connection)
     }
 
     fn save_desktop(
@@ -127,6 +60,22 @@ impl SettingsRepository for SqliteSettings {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         database::check_write_version(&tx)?;
+        if changes
+            .iter()
+            .any(|change| matches!(change, DesktopSetting::Shortcut(_, _)))
+        {
+            // SET-03：在同一写事务内核验最终组合，避免其它写入造成重复绑定。
+            let mut candidate = load::settings(&tx)?;
+            for change in changes {
+                candidate.apply(change);
+            }
+            for change in changes {
+                if let DesktopSetting::Shortcut(command, value) = change {
+                    fastnote_core::validate_shortcut(&candidate, *command, value)
+                        .map_err(|_| StoreError::invalid(command.key()))?;
+                }
+            }
+        }
         for (key, value) in values {
             tx.execute("INSERT INTO app_settings(key, value, updated_at) VALUES (?1, ?2, ?3)
                 ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
@@ -159,7 +108,10 @@ pub(crate) fn read<T>(
                 default
             }
         },
-        None => default,
+        None => {
+            tracing::warn!(setting_key = key, "missing setting, using default");
+            default
+        }
     }
 }
 
@@ -168,9 +120,30 @@ fn encode(change: &DesktopSetting) -> Result<String, StoreError> {
         DesktopSetting::EntryMode(value) => value.as_str().to_owned(),
         DesktopSetting::Theme(value) => value.as_str().to_owned(),
         DesktopSetting::WeekStart(value) => value.as_str().to_owned(),
+        DesktopSetting::Density(value) => value.as_str().to_owned(),
+        DesktopSetting::BallSize(value) => {
+            if !fastnote_core::is_valid_ball_size(*value) {
+                return Err(StoreError::invalid(change.key()));
+            }
+            value.to_string()
+        }
+        DesktopSetting::BallOpacity(value) => {
+            if !fastnote_core::is_valid_ball_opacity(*value) {
+                return Err(StoreError::invalid(change.key()));
+            }
+            value.to_string()
+        }
+        DesktopSetting::Shortcut(command, value) => {
+            if !fastnote_core::is_valid_shortcut(*command, value) {
+                return Err(StoreError::invalid(change.key()));
+            }
+            value.clone()
+        }
         DesktopSetting::TodaySort(value) => value.as_str().to_owned(),
         DesktopSetting::CloseBehavior(value) => value.as_str().to_owned(),
         DesktopSetting::FirstRunDone(value)
+        | DesktopSetting::HotkeysEnabled(value)
+        | DesktopSetting::TodayLaterCollapsed(value)
         | DesktopSetting::TodayShowUnscheduled(value)
         | DesktopSetting::TodayShowCompleted(value) => value.to_string(),
         DesktopSetting::MainGeometry(Some(value)) => {

@@ -1,0 +1,91 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { ShellDensity } from "../density.slint";
+
+/// SET-02：拖动只改示意草稿，松开保存一次；键盘按合法步长提交意图。
+export component SettingSlider inherits Rectangle {
+    in property <string> label;
+    in property <string> unit;
+    in property <string> focus-key;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <int> step;
+    in property <int> value;
+    in property <bool> enabled: true;
+    out property <int> draft-value: root.normalized(root.value);
+    callback committed(int);
+    preferred-height: 80px;
+    min-height: 80px;
+    max-height: 80px;
+    preferred-width: 200px;
+    min-width: 0px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    opacity: root.enabled ? 1 : 0.45;
+    forward-focus: keys;
+    accessible-role: slider;
+    accessible-label: root.label + "，" + root.draft-value + root.unit;
+    changed value => { if (!slider-touch.pressed) { root.draft-value = root.normalized(root.value); } }
+    private property <int> focus-tick: ShellFocus.restore-tick;
+    private property <float> ratio: clamp(1.0 * (root.draft-value - root.minimum) / max(1, root.maximum - root.minimum), 0, 1);
+    changed focus-tick => { if (root.enabled && ShellFocus.anchor == root.focus-key) { keys.focus(); } }
+    pure function normalized(value: float) -> int { return clamp(root.minimum + round((value - root.minimum) / max(1, root.step)) * max(1, root.step), root.minimum, root.maximum); }
+    function from-pointer(x: length) { root.draft-value = root.normalized(root.minimum + clamp((x - track.x) / track.width, 0, 1) * (root.maximum - root.minimum)); }
+    function adjust(value: int) {
+        root.draft-value = root.normalized(value);
+        root.committed(root.draft-value);
+    }
+    label-text := Text {
+        x: 0px; y: 0px; width: max(0px, parent.width - value-text.width - 12px); height: 22px;
+        text: root.label; font-size: ShellDensity.body; color: ShellPalette.text-primary;
+        vertical-alignment: center;
+    }
+    value-text := Text {
+        x: parent.width - self.width; y: 0px; width: self.preferred-width; height: 22px;
+        text: root.draft-value + root.unit; font-size: ShellDensity.body; font-family: "Segoe UI"; color: ShellPalette.text-primary;
+        horizontal-alignment: right; vertical-alignment: center;
+    }
+    track := Rectangle {
+        x: 8px; y: 38px; width: max(1px, parent.width - 16px); height: 4px; border-radius: 2px;
+        background: ShellPalette.subtle;
+        filled := Rectangle {
+            x: 0px; y: 0px; width: root.ratio * parent.width; height: parent.height;
+            border-radius: 2px; background: ShellPalette.accent;
+        }
+        thumb := Rectangle {
+            x: root.ratio * parent.width - self.width / 2; y: (parent.height - self.height) / 2;
+            width: 16px; height: 16px; border-radius: 8px; background: ShellPalette.accent;
+        }
+    }
+    minimum-text := Text {
+        x: 0px; y: 60px; width: parent.width / 2; height: 18px;
+        text: root.minimum + root.unit; font-size: ShellDensity.caption; color: ShellPalette.text-tertiary;
+        horizontal-alignment: left; vertical-alignment: center;
+    }
+    maximum-text := Text {
+        x: parent.width / 2; y: 60px; width: parent.width / 2; height: 18px;
+        text: root.maximum + root.unit; font-size: ShellDensity.caption; color: ShellPalette.text-tertiary;
+        horizontal-alignment: right; vertical-alignment: center;
+    }
+    keys := FocusScope {
+        x: 0px; y: 0px; width: parent.width; height: parent.height; enabled: root.enabled;
+        changed has-focus => { if (self.has-focus) { ShellFocus.claim(root.focus-key); } }
+        key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) { root.adjust(root.draft-value - root.step); return accept; }
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) { root.adjust(root.draft-value + root.step); return accept; }
+            if (event.text == Key.Home) { root.adjust(root.minimum); return accept; }
+            if (event.text == Key.End) { root.adjust(root.maximum); return accept; }
+            return reject;
+        }
+        slider-touch := TouchArea {
+            x: 0px; y: 24px; width: parent.width; height: 32px; enabled: root.enabled; mouse-cursor: pointer;
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) { keys.focus(); root.from-pointer(self.mouse-x); }
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) { root.from-pointer(self.mouse-x); root.committed(root.draft-value); }
+                if (event.kind == PointerEventKind.cancel) { root.draft-value = root.normalized(root.value); }
+            }
+            moved => { if (self.pressed) { root.from-pointer(self.mouse-x); } }
+        }
+    }
+}
