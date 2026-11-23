@@ -22,3 +22,6 @@ Desktop.ini
 *~
 
 # Keep Cargo.lock tracked: this application workspace needs reproducible versions.
+
+# Codebase config files
+.opencode/index
