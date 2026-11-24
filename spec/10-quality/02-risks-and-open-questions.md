@@ -160,7 +160,7 @@
 | [SET-03](../08-settings/03-hotkeys-task-prefs-and-about.md) / [SET-04](../08-settings/04-update-check.md) / [SET-05](../08-settings/05-update-dependency-review.md) | Q-SET-06..17 已关闭：GitHub Releases 手动稳定版、WinHTTP 严格边界、HTTPS + SHA-256 + Ed25519、固定版本/资产、离线双钥与晋升轮换、经 Sigsum 验证的 age/scrypt 容器、纯 per-user MSI、受限继承句柄与一次性 helper。SET-04/05 已 Confirmed；正式依赖、实现、MSI、生产密钥、稳定 Release 和安全门禁完成前入口仍禁用且不得联网。 |
 | [DATA-01](../09-data-management/01-storage-location-and-lifecycle.md) | Q-DATA-01..03 均已确认：主数据目录固定不可改；不提供手动完整性检查；低磁盘空间不弹阻断对话框。v1 只实现 Windows，macOS/Linux 路径仅为未来契约。 |
 | [DATA-02](../09-data-management/02-backup-and-restore.md) | Q-DATA-11..14 均已确认：四类应用管理备份合计一份，自动备份无开关；手动目录限本机/移动盘并安全迁移。数据长任务全局互斥，允许离页查看进度；提交前可取消，提交后阻止应用级退出，结果全局通知。 |
-| [DATA-03](../09-data-management/03-import-export.md) / [DATA-04](../09-data-management/04-zip-dependency-review.md) | Q-DATA-21..24 的产品格式/候选决策已确认；**Q-DATA-25 待评审（2026-11-24）**：`rawzip 0.5.2` writer 在内存累计全部中央目录记录及文件名，无法直接满足有界内存目标。用户确认本轮先开发 DATA-01/02，完整导入导出暂停正式接入，不加入 ZIP 依赖，不降低 1 GiB / 2 GiB / 1,200,000 条安全上限或 256 MB 活动峰值预算。 |
+| [DATA-03](../09-data-management/03-import-export.md) / [DATA-04](../09-data-management/04-zip-dependency-review.md) | Q-DATA-21..24 的产品格式/候选决策已确认；**Q-DATA-25 已确认并关闭（2026-11-24）**：用户取消导入导出 256 MB 固定任务峰值，接受任务期间正常目录及校验元数据增长，不采用磁盘后备中央目录。保留 1 GiB / 2 GiB / 1,200,000 条及各单项安全上限、任务结束释放和普通常驻目标。完整导入导出及 ZIP 依赖仍未接入；内存门禁已解除，不代表 R-25 或其余发布审计通过。 |
 | [THEME-01](../12-themes/theme_system_spec.md) | D-THEME-01～09 方向已确认；Q-THEME-10：v1.1 完整规范、16个色值微调及关联规格是否可最终 Confirmed？当前默认保持 Draft，只修文档、不开发、不提交；正式色板/标准控件皮肤/十四套 UI 验收仍待实现。 |
 
 ---

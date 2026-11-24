@@ -1,6 +1,6 @@
 # ARCH-01 技术栈与运行时
 
-> 文档编号：ARCH-01 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-21
+> 文档编号：ARCH-01 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-24
 > 上游：[product.md](../../product.md) §1.1、§8 ｜ 下游：[ARCH-02 架构](02-architecture.md)、[ARCH-06 平台](06-platform-integration.md)
 
 ---
@@ -182,6 +182,8 @@ fastnote-app → fastnote-ui → fastnote-core
 | 安装包体积 | ≤ 25MB | Windows MSI / macOS DMG / AppImage |
 
 资源验收使用同一参考机、隔离假数据和相同操作路径的 Release 构建。RSS（Resident Set Size，驻留集大小）在 Windows 以进程总工作集为主口径；记录原始字节，本文 MB 统一为 1,000,000 字节，不与 MiB 或任务管理器的不同列混比。同时记录专用提交内存及可获得的图形资源数据，Debug 数值不直接用于 Release 判定。80/130MB 是验收目标，不是当前实测结果；采样及回归方法统一见 [QA-03 §8](../10-quality/03-test-strategy.md)。
+
+**完整导入导出任务例外（2026-11-24，Q-DATA-25 已确认）：** DATA-03 执行期间不设 256 MB 或其它固定任务峰值门槛，也不把普通主窗的 130 MB 目标套用于该长任务；允许归档目录及校验元数据随实际条目数和路径字节数增长，不采用磁盘后备中央目录方案。任务成功、取消或失败后必须释放归档与校验对象，不将它们保留为常驻缓存；任务结束后的普通冷/热驻留及主窗场景仍按上述 80/130 MB 目标验收。输入安全上限、逐条流式 payload 处理、取消和失败清理继续遵循 [DATA-04](../09-data-management/04-zip-dependency-review.md)，活动峰值只作实测记录，不因正常任务内存增长阻断功能。
 
 ### 5.2 参考机
 
