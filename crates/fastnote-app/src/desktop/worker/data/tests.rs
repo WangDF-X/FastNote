@@ -9,6 +9,7 @@ use crate::desktop::worker::DbWorker;
 use super::*;
 
 mod restore;
+mod transfer;
 
 fn receive(worker: &DbWorker) -> Reply {
     worker
@@ -292,4 +293,32 @@ fn test_read_classification_never_sends_mutating_commands_to_the_read_only_conne
         changes: vec![],
         checkpoint: true
     }));
+}
+
+#[test]
+fn test_transfer_start_and_worker_failures_keep_their_diagnostics_with_the_correct_task_category() {
+    for (kind, code) in [
+        (TaskKind::PrepareExport, DataErrorCode::ExportFailed),
+        (TaskKind::Export, DataErrorCode::ExportFailed),
+        (TaskKind::InspectImport, DataErrorCode::ImportFailed),
+        (TaskKind::Import, DataErrorCode::ImportFailed),
+        (TaskKind::ManualBackup, DataErrorCode::BackupFailed),
+    ] {
+        let error = DataError::from(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "fake failure",
+        ));
+        let id = error.log_id().to_owned();
+        let error = task_error(kind, error);
+        assert_eq!(error.code(), code);
+        assert_eq!(error.log_id(), id);
+        assert!(error.storage_error().is_some());
+        for stable in [
+            DataErrorCode::Canceled,
+            DataErrorCode::Full,
+            DataErrorCode::PathInvalid,
+        ] {
+            assert_eq!(task_error(kind, DataError::new(stable)).code(), stable);
+        }
+    }
 }

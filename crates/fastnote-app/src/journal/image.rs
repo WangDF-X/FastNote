@@ -75,19 +75,35 @@ pub(crate) fn prepare(path: &Path) -> Result<PreparedImage, ImageError> {
     if bytes.len() > MAX_JOURNAL_ATTACHMENT_BYTES {
         return Err(ImageError::TooLarge);
     }
-    let media_type = ImageMediaType::from_magic(&bytes).ok_or(ImageError::Unsupported)?;
-    let (width, height, image, orientation) = decode_dynamic(&bytes, media_type)?;
+    let image = prepare_import_image(&bytes)?;
+    Ok(PreparedImage {
+        media_type: image.media_type,
+        width: image.width,
+        height: image.height,
+        bytes,
+        thumbnail: image.thumbnail,
+    })
+}
+
+/// 校验归档中一张原图并重建缩略图；与单张附件使用同一解码与方向规则。
+pub(crate) fn prepare_import_image(
+    bytes: &[u8],
+) -> Result<fastnote_core::data::ImportedImage, ImageError> {
+    if bytes.is_empty() || bytes.len() > MAX_JOURNAL_ATTACHMENT_BYTES {
+        return Err(ImageError::TooLarge);
+    }
+    let media_type = ImageMediaType::from_magic(bytes).ok_or(ImageError::Unsupported)?;
+    let (width, height, image, orientation) = decode_dynamic(bytes, media_type)?;
     // 缩略图先缩小再旋转，避免为 4000 万像素图片额外复制一整份。
     let mut thumbnail =
         image.thumbnail(JOURNAL_ATTACHMENT_THUMB_EDGE, JOURNAL_ATTACHMENT_THUMB_EDGE);
     thumbnail.apply_orientation(orientation);
     let thumbnail = thumbnail_jpeg(&thumbnail)?;
     let (width, height) = oriented_size(width, height, orientation);
-    Ok(PreparedImage {
+    Ok(fastnote_core::data::ImportedImage {
         media_type,
         width,
         height,
-        bytes,
         thumbnail,
     })
 }

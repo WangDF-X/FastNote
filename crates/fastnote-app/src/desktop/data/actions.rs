@@ -45,6 +45,11 @@ impl Runtime {
             "data:choose-directory" => self.choose_backup_directory(false),
             "data:default-directory" => self.choose_backup_directory(true),
             "data:choose-backup" => self.choose_backup_file(),
+            "data:choose-export" => self.choose_fnzip_export(),
+            "data:choose-import" => self.choose_fnzip_import(),
+            "data:export-prepared" => self.confirm_transfer_preview(false),
+            "data:import-prepared" => self.confirm_transfer_preview(true),
+            "data:discard-transfer" => self.discard_transfer_preview(),
             "data:restore-managed" => {
                 let path = self
                     .data

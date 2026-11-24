@@ -95,6 +95,7 @@ impl SqliteSettings {
                 .ok_or_else(|| DataError::new(DataErrorCode::BackupCorrupt))?
                 .max(crate::revision::current(&connection)?);
             crate::revision::set(&connection, "data_revision", &revision.to_string())?;
+            crate::revision::set(&connection, crate::data::restart::KEY, "restore")?;
             super::mark_managed(&connection, &safety, None)?;
             for key in ["managed_routine_day", "managed_backup_notice_day"] {
                 if let Some(value) = crate::revision::get(&self.connection, key)? {

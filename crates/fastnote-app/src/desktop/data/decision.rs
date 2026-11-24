@@ -18,9 +18,12 @@ impl DataSession {
         }
         self.permission = None;
         let operation = self.decision.take().and_then(|(_, operation)| operation);
-        if let Some(DataOperation::Restore { preparation }) = operation {
+        if let Some(preparation) = operation.as_ref().and_then(DataOperation::preparation) {
             if self.prepared.as_ref().map(|(id, _)| *id) == Some(preparation) {
                 return self.prepared.take().map(|(id, _)| id);
+            }
+            if self.transfer.as_ref().map(|preview| preview.id) == Some(preparation) {
+                return self.transfer.take().map(|preview| preview.id);
             }
         }
         None
@@ -167,5 +170,54 @@ mod tests {
         session.register_decision("data:cancel-quit".to_owned(), None);
         session.resolve_decision("data:cancel-quit", false);
         assert!(!session.take_quit_permission());
+    }
+
+    #[test]
+    fn test_transfer_confirmation_is_single_use_and_cancel_discards_only_its_preview() {
+        use crate::desktop::data::TransferPreview;
+        use fastnote_core::data::TransferInfo;
+        let info = TransferInfo {
+            path: "C:\\fake\\data.fnzip".into(),
+            format_version: 1,
+            app_version: "0.1.0".into(),
+            exported_at: "2026-11-24T10:00:00Z".parse().unwrap(),
+            counts: Default::default(),
+            entries: 9,
+            uncompressed_bytes: 100,
+            archive_bytes: Some(200),
+            ignored_settings: 0,
+        };
+        for importing in [false, true] {
+            let mut session = DataSession {
+                transfer: Some(TransferPreview {
+                    id: 7,
+                    info: info.clone(),
+                    importing,
+                }),
+                ..Default::default()
+            };
+            let operation = if importing {
+                DataOperation::Import { preparation: 7 }
+            } else {
+                DataOperation::Export { preparation: 7 }
+            };
+            let token = "data:confirm:transfer:7";
+            session.register_decision(token.into(), Some(operation.clone()));
+            assert!(session.take_data_operation(token).is_none());
+            assert_eq!(
+                session.resolve_decision("data:confirm:transfer:6", false),
+                None
+            );
+            assert!(session.transfer.is_some());
+            session.resolve_decision(token, true);
+            assert_eq!(
+                session.take_data_operation(token).unwrap().preparation(),
+                Some(7)
+            );
+            assert!(session.take_data_operation(token).is_none());
+            session.register_decision(token.into(), Some(operation));
+            assert_eq!(session.resolve_decision(token, false), Some(7));
+            assert!(session.transfer.is_none());
+        }
     }
 }

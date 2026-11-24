@@ -3,7 +3,8 @@ use std::time::{Duration, SystemTime};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError};
 use fastnote_core::{
-    DateTime, DesktopSetting, DesktopSettings, NoteUndoState, SettingsRepository, Utc,
+    DateTime, DesktopSetting, DesktopSettings, NaiveDateTime, NoteUndoState, SettingsRepository,
+    TaskClock, Utc,
 };
 use fastnote_store::{SqliteSettings, StoreError};
 
@@ -54,13 +55,35 @@ pub(super) fn load_with_restore(
     path: &mut Option<PathBuf>,
     baseline_pending: &mut bool,
 ) -> (Option<SqliteSettings>, Result<DesktopSettings, StoreError>) {
+    load_with_baseline(
+        path,
+        baseline_pending,
+        &crate::clock::SystemClock,
+        super::data::resolve_local,
+    )
+}
+
+fn load_with_baseline(
+    path: &mut Option<PathBuf>,
+    baseline_pending: &mut bool,
+    clock: &impl TaskClock,
+    resolve: impl Fn(NaiveDateTime) -> Option<DateTime<Utc>>,
+) -> (Option<SqliteSettings>, Result<DesktopSettings, StoreError>) {
     let (mut store, mut result) = load(path);
+    *baseline_pending |= store
+        .as_ref()
+        .is_some_and(SqliteSettings::data_replaced_on_open);
     if *baseline_pending {
         if let Some(current) = store.as_mut() {
-            match current
-                .reset_restored_reminders(&crate::clock::SystemClock, super::data::resolve_local)
-            {
-                Ok(()) => *baseline_pending = false,
+            match current.reset_restored_reminders(clock, resolve) {
+                Ok(()) => match current.complete_data_restart_startup() {
+                    Ok(()) => *baseline_pending = false,
+                    Err(error) => {
+                        storage_error(path.as_deref(), "data_restart_marker", &error);
+                        result = Err(error);
+                        store.take();
+                    }
+                },
                 Err(error) => {
                     storage_error(path.as_deref(), "restore_startup_baseline", &error);
                     result = Err(error);
@@ -71,6 +94,9 @@ pub(super) fn load_with_restore(
     }
     (store, result)
 }
+
+#[cfg(test)]
+mod tests;
 
 pub(super) fn save(
     store: &mut Option<SqliteSettings>,

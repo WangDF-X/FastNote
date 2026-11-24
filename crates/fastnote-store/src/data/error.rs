@@ -17,6 +17,7 @@ pub struct DataError {
     source: Option<Box<StoreError>>,
     residual_paths: Vec<PathBuf>,
     restart_required: bool,
+    validation: Option<(&'static str, String)>,
 }
 
 impl DataError {
@@ -28,6 +29,7 @@ impl DataError {
             source: None,
             residual_paths: Vec::new(),
             restart_required: false,
+            validation: None,
         }
     }
 
@@ -36,6 +38,28 @@ impl DataError {
             source: Some(Box::new(source.into())),
             ..Self::new(code)
         }
+    }
+
+    /// 调整当前操作的稳定分类，保留原诊断链、关联 ID、残留位置与重启保护。
+    pub fn recode(mut self, code: DataErrorCode) -> Self {
+        self.code = code;
+        self
+    }
+
+    pub(crate) fn at(mut self, entity: &'static str, id: &str) -> Self {
+        let safe_id = uuid::Uuid::parse_str(id)
+            .ok()
+            .map(|id| id.to_string())
+            .unwrap_or_default();
+        self.validation = Some((entity, safe_id));
+        self
+    }
+
+    /// 可安全展示的实体分类与规范匿名 ID；从不包含标题、正文或非法输入。
+    pub fn validation_location(&self) -> Option<(&'static str, &str)> {
+        self.validation
+            .as_ref()
+            .map(|(entity, id)| (*entity, id.as_str()))
     }
 
     pub(crate) fn residual(mut self, path: &Path) -> Self {

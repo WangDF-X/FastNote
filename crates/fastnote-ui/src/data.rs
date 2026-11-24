@@ -1,6 +1,8 @@
-//! DATA-01/02：固定中文文案与容量/备份展示，不访问文件系统或存储错误源。
+//! DATA-01/02/03：固定中文文案与容量、备份及交换摘要，不访问文件系统或存储错误源。
 
-use fastnote_core::data::{BackupInfo, BackupKind, DataCounts, DataErrorCode, DataPhase};
+use fastnote_core::data::{
+    BackupInfo, BackupKind, DataCounts, DataErrorCode, DataPhase, TransferInfo,
+};
 
 /// 数据错误的安全中文映射，不将用户路径/SQL/原始错误交给 Toast 或日志。
 pub fn data_error_message(code: DataErrorCode) -> &'static str {
@@ -94,11 +96,33 @@ pub fn data_phase_label(phase: DataPhase) -> &'static str {
     match phase {
         DataPhase::Preparing => "准备",
         DataPhase::Reading => "读取",
-        DataPhase::Writing => "备份 / 复制",
+        DataPhase::Writing => "写入",
         DataPhase::Checking => "校验",
         DataPhase::Committing => "提交（不可取消）",
         DataPhase::Complete => "完成",
     }
+}
+
+/// DATA-03：只展示已验证的版本、数量、容量及被忽略设置数，不包含正文。
+pub fn transfer_summary(info: &TransferInfo) -> String {
+    let archive_size = info
+        .archive_bytes
+        .map(|bytes| data_size(Some(bytes)))
+        .unwrap_or_else(|| "导出完成后确定".to_owned());
+    format!(
+        "格式 v{} · FastNote {}\n导出时间：{}\n{}\n依赖 {} · 小记目录 {} · 提醒历史 {}\n预计写入（未压缩数据）：{} · {} 个归档条目\n归档大小：{}\n忽略非可移植/未知设置：{} 项",
+        info.format_version,
+        info.app_version,
+        info.exported_at.format("%Y-%m-%d %H:%M:%S UTC"),
+        data_counts_label(&info.counts),
+        info.counts.task_dependencies,
+        info.counts.note_folders,
+        info.counts.reminder_deliveries,
+        data_size(Some(info.uncompressed_bytes)),
+        info.entries,
+        archive_size,
+        info.ignored_settings,
+    )
 }
 
 #[cfg(test)]
@@ -129,13 +153,14 @@ mod tests {
     }
 
     #[test]
-    fn test_storage_and_backup_pages_are_live_but_import_export_stays_explicitly_unconnected() {
+    fn test_storage_backup_and_full_transfer_pages_are_live_without_fake_placeholders() {
         let main = include_str!("../ui/app-window.slint");
         assert!(main.contains("if root.settings-section == \"storage\": StoragePage {"));
         assert!(main.contains("if root.settings-section == \"backup\": BackupPage {"));
         assert!(main.contains("rows: root.backup-rows; busy: root.data-busy;"));
-        assert!(main.contains("if root.settings-section == \"about\" || root.settings-section == \"import-export\": SettingsPlaceholder {"));
-        assert!(main.contains("完整 .fnzip 导入导出尚未接入"));
+        assert!(main.contains("if root.settings-section == \"import-export\": TransferPage {"));
+        assert!(!main.contains("完整 .fnzip 导入导出尚未接入"));
+        assert!(!main.contains("内存门禁待评审"));
         let storage = include_str!("../ui/data/storage.slint");
         for label in [
             "数据目录",
@@ -173,5 +198,34 @@ mod tests {
         assert!(progress.contains("enabled: root.cancelable || root.restart-required;"));
         let dialog = include_str!("../ui/components/dialog-host.slint");
         assert!(dialog.contains("ScrollView"));
+    }
+
+    #[test]
+    fn test_transfer_page_exposes_real_actions_preview_discard_and_safe_local_boundaries() {
+        let page = include_str!("../ui/data/transfer.slint");
+        for action in [
+            "data:choose-export",
+            "data:choose-import",
+            "data:import-prepared",
+            "data:export-prepared",
+            "data:discard-transfer",
+            "data:open-result",
+        ] {
+            assert!(page.contains(action));
+        }
+        for text in [
+            "未加密",
+            "完整替换",
+            "不提供追加或合并",
+            "设备设置",
+            "阻断式进度",
+            "同步盘",
+        ] {
+            assert!(page.contains(text));
+        }
+        assert!(page.contains("!root.busy"));
+        assert!(page.contains("ShellPalette.text-secondary"));
+        assert!(page.contains("ReadonlyPath"));
+        assert!(!page.contains("密码") && !page.contains("上传"));
     }
 }

@@ -9,7 +9,8 @@ mod projection;
 mod replies;
 mod requests;
 mod state;
+mod transfer;
 mod types;
 
 pub(super) use state::DataSession;
-pub(super) use types::{DataOperation, DataResult, DataSnapshot, TaskKind};
+pub(super) use types::{DataOperation, DataResult, DataSnapshot, TaskKind, TransferPreview};

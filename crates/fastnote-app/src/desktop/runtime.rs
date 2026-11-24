@@ -70,6 +70,7 @@ pub(super) struct Runtime {
     pub initialized: Cell<bool>,
     pub hidden_start: bool,
     pub restored_notice: Cell<bool>,
+    pub imported_notice: Cell<bool>,
     pub started: std::time::Instant,
     pub presentation: Cell<Presentation>,
     pub busy: Cell<bool>,
@@ -165,6 +166,7 @@ impl Runtime {
             initialized: Cell::new(false),
             hidden_start: hidden,
             restored_notice: Cell::new(restored),
+            imported_notice: Cell::new(options.imported),
             started,
             presentation: Cell::new(Presentation::Hidden),
             busy: Cell::new(false),
@@ -260,6 +262,10 @@ impl Runtime {
                 Reply::DataCleanup(paths) => self.data_cleanup_failed(paths),
                 Reply::Board { id, result } => self.board_reply(id, result),
                 Reply::Loaded(result) => self.loaded(result.map(|settings| *settings)),
+                Reply::DataRecovered { imported } => {
+                    self.restored_notice.set(true);
+                    self.imported_notice.set(imported);
+                }
                 Reply::Saved { id, result } => self.saved(id, result),
                 Reply::SettingsSaved { id, result } => self.setting_saved(id, result),
                 Reply::SettingSuperseded { id } => self.setting_superseded(id),

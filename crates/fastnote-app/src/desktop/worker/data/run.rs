@@ -5,20 +5,21 @@ use fastnote_core::data::BackupKind;
 use fastnote_core::{NaiveDateTime, TaskClock};
 use fastnote_store::data::{
     install_database, prepare_restore_baseline, DataError, DataErrorCode, DataTaskControl,
-    PreparedRestore,
 };
 use fastnote_store::SqliteSettings;
 
 use crate::clock::SystemClock;
 use crate::desktop::data::{DataOperation, DataResult};
 
+use super::preparation::Prepared;
+
 pub(super) fn execute(
     store: &mut Option<SqliteSettings>,
     path: &Path,
     operation: DataOperation,
-    prepared: Option<PreparedRestore>,
+    prepared: Option<Prepared>,
     control: &mut DataTaskControl,
-) -> Result<(DataResult, Option<PreparedRestore>), DataError> {
+) -> Result<(DataResult, Option<Prepared>), DataError> {
     let now = SystemClock.now();
     let current = store
         .as_mut()
@@ -41,10 +42,15 @@ pub(super) fn execute(
         }
         DataOperation::InspectBackup(path) => {
             let prepared = current.prepare_restore(&path, control)?;
-            return Ok((DataResult::Inspected(prepared.info.clone()), Some(prepared)));
+            return Ok((
+                DataResult::Inspected(prepared.info.clone()),
+                Some(Prepared::Restore(prepared)),
+            ));
         }
         DataOperation::Restore { .. } => {
-            let prepared = prepared.ok_or_else(|| DataError::new(DataErrorCode::BackupInvalid))?;
+            let Some(Prepared::Restore(prepared)) = prepared else {
+                return Err(DataError::new(DataErrorCode::BackupInvalid));
+            };
             let target = current.build_restore(prepared, now, control)?;
             let now = SystemClock.now();
             let target = prepare_restore_baseline(
@@ -62,8 +68,49 @@ pub(super) fn execute(
             current.delete_manual_backup(&path)?;
             DataResult::Deleted
         }
+        DataOperation::PrepareExport(destination) => {
+            let prepared = current.prepare_export(&destination, now, image, control)?;
+            return Ok((
+                DataResult::ExportPreview(prepared.info.clone()),
+                Some(Prepared::Export(prepared)),
+            ));
+        }
+        DataOperation::Export { .. } => {
+            let Some(Prepared::Export(prepared)) = prepared else {
+                return Err(DataError::new(DataErrorCode::ExportFailed));
+            };
+            DataResult::Exported(current.finish_export(prepared, image, control)?)
+        }
+        DataOperation::InspectImport(source) => {
+            let prepared = current.prepare_import(&source, image, control)?;
+            return Ok((
+                DataResult::ImportPreview(prepared.info.clone()),
+                Some(Prepared::Import(prepared)),
+            ));
+        }
+        DataOperation::Import { .. } => {
+            let Some(Prepared::Import(prepared)) = prepared else {
+                return Err(DataError::new(DataErrorCode::ImportFormat));
+            };
+            let target = current.build_import(prepared, now, image, control)?;
+            let now = SystemClock.now();
+            let target = fastnote_store::fnzip::prepare_import_baseline(
+                target,
+                now,
+                SystemClock.local_datetime(now),
+                resolve_local,
+                control,
+            )?;
+            fastnote_store::fnzip::install_import(store, target, path, now, control)?;
+            DataResult::Imported
+        }
     };
     Ok((result, None))
+}
+
+fn image(bytes: &[u8]) -> Result<fastnote_core::data::ImportedImage, DataError> {
+    crate::journal::prepare_import_image(bytes)
+        .map_err(|_| DataError::new(DataErrorCode::ImportValidation))
 }
 
 pub(in crate::desktop::worker) fn resolve_local(

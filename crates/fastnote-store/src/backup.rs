@@ -163,6 +163,7 @@ impl SqliteSettings {
             connection,
             path: path.to_path_buf(),
             migrated: false,
+            restart_on_open: None,
         })
     }
 }

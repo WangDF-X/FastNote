@@ -16,6 +16,7 @@ import { ShortcutDialog } from "settings/shortcut-dialog.slint";
 import { SettingsPlaceholder } from "settings/placeholder.slint";
 import { StoragePage } from "data/storage.slint";
 import { BackupPage } from "data/backup.slint";
+import { TransferPage } from "data/transfer.slint";
 import { DataProgressHost } from "data/progress.slint";
 import { DataView, BackupRowView } from "data/types.slint";
 export { DataView, BackupRowView }
@@ -797,9 +798,15 @@ export component MainWindow inherits Window {
                             scroll-y <=> root.settings-scroll-y;
                             action(value) => { root.route_action(value); }
                         }
-                        if root.settings-section == "about" || root.settings-section == "import-export": SettingsPlaceholder {
+                        if root.settings-section == "import-export": TransferPage {
+                            view: root.data-view; busy: root.data-busy;
+                            enabled: root.desktop-state == 1 && !root.dialog-visible && !root.shortcut-dialog-open && !root.data-blocking;
+                            scroll-y <=> root.settings-scroll-y;
+                            action(value) => { root.route_action(value); }
+                        }
+                        if root.settings-section == "about": SettingsPlaceholder {
                             title: root.route-context;
-                            description: root.settings-section == "about" ? "版本、许可证与手动更新将在关于页面阶段接入。" : "完整 .fnzip 导入导出尚未接入。ZIP 写入的内存门禁待评审；本轮不执行归档读写，也不提供伪生效控件。";
+                            description: "版本、许可证与手动更新将在关于页面阶段接入。";
                             scroll-y <=> root.settings-scroll-y;
                         }
                     }

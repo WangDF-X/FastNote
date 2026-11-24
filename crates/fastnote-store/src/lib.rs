@@ -5,6 +5,7 @@ pub mod board;
 pub mod data;
 mod database;
 mod error;
+pub mod fnzip;
 mod journal;
 mod migrations;
 mod notes;

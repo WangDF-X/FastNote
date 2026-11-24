@@ -30,7 +30,7 @@ impl Runtime {
         if self.data.borrow().blocks() && (action.starts_with("navigate:") || action == "back") {
             self.notice(
                 ToastKind::Info,
-                "恢复期间不能切换页面，请等待完成或先取消。",
+                "导入或恢复期间不能切换页面，请等待完成或先取消。",
             );
             return self.unchanged_shell();
         }

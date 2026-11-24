@@ -6,6 +6,7 @@ mod error;
 pub(crate) mod files;
 pub(crate) mod paths;
 mod preferences;
+pub(crate) mod restart;
 pub(crate) mod usage;
 
 pub use crate::backup::restore::install_database;

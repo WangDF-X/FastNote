@@ -4,7 +4,7 @@ use crossbeam_channel::Sender;
 use fastnote_core::data::{BackupInfo, DataPhase, DataProgress};
 use fastnote_store::data::BackupInventory;
 
-use super::{DataOperation, DataSnapshot, TaskKind};
+use super::{DataOperation, DataSnapshot, TaskKind, TransferPreview};
 
 pub(in crate::desktop) struct TaskState {
     pub id: u64,
@@ -46,6 +46,7 @@ pub(in crate::desktop) struct DataSession {
     pub last_error: String,
     pub last_file: Option<std::path::PathBuf>,
     pub prepared: Option<(u64, BackupInfo)>,
+    pub transfer: Option<TransferPreview>,
     pub pending_discard: Option<u64>,
     pub decision: Option<(String, Option<DataOperation>)>,
     pub permission: Option<String>,
@@ -71,6 +72,7 @@ impl Default for DataSession {
             last_error: String::new(),
             last_file: None,
             prepared: None,
+            transfer: None,
             pending_discard: None,
             decision: None,
             permission: None,
@@ -92,7 +94,7 @@ impl DataSession {
                 .map(|path| path.to_string_lossy())
                 .collect::<Vec<_>>()
                 .join("\n");
-            format!("恢复结果已保留，但以下临时文件未能清理，请手动处理：\n{paths}")
+            format!("数据替换结果已保留，但以下临时文件未能清理，请手动处理：\n{paths}")
         };
         Self {
             last_error,
@@ -270,5 +272,31 @@ mod tests {
         session.reopen_failed = true;
         assert!(session.blocks() && session.busy());
         assert!(session.active.is_none() && session.pending_start.is_none());
+    }
+
+    #[test]
+    fn test_import_blocks_navigation_but_export_and_readonly_previews_do_not() {
+        for kind in [
+            TaskKind::PrepareExport,
+            TaskKind::Export,
+            TaskKind::InspectImport,
+            TaskKind::Import,
+        ] {
+            let (sender, receiver) = crossbeam_channel::bounded(256);
+            let mut session = DataSession::default();
+            session.start(5, kind, sender);
+            assert_eq!(session.blocks(), kind == TaskKind::Import);
+            assert!(session.busy());
+            session.progress(
+                5,
+                DataProgress {
+                    phase: DataPhase::Committing,
+                    percent: 98,
+                    ..Default::default()
+                },
+            );
+            assert!(!session.active.as_mut().unwrap().cancel());
+            assert!(receiver.is_empty());
+        }
     }
 }

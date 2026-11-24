@@ -8,6 +8,8 @@ mod baseline;
 mod directories;
 #[path = "data_cases/failures.rs"]
 mod failures;
+#[path = "data_cases/restart.rs"]
+mod restart;
 #[path = "data_cases/restore.rs"]
 mod restore;
 #[path = "data_cases/restore_failures.rs"]

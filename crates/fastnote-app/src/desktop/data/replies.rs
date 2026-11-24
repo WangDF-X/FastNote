@@ -6,7 +6,7 @@ use fastnote_ui::{ToastAction, ToastKind, ToastRequest};
 
 use crate::desktop::{effects::UiEffect, runtime::Runtime};
 
-use super::{DataResult, DataSnapshot, TaskKind};
+use super::{DataResult, DataSnapshot, TaskKind, TransferPreview};
 
 impl Runtime {
     pub(in crate::desktop) fn data_snapshot_read(
@@ -96,7 +96,12 @@ impl Runtime {
             .task()
             .is_some_and(|task| task.id == id && task.cancel_requested);
         if !self.data.borrow_mut().complete(id) {
-            if matches!(result, Ok(DataResult::Inspected(_))) {
+            if matches!(
+                result,
+                Ok(DataResult::Inspected(_)
+                    | DataResult::ExportPreview(_)
+                    | DataResult::ImportPreview(_))
+            ) {
                 self.discard_data_preparation(id);
             }
             return;
@@ -114,11 +119,12 @@ impl Runtime {
         }
         if kind.blocking() {
             self.set_busy(false);
-            if !restart {
+            if !restart && !matches!(result, Ok(DataResult::Restored | DataResult::Imported)) {
                 self.start_kernel_tasks();
             }
         }
         let mut inspected = None;
+        let mut transfer = None;
         match result {
             Ok(DataResult::Created(info)) => {
                 self.data.borrow_mut().last_result = format!(
@@ -167,11 +173,55 @@ impl Runtime {
                 self.notice(ToastKind::Success, "手动备份已删除。");
             }
             Ok(DataResult::Restored) => {
-                self.restart_after_restore(residuals);
+                self.restart_after_restore(residuals, false);
                 return;
+            }
+            Ok(DataResult::Imported) => {
+                self.restart_after_restore(residuals, true);
+                return;
+            }
+            Ok(DataResult::ExportPreview(info) | DataResult::ImportPreview(info)) => {
+                if canceled {
+                    self.discard_data_preparation(id);
+                    self.data.borrow_mut().last_result =
+                        "数据包预览已取消，当前业务数据未改变。".to_owned();
+                } else {
+                    let importing = kind == TaskKind::InspectImport;
+                    self.data.borrow_mut().transfer = Some(TransferPreview {
+                        id,
+                        info: info.clone(),
+                        importing,
+                    });
+                    transfer = Some((info, importing));
+                }
+            }
+            Ok(DataResult::Exported(info)) => {
+                self.data.borrow_mut().last_result = format!(
+                    "完整数据已导出 · {}",
+                    fastnote_ui::data_size(info.archive_bytes)
+                );
+                self.data.borrow_mut().last_file = Some(info.path);
+                self.emit_ui(UiEffect::Toast(ToastRequest {
+                    kind: ToastKind::Success,
+                    message: "完整数据已导出。".to_owned(),
+                    action: Some(ToastAction {
+                        label: "打开文件夹".to_owned(),
+                        command: "data:open-result".to_owned(),
+                    }),
+                }));
             }
             Err(error) => {
                 let mut message = fastnote_ui::data_error_message(error.code()).to_owned();
+                if let Some((entity, id)) = error.validation_location() {
+                    message.push_str(&format!(
+                        "\n校验位置：{entity}{}",
+                        if id.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" · {id}")
+                        }
+                    ));
+                }
                 if !error.residual_paths().is_empty() {
                     message.push_str("\n以下残留文件需要手动处理：\n");
                     message.push_str(
@@ -211,9 +261,12 @@ impl Runtime {
         if quit {
             self.discard_data_preparation(id);
             self.data.borrow_mut().prepared.take();
+            self.data.borrow_mut().transfer.take();
             self.request_close(true);
         } else if let Some(info) = inspected {
             self.show_restore_confirmation(id, &info);
+        } else if let Some((info, importing)) = transfer {
+            self.show_transfer_confirmation(id, &info, importing);
         }
     }
 
@@ -240,7 +293,7 @@ impl Runtime {
         self.paint_data();
     }
 
-    fn restart_after_restore(self: &Rc<Self>, residuals: Vec<std::path::PathBuf>) {
+    fn restart_after_restore(self: &Rc<Self>, residuals: Vec<std::path::PathBuf>, imported: bool) {
         self.ready.set(false);
         self.task_day_timer.stop();
         if !residuals.is_empty() {
@@ -254,6 +307,9 @@ impl Runtime {
             command
                 .arg("--restored")
                 .arg(format!("--wait-parent={}", std::process::id()));
+            if imported {
+                command.arg("--imported");
+            }
             command.arg(format!("--restart-ready={}", readiness.name()));
             for path in &residuals {
                 command.arg(format!("--restore-residual={}", path.display()));

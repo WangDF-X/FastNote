@@ -8,8 +8,10 @@ use crate::{DateTime, NaiveDate, Utc};
 
 mod error_code;
 mod reminder_baseline;
+mod transfer;
 pub use error_code::DataErrorCode;
 pub use reminder_baseline::RestoredReminderSchedule;
+pub use transfer::{ImportedImage, TransferInfo};
 
 /// ARCH-04 §6：完整数据库与交换包中的集合数量。
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]

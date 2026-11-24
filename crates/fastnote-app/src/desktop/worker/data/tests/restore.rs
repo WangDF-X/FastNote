@@ -103,6 +103,7 @@ fn test_successful_restore_closes_the_old_writer_and_rejects_queued_writes_until
     drop(worker);
     let now = "2026-11-24T10:00:00Z".parse().unwrap();
     let restored = SqliteSettings::open(&path, now).unwrap();
+    assert!(restored.data_replaced_on_open() && !restored.imported_on_open());
     let slot = fastnote_store::data::managed_backup_path(&path);
     let safety = fastnote_store::data::inspect_backup(&slot).unwrap();
     assert_eq!(safety.kind, fastnote_core::data::BackupKind::PreRestore);

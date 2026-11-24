@@ -110,6 +110,9 @@ pub(super) enum Reply {
     },
     DiskSpace(Option<u64>),
     DataCleanup(Vec<PathBuf>),
+    DataRecovered {
+        imported: bool,
+    },
     Board {
         id: u64,
         result: Result<fastnote_store::board::BoardSnapshot, fastnote_store::board::BoardError>,

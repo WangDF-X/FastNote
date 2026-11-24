@@ -125,6 +125,12 @@ impl Runtime {
             )
             .into();
         }
+        if let Some(preview) = &session.transfer {
+            view.has_import_preview = preview.importing;
+            view.has_export_preview = !preview.importing;
+            view.preview_path = preview.info.path.to_string_lossy().into_owned().into();
+            view.preview_summary = fastnote_ui::transfer_summary(&preview.info).into();
+        }
         let task = session.task();
         let active = task.is_some() || session.restart_failed || session.reopen_failed;
         let title = if session.reopen_failed {
@@ -139,7 +145,7 @@ impl Runtime {
             format!("为避免继续写入，本进程已停止访问数据库。原数据的安全备份和回滚文件已保留，请退出后重新打开 FastNote。\n{}", session.last_error)
         } else if session.restart_failed {
             format!(
-                "数据库已恢复。请退出并手动重新打开 FastNote，本进程不再修改数据。\n{}",
+                "数据替换已完成。请退出并手动重新打开 FastNote，本进程不再修改数据。\n{}",
                 session.last_error
             )
         } else {

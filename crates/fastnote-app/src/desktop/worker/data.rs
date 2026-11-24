@@ -6,15 +6,18 @@ use std::thread::JoinHandle;
 
 use crossbeam_channel::{bounded, Receiver, Sender};
 use fastnote_core::NaiveDate;
-use fastnote_store::data::{DataError, DataErrorCode, DataTaskControl, PreparedRestore};
+use fastnote_store::data::{DataError, DataErrorCode, DataTaskControl};
 use fastnote_store::SqliteSettings;
 
 use crate::desktop::data::{DataOperation, DataResult, DataSnapshot, TaskKind};
 
 use super::{report, Command, Reply};
 
+mod preparation;
 mod routine;
 mod run;
+mod start;
+use preparation::Prepared;
 pub(super) use run::resolve_local;
 #[cfg(test)]
 mod tests;
@@ -23,7 +26,7 @@ pub(super) struct Completed {
     id: u64,
     kind: TaskKind,
     store: Option<SqliteSettings>,
-    result: Result<(DataResult, Option<PreparedRestore>), DataError>,
+    result: Result<(DataResult, Option<Prepared>), DataError>,
     residuals: Vec<std::path::PathBuf>,
 }
 
@@ -43,7 +46,7 @@ pub(super) struct Request {
 
 pub(super) struct Jobs {
     active: Option<Active>,
-    prepared: Option<(u64, PreparedRestore)>,
+    prepared: Option<(u64, Prepared)>,
     routine: bool,
     suppressed: bool,
     failed_day: Option<NaiveDate>,
@@ -110,7 +113,7 @@ impl Jobs {
             if let Some(prepared) = prepared {
                 self.prepared = Some((completed.id, prepared));
             }
-            if matches!(result, DataResult::Restored) {
+            if matches!(result, DataResult::Restored | DataResult::Imported) {
                 self.replaced = true;
                 self.suppressed = true;
             }
@@ -144,157 +147,6 @@ impl Jobs {
         )
     }
 
-    pub(super) fn start(
-        &mut self,
-        request: Request,
-        store: &mut Option<SqliteSettings>,
-        path: &Path,
-        replies: &Sender<Reply>,
-        wake: &Arc<dyn Fn() + Send + Sync>,
-    ) -> bool {
-        let Request {
-            id,
-            operation,
-            cancel,
-            canceler,
-        } = request;
-        let kind = operation.kind();
-        if self.active() || self.replaced {
-            return report(
-                replies,
-                wake,
-                Reply::DataDone {
-                    id,
-                    kind,
-                    result: Err(DataError::new(DataErrorCode::Busy)),
-                    notify: true,
-                    residuals: Vec::new(),
-                },
-            );
-        }
-        let prepared = match &operation {
-            DataOperation::Restore { preparation } => {
-                if self.prepared.as_ref().map(|(id, _)| *id) != Some(*preparation) {
-                    return report(
-                        replies,
-                        wake,
-                        Reply::DataDone {
-                            id,
-                            kind,
-                            result: Err(DataError::new(DataErrorCode::BackupInvalid)),
-                            notify: true,
-                            residuals: Vec::new(),
-                        },
-                    );
-                }
-                self.prepared.take().map(|(_, prepared)| prepared)
-            }
-            DataOperation::InspectBackup(_) => {
-                if let Some((_, prepared)) = self.prepared.take() {
-                    let residuals = discard(prepared);
-                    if !residuals.is_empty()
-                        && !report(replies, wake, Reply::DataCleanup(residuals))
-                    {
-                        return false;
-                    }
-                }
-                None
-            }
-            _ => None,
-        };
-        let reader = if !kind.blocking() {
-            match SqliteSettings::open_read_only(path) {
-                Ok(reader) => Some(reader),
-                Err(error) => {
-                    return rejected(
-                        id,
-                        kind,
-                        canceler,
-                        error.into(),
-                        self.failed_start_notice(kind, store.as_ref()),
-                        replies,
-                        wake,
-                    )
-                }
-            }
-        } else {
-            None
-        };
-        let Some(current) = store.take() else {
-            return rejected(
-                id,
-                kind,
-                canceler,
-                DataError::new(DataErrorCode::BackupFailed),
-                self.failed_start_notice(kind, None),
-                replies,
-                wake,
-            );
-        };
-        *store = reader;
-        let (sender, receiver) = bounded(256);
-        let (owner, writer) = bounded::<SqliteSettings>(256);
-        let path = path.to_path_buf();
-        let worker_path = path.clone();
-        let progress_replies = replies.clone();
-        let progress_wake = wake.clone();
-        let thread = std::thread::Builder::new()
-            .name("fastnote-data-task".to_owned())
-            .spawn(move || {
-                let Ok(current) = writer.recv() else {
-                    return;
-                };
-                let mut control = DataTaskControl::new(cancel, move |progress| {
-                    report(
-                        &progress_replies,
-                        &progress_wake,
-                        Reply::DataProgress { id, progress },
-                    )
-                });
-                let mut store = Some(current);
-                let result =
-                    run::execute(&mut store, &worker_path, operation, prepared, &mut control);
-                let _ = sender.send(Completed {
-                    id,
-                    kind,
-                    store,
-                    result,
-                    residuals: control.take_residual_paths(),
-                });
-            });
-        match thread {
-            Ok(thread) => {
-                let cancel = canceler.clone();
-                self.active = Some(Active {
-                    done: receiver,
-                    thread,
-                    cancel: canceler,
-                    blocking: kind.blocking(),
-                });
-                // 先发 Started，再移交唯一写连接；任务进度不可能超前于开始回包。
-                let reported = report(replies, wake, Reply::DataStarted { id, kind, cancel });
-                if !reported {
-                    self.cancel();
-                }
-                let transferred = owner.send(current).is_ok();
-                reported && transferred
-            }
-            Err(error) => {
-                store.take();
-                *store = Some(current);
-                rejected(
-                    id,
-                    kind,
-                    canceler,
-                    error.into(),
-                    self.failed_start_notice(kind, store.as_ref()),
-                    replies,
-                    wake,
-                )
-            }
-        }
-    }
-
     pub(super) fn discard_prepared(&mut self, id: u64) -> Vec<std::path::PathBuf> {
         if self.prepared.as_ref().map(|(prepared, _)| *prepared) == Some(id) {
             if let Some((_, prepared)) = self.prepared.take() {
@@ -321,11 +173,36 @@ fn rejected(
             Reply::DataDone {
                 id,
                 kind,
-                result: Err(error),
+                result: Err(task_error(kind, error)),
                 notify,
                 residuals: Vec::new(),
             },
         )
+}
+
+fn task_error(kind: TaskKind, error: DataError) -> DataError {
+    let generic = matches!(
+        error.code(),
+        DataErrorCode::BackupFailed
+            | DataErrorCode::BackupCorrupt
+            | DataErrorCode::BackupInvalid
+            | DataErrorCode::BackupVersion
+            | DataErrorCode::RestoreFailed
+    );
+    match kind {
+        TaskKind::PrepareExport | TaskKind::Export => match error.code() {
+            DataErrorCode::ImportTooLarge => error.recode(DataErrorCode::ExportTooLarge),
+            DataErrorCode::ImportFormat
+            | DataErrorCode::ImportValidation
+            | DataErrorCode::ImportVersion => error.recode(DataErrorCode::ExportFailed),
+            _ if generic => error.recode(DataErrorCode::ExportFailed),
+            _ => error,
+        },
+        TaskKind::InspectImport | TaskKind::Import if generic => {
+            error.recode(DataErrorCode::ImportFailed)
+        }
+        _ => error,
+    }
 }
 
 impl Drop for Jobs {
@@ -348,7 +225,7 @@ impl Drop for Jobs {
     }
 }
 
-fn discard(prepared: PreparedRestore) -> Vec<std::path::PathBuf> {
+fn discard(prepared: Prepared) -> Vec<std::path::PathBuf> {
     match prepared.discard() {
         Ok(()) => Vec::new(),
         Err(error) => {
@@ -370,6 +247,24 @@ pub(super) fn read(
         preferences: store.data_preferences()?,
         inventory: backups.then(|| store.backup_inventory()),
     }))
+}
+
+pub(super) fn report_recovered(
+    store: Option<&SqliteSettings>,
+    enabled: bool,
+    replies: &Sender<Reply>,
+    wake: &Arc<dyn Fn() + Send + Sync>,
+) -> bool {
+    if let Some(current) = store.filter(|current| enabled && current.data_replaced_on_open()) {
+        return report(
+            replies,
+            wake,
+            Reply::DataRecovered {
+                imported: current.imported_on_open(),
+            },
+        );
+    }
+    true
 }
 
 pub(super) fn is_read(command: &Command) -> bool {

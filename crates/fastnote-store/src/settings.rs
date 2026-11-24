@@ -13,6 +13,7 @@ pub struct SqliteSettings {
     pub(crate) connection: Connection,
     pub(crate) path: PathBuf,
     pub(crate) migrated: bool,
+    pub(crate) restart_on_open: Option<fastnote_core::data::BackupKind>,
 }
 
 impl SqliteSettings {
@@ -24,10 +25,12 @@ impl SqliteSettings {
             std::env::current_dir()?.join(path)
         };
         let (connection, migrated) = database::open(&path, now)?;
+        let restart_on_open = crate::data::restart::read(&connection)?;
         Ok(Self {
             connection,
             path,
             migrated,
+            restart_on_open,
         })
     }
 

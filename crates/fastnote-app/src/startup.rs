@@ -4,6 +4,7 @@
 pub(crate) struct Startup {
     pub hidden: bool,
     pub restored: bool,
+    pub imported: bool,
     pub parent: Option<u32>,
     pub residuals: Vec<std::path::PathBuf>,
     pub readiness: Option<String>,
@@ -18,6 +19,7 @@ impl Startup {
             match argument.as_str() {
                 "--hidden" => result.hidden = true,
                 "--restored" => result.restored = true,
+                "--imported" => result.imported = true,
                 _ => {
                     if let Some(readiness) = argument.strip_prefix("--restart-ready=") {
                         if result.readiness.is_some()
@@ -52,7 +54,9 @@ impl Startup {
                 }
             }
         }
-        if (result.parent.is_some() || !result.residuals.is_empty()) && !result.restored {
+        if (result.imported || result.parent.is_some() || !result.residuals.is_empty())
+            && !result.restored
+        {
             return Err(std::io::Error::other(
                 "restart parent requires restored mode",
             ));
@@ -77,6 +81,7 @@ mod tests {
             parse(&["--restored", "--hidden", "--wait-parent=42"]).unwrap(),
             Startup {
                 restored: true,
+                imported: false,
                 hidden: false,
                 parent: Some(42),
                 residuals: Vec::new(),
@@ -85,6 +90,7 @@ mod tests {
         );
         for values in [
             vec!["--wait-parent=42"],
+            vec!["--imported"],
             vec!["--restored", "--wait-parent=0"],
             vec!["--restored", "--wait-parent=42", "--wait-parent=43"],
             vec!["--restore-residual=fake.tmp"],
@@ -98,5 +104,18 @@ mod tests {
                 .residuals,
             [std::path::PathBuf::from("C:\\fake\\.fastnote-1.tmp")]
         );
+    }
+
+    #[test]
+    fn test_imported_restart_is_visible_and_retains_the_one_time_completion_kind() {
+        let startup = Startup::parse(
+            ["--restored", "--imported", "--hidden", "--wait-parent=42"]
+                .into_iter()
+                .map(str::to_owned),
+        )
+        .unwrap();
+        assert!(startup.restored && startup.imported);
+        assert!(!startup.hidden);
+        assert_eq!(startup.parent, Some(42));
     }
 }

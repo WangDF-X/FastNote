@@ -38,6 +38,7 @@ impl Runtime {
             .resolve_decision(command, outcome == DialogOutcome::Confirmed);
         if let Some(id) = discard {
             self.discard_data_preparation(id);
+            self.paint_data();
         }
     }
 

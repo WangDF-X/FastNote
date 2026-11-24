@@ -19,6 +19,9 @@ pub(super) fn work(
 ) {
     let mut baseline_pending = suppressed;
     let (mut store, result) = load(&mut path, &mut baseline_pending);
+    if !data::report_recovered(store.as_ref(), routine && result.is_ok(), &replies, &wake) {
+        return;
+    }
     if !report(&replies, &wake, Reply::Loaded(result.map(Box::new))) {
         return;
     }
@@ -167,6 +170,14 @@ pub(super) fn work(
                 note_undo.clear();
                 let (new_store, result) = load(&mut path, &mut baseline_pending);
                 store = new_store;
+                if !data::report_recovered(
+                    store.as_ref(),
+                    routine && result.is_ok(),
+                    &replies,
+                    &wake,
+                ) {
+                    break;
+                }
                 Reply::Loaded(result.map(Box::new))
             }
             Command::SettingsSave { id, changes, .. } => {

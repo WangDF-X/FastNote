@@ -55,7 +55,7 @@ impl Jobs {
         let Some(current) = store.as_ref() else {
             return true;
         };
-        self.suppressed |= current.migrated_on_open();
+        self.suppressed |= current.migrated_on_open() || current.data_replaced_on_open();
         if self.suppressed {
             return true;
         }

@@ -19,7 +19,7 @@ pub enum DataErrorCode {
     BackupFailed,
     /// E_RESTORE_FAILED。
     RestoreFailed,
-    /// E_IMPORT_FORMAT（DATA-03 尚未接入）。
+    /// E_IMPORT_FORMAT。
     ImportFormat,
     /// E_IMPORT_VERSION。
     ImportVersion,

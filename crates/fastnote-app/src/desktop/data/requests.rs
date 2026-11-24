@@ -31,7 +31,10 @@ impl Runtime {
         let view = self.controller.borrow().shell_view();
         self.main_content_visible()
             && view.page_label == "设置"
-            && matches!(view.settings_section.as_str(), "storage" | "backup")
+            && matches!(
+                view.settings_section.as_str(),
+                "storage" | "backup" | "import-export"
+            )
     }
 
     pub(in crate::desktop) fn invalidate_data(&self) {
@@ -90,6 +93,7 @@ impl Runtime {
             return;
         }
         let kind = operation.kind();
+        let preparation_changed = operation.prepares() || operation.preparation().is_some();
         if kind.blocking()
             && (self.settings_session.borrow().pending()
                 || !self.pending.borrow().is_empty()
@@ -98,7 +102,7 @@ impl Runtime {
         {
             self.notice(
                 ToastKind::Info,
-                "请先完成保存、处理未提交输入并关闭快速捕获窗口，再恢复备份。",
+                "请先完成保存、处理未提交输入并关闭快速捕获窗口，再导入或恢复数据。",
             );
             return;
         }
@@ -133,11 +137,9 @@ impl Runtime {
             });
             session.last_error.clear();
             session.last_result.clear();
-            if matches!(
-                kind,
-                super::TaskKind::InspectBackup | super::TaskKind::Restore
-            ) {
+            if preparation_changed {
                 session.prepared.take();
+                session.transfer.take();
             }
         }
         if kind.blocking() {

@@ -1,21 +1,21 @@
 # DATA-04 ZIP 依赖技术评审
 
-> 文档编号：DATA-04 ｜ 模块：09 数据管理 ｜ 状态：Confirmed（Q-DATA-25 已关闭） ｜ 更新日期：2026-11-24
+> 文档编号：DATA-04 ｜ 模块：09 数据管理 ｜ 状态：Confirmed（Q-DATA-25/26/27 已关闭） ｜ 更新日期：2026-11-24
 > 上游：[DATA-03](03-import-export.md)、[ARCH-01](../00-architecture/01-tech-and-runtime.md) ｜ 下游：`.fnzip` 实现、[QA-03](../10-quality/03-test-strategy.md)
 
 ---
 
 ## 1. 结论
 
-> **内存策略更新（2026-11-24，Q-DATA-25 已关闭）：** 用户确认导入导出期间的正常内存增长不是产品阻塞，取消原 256 MB 活动峰值及目录元数据必须与条目数无关的要求。允许 `rawzip` 的常规文件型 writer 在任务期间累计 `files: Vec<FileHeader>` 与 `file_names: Vec<u8>`，不采用磁盘后备中央目录，也不为固定峰值增加复杂的目录落盘方案。任务结束必须释放归档与校验对象，不长期占用常驻状态；普通常驻内存目标、§4 输入安全上限及其余验收门禁不变。正式 ZIP 依赖和完整导入导出仍未接入，本次仅解除内存门禁。
+> **内存策略更新（2026-11-24，Q-DATA-25 已关闭）：** 用户确认导入导出期间的正常内存增长不是产品阻塞，取消原 256 MB 活动峰值及目录元数据必须与条目数无关的要求。允许 `rawzip` 的常规文件型 writer 在任务期间累计 `files: Vec<FileHeader>` 与 `file_names: Vec<u8>`，不采用磁盘后备中央目录，也不为固定峰值增加复杂的目录落盘方案。任务结束必须释放归档与校验对象，不长期占用常驻状态；普通常驻内存目标、§4 输入安全上限及其余验收门禁不变。随后已接入归档和真实页面；实现、资源实测及未完成发布门禁见 [DATA-03 §12](03-import-export.md#12-本轮实施与核验记录2026-11-24)，不将解除内存门禁或功能接入视为发布通过。
 
-Q-DATA-24 已关闭：`.fnzip` 使用同步 `rawzip = 0.5.2` 处理 ZIP 容器，使用项目锁文件中已有的 `flate2 = 1.1.10`、纯 Rust `rust_backend` 处理 Deflate。实现时精确锁定版本，不引入 async runtime、系统压缩库、加密、网络或这两项之外的新 crate。
+Q-DATA-24/26/27 已关闭：`.fnzip` 使用同步 `rawzip = 0.5.3` 处理 ZIP 容器，使用 `flate2 = 1.1.11`、纯 Rust `rust_backend` 处理 Deflate。2026-11-24 用户确认升级这两项并修复间接 `url`，随后明确继续使用 `chrono = "=0.4.45"`，不迁移时间库，仅对 RUSTSEC-2026-0543 停止维护公告增加显式例外；不扩大忽略范围。实现时精确锁定版本，不引入 async runtime、系统压缩库、加密、网络或这两项之外的新 crate。
 
-依赖应由承载归档读写实现的 crate 直接声明；按当前 ARCH-02 职责，ZIP 容器适配器与依赖放在 `fastnote-store`，`fastnote-app` 只负责任务编排，`fastnote-core`/`fastnote-ui` 不引用第三方 ZIP 类型。正式加入 `Cargo.toml` 和 `Cargo.lock` 留到 DATA-03 实现分支，本评审分支只确认方案。
+依赖由承载归档读写实现的 crate 直接声明；按 ARCH-02 职责，ZIP 容器适配器与依赖已放在 `fastnote-store`，`fastnote-app` 负责流程编排与图像处理注入，`fastnote-core`/`fastnote-ui` 不引用第三方 ZIP 类型。DATA-03 实现已更新 `Cargo.toml` 和由 Cargo 生成的 `Cargo.lock`；评审的初选版本保留为历史，不代表当前锁定版本。
 
 ```toml
-rawzip = "=0.5.2"
-flate2 = { version = "=1.1.10", default-features = false, features = ["rust_backend"] }
+rawzip = "=0.5.3"
+flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
 ```
 
 `.fnzip format_version=1` 只允许 `Store` 与 `Deflate`；导出默认使用 Deflate 常规压缩级别。图片已经是 PNG/JPEG，允许按实现量测选择 `Store`，但导入两种方法都必须支持。其它压缩方法、加密条目、多卷 ZIP 和嵌套归档一律拒绝，不做自动降级。
@@ -26,7 +26,7 @@ flate2 = { version = "=1.1.10", default-features = false, features = ["rust_back
 
 | 候选 | 结论 | 评审摘要 |
 | --- | --- | --- |
-| `rawzip 0.5.2` + `flate2 1.1.10` | **采用** | 同步；`rawzip` MIT、MSRV 1.85、零运行时依赖并 `forbid(unsafe_code)`；流式目录遍历和条目读写适合显式安全策略。 |
+| `rawzip 0.5.3` + `flate2 1.1.11` | **采用** | 同步；`rawzip` MIT、MSRV 1.85、零运行时依赖并 `forbid(unsafe_code)`；流式目录遍历和条目读写适合显式安全策略。0.5.3 修复失败/未完成条目后继续写入的中央目录错位；适配层仍在任何条目失败时终止整个导出。 |
 | `zip 9.8.1` 最小 features | 不采用 | MIT、MSRV 1.89 且生态成熟，但即使关闭默认 features 仍增加更多常驻依赖和代码；高层 `extract` 不符合本项目白名单导入方式。 |
 | `async_zip 0.0.19` | 不采用 | 异步 API 与 ARCH-01 禁止 Tokio/async runtime 的线程模型冲突，0.x API 也没有带来本地文件任务所需收益。 |
 | `rc-zip 5.4.1` | 不采用 | 当前核心定位为 ZIP 读取；完整导出仍需第二套 writer，不适合单一往返格式。 |
@@ -48,11 +48,21 @@ flate2 = { version = "=1.1.10", default-features = false, features = ["rust_back
 
 ## 3. 许可证、MSRV 与维护
 
-- `rawzip 0.5.2`：MIT，MSRV 1.85，Rust 2024 edition；兼容项目 MSRV 1.92 和 `GPL-3.0-only` 分发。
-- `flate2 1.1.10`：MIT OR Apache-2.0，MSRV 1.67；`rust_backend` 使用纯 Rust `miniz_oxide`，不链接系统 zlib。
+- `rawzip 0.5.3`：MIT，MSRV 1.85，Rust 2024 edition；兼容项目 MSRV 1.92 和 `GPL-3.0-only` 分发。
+- `flate2 1.1.11`：MIT OR Apache-2.0，MSRV 1.67；`rust_backend` 使用纯 Rust `miniz_oxide`，不链接系统 zlib。§2.1 是旧候选版本的历史量测，不能当作升级后的最终体积结果。
 - 两项均无网络、遥测、WebView 或 async runtime 能力；不改变“业务数据纯本地”边界。
 - 试验依赖图通过当前 `deny.toml` 的许可证规则；使用本地 RustSec 快照执行 `cargo deny --offline --features rawbench check advisories` 通过。在线 advisory database 刷新因当次 GitHub 连接重置未完成，因此该结果不是最新漏洞审计；正式接入仍必须联网运行当日 `cargo deny check licenses advisories`，不得以本次快照替代发布审计。
 - `rawzip` 当前反向依赖和维护群体小于 `zip`；因此用内部 `FnzipArchiveReader/Writer` 适配层隔离 API，禁止领域层和 UI 直接引用第三方类型。升级按独立依赖 PR 执行固定样例、恶意语料和往返回归。
+
+### 3.1 已确认的停止维护例外（Q-DATA-27）
+
+- 用户于 2026-11-24 确认保留当前 `chrono 0.4.45`，不替换时间库；仅在 `deny.toml` 中忽略 **RUSTSEC-2026-0543**，原因和确认日期随配置记录。该例外覆盖当前 FastNote 直接使用和 Slint 间接使用同一包的这条维护公告。
+- 这是对已知维护风险的明确接受，不表示上游已恢复维护或已修复安全问题。未知漏洞、其它包/其它 ID 的公告、被撤回版本以及高危/严重 ZIP 解析公告仍照常检查；不把 unmaintained 检查整体关闭。
+- `chrono` 版本或公告内容变化时须重新评审该例外，不自动延伸为忽略新的漏洞。最新 `cargo deny --locked check licenses advisories` 已按该显式例外通过。
+
+### 3.2 MSRV 不是本机安装指定版本的要求
+
+日常开发使用现有 Rust stable 1.99.1；1.92 是最低支持版本，不是唯一可用版本。最低兼容构建可在持续集成或独立环境单独完成，不要求本机额外安装 1.92，也不阻止基于现有 stable 开发和验证功能。发布仍承诺支持 1.92 时，发布验收前必须实际完成该验证，未测不得标为通过；详见 ARCH-01 §2.1。
 
 ---
 
@@ -120,10 +130,10 @@ flate2 = { version = "=1.1.10", default-features = false, features = ["rust_back
 
 | 编号 | 验收标准 |
 | --- | --- |
-| AC-DATA-35 | `.fnzip` 仅通过精确锁定的 `rawzip 0.5.2` + `flate2 1.1.10/rust_backend` 读写 Store/Deflate；无 async runtime、系统压缩库、加密或网络依赖。 |
+| AC-DATA-35 | `.fnzip` 仅通过精确锁定的 `rawzip 0.5.3` + `flate2 1.1.11/rust_backend` 读写 Store/Deflate；无 async runtime、系统压缩库、加密或网络依赖。 |
 | AC-DATA-36 | 所有路径、条目类型、头一致性、重复/冲突、压缩区重叠、CRC、实际字节数和 manifest 白名单均在备份/替换前验证；不调用通用整包解压。 |
 | AC-DATA-37 | 导入和导出均执行 1 GiB 归档、2 GiB 解压总量、1,200,000 条及各单项上限；声明与实际计数都无法绕过，超限不造成大预分配、部分写入或不可回读的 FastNote 导出包。 |
-| AC-DATA-38 | 正式接入通过当日依赖漏洞/许可证审计、MSRV 构建、合法往返及恶意归档语料；Release 体积、500 MiB 假数据任务峰值和结束后资源释放有实测记录。导入导出不设固定内存峰值或元数据增长门槛，不采用磁盘后备中央目录；普通常驻目标和输入安全限制保持。 |
+| AC-DATA-38 | 正式发布验收通过当日依赖漏洞/许可证审计（仅允许已明确确认的例外）、独立 MSRV 兼容构建、合法往返及恶意归档语料；MSRV 构建可由独立环境完成，不要求开发机安装 1.92。Release 体积、500 MiB 假数据任务峰值和结束后资源释放有实测记录。导入导出不设固定内存峰值或元数据增长门槛，不采用磁盘后备中央目录；普通常驻目标和输入安全限制保持。 |
 
 ---
 
@@ -131,4 +141,6 @@ flate2 = { version = "=1.1.10", default-features = false, features = ["rust_back
 
 | 编号 | 问题与依据 | 当前处理 |
 | --- | --- | --- |
-| Q-DATA-25 | 核验发现 `rawzip 0.5.2` writer 在任务期间累计中央目录记录及文件名，与原固定峰值及有界目录内存要求冲突；该问题不是平时常驻即加载全部目录，也不等于已发现内存安全漏洞。 | **已确认并关闭（2026-11-24）**。用户取消导入导出的 256 MB 固定任务峰值，接受执行期间正常元数据内存增长，不采用磁盘后备中央目录。保留 1 GiB 归档、2 GiB 解压、1,200,000 条及各单项安全限制、逐条 payload 处理和任务结束释放；普通常驻目标不变。仅解除内存门禁，不代表已新增 ZIP 依赖、实现功能或通过其余发布验收。 |
+| Q-DATA-25 | 核验发现 `rawzip 0.5.2` writer 在任务期间累计中央目录记录及文件名，与原固定峰值及有界目录内存要求冲突；该问题不是平时常驻即加载全部目录，也不等于已发现内存安全漏洞。 | **已确认并关闭（2026-11-24）**。用户取消导入导出的 256 MB 固定任务峰值，接受执行期间正常元数据内存增长，不采用磁盘后备中央目录。保留 1 GiB 归档、2 GiB 解压、1,200,000 条及各单项安全限制、逐条 payload 处理和任务结束释放；普通常驻目标不变。后续接入与实测见 DATA-03 §12，其余发布验收仍独立执行。 |
+| Q-DATA-26 | 正式接入时的补丁升级与已有公告处理范围 | **已确认（2026-11-24）**：升级 `rawzip 0.5.3`、`flate2 1.1.11` 并修复间接 `url 2.5.8`。初始决定暂保留 `chrono` 并另行评审，维护公告当时仍阻塞审计；后续处置由 Q-DATA-27 更新。不扩大为全 workspace 无差别升级。 |
+| Q-DATA-27 | 保留当前时间库并接受已知停止维护风险 | **已确认并关闭（2026-11-24）**：继续精确使用 `chrono 0.4.45`，不迁移；仅忽略 RUSTSEC-2026-0543 停止维护公告并记录原因。未知漏洞、新公告、被撤回版本和 ZIP 解析安全门禁保持，不将维护风险接受表述为漏洞已修复。 |

@@ -44,7 +44,7 @@ impl Runtime {
                 }
                 let first = !self.initialized.replace(true);
                 self.start_kernel_tasks();
-                if !first || !self.hidden_start {
+                if !first || !self.hidden_start || self.restored_notice.get() {
                     // 先确定主窗呈现，再配置入口；手动启动不能先闪现球。
                     self.show_main();
                 }
@@ -79,7 +79,14 @@ impl Runtime {
                 }
                 if first {
                     if self.restored_notice.replace(false) {
-                        self.notice(ToastKind::Success, "已从备份恢复。");
+                        self.notice(
+                            ToastKind::Success,
+                            if self.imported_notice.get() {
+                                "数据已导入。"
+                            } else {
+                                "已从备份恢复。"
+                            },
+                        );
                         if !self.data.borrow().last_error.is_empty() {
                             self.emit_ui(super::effects::UiEffect::Toast(
                                 fastnote_ui::ToastRequest {
