@@ -1,8 +1,12 @@
 import { ShellPalette } from "../palette.slint";
 import { ShellDensity } from "../density.slint";
+import { SettingsHeading } from "help.slint";
 
 export component SettingCard inherits Rectangle {
     in property <string> title;
+    /// 普通帮助只在标题旁的提示图标中展示。
+    in property <string> help;
+    /// 动态摘要、不可用状态和必须常驻的风险说明保持直接可见。
     in property <string> description;
     in property <string> error;
     in property <bool> busy;
@@ -17,7 +21,7 @@ export component SettingCard inherits Rectangle {
     body := VerticalLayout {
         padding: ShellDensity.card-inset;
         spacing: 10px;
-        Text { text: root.title; font-size: 15px; font-weight: 600; color: ShellPalette.text-primary; }
+        SettingsHeading { title: root.title; help: root.help; text-size: 15px; }
         if root.description != "": Text { text: root.description; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
         @children
         if root.error != "": Text { text: root.error; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.danger; }

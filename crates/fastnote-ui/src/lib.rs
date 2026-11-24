@@ -23,6 +23,8 @@ mod note_save_contract;
 #[cfg(test)]
 mod settings_contract;
 #[cfg(test)]
+mod settings_ui_contract;
+#[cfg(test)]
 mod size_contract;
 #[cfg(test)]
 mod task_visual_contract;

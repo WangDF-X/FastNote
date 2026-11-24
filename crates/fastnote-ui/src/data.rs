@@ -224,7 +224,10 @@ mod tests {
             assert!(page.contains(text));
         }
         assert!(page.contains("!root.busy"));
-        assert!(page.contains("ShellPalette.text-secondary"));
+        // SET-01 §3.6：常驻摘要配色由卡片承担，普通说明由共享提示组件承担。
+        assert!(page.contains("SettingCard {"));
+        assert!(include_str!("../ui/settings/card.slint")
+            .contains("color: ShellPalette.text-secondary;"));
         assert!(page.contains("ReadonlyPath"));
         assert!(!page.contains("密码") && !page.contains("上传"));
     }

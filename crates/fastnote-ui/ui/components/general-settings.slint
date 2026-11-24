@@ -3,6 +3,7 @@ import { ShellDensity } from "../density.slint";
 import { ActionButton } from "action-button.slint";
 import { SettingCard } from "../settings/card.slint";
 import { SettingSlider } from "../settings/slider.slint";
+import { SettingsHeading } from "../settings/help.slint";
 import { SettingsView } from "../settings/types.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -23,11 +24,11 @@ export component GeneralSettings inherits Rectangle {
         body := VerticalLayout {
             width: scroll.visible-width;
             padding: ShellDensity.page-inset; spacing: 16px;
-            Text { text: "通用与外观"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
-            Text { text: "逐项即时保存到本机，不需要额外点击保存。"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+            SettingsHeading { title: "通用与外观"; help: "逐项即时保存到本机，不需要额外点击保存。"; }
             SettingCard {
                 title: "常驻入口";
-                description: root.entry-available ? "悬浮球与系统托盘两种模式互斥；主窗口显示时悬浮球保持隐藏。" : "桌面入口暂不可用；主窗口保持显示，关闭时将退出应用。";
+                help: "悬浮球与系统托盘两种模式互斥；主窗口显示时悬浮球保持隐藏。";
+                description: root.entry-available ? "" : "桌面入口暂不可用；主窗口保持显示，关闭时将退出应用。";
                 error: root.view.entry.error; busy: root.view.entry.busy;
                 HorizontalLayout { spacing: 8px;
                     ActionButton { label: "悬浮球"; primary: root.view.entry.text == "ball"; enabled: root.enabled && !root.view.entry.busy; focus-key: "entry-ball"; activated => { root.action("desktop:entry:ball"); } }
@@ -37,7 +38,7 @@ export component GeneralSettings inherits Rectangle {
             }
             SettingCard {
                 title: "关闭窗口行为";
-                description: "关闭按钮" + (root.close-shortcut != "" ? " / " + root.close-shortcut : "") + "：隐藏到入口会继续驻留；退出应用会结束运行。";
+                help: "关闭按钮" + (root.close-shortcut != "" ? " / " + root.close-shortcut : "") + "：隐藏到入口会继续驻留；退出应用会结束运行。";
                 error: root.view.close.error; busy: root.view.close.busy;
                 HorizontalLayout { spacing: 8px;
                     ActionButton { label: "隐藏到入口"; primary: root.view.close.text == "entry"; enabled: root.enabled && !root.view.close.busy; focus-key: "close-entry"; activated => { root.action("desktop:close-behavior:entry"); } }
@@ -45,9 +46,9 @@ export component GeneralSettings inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
             }
-            SettingCard { title: "开机启动"; description: "后续开放 · 安装后可用。正式安装与自启能力将在独立开发阶段接入。"; }
+            SettingCard { title: "开机启动"; description: "后续开放 · 安装后可用。"; help: "正式安装与自启能力将在独立开发阶段接入。"; }
             SettingCard {
-                title: "显示密度"; description: "只调整字号、列表行高和内边距，不改变窗口尺寸、页面结构或未保存内容。";
+                title: "显示密度"; help: "只调整字号、列表行高和内边距，不改变窗口尺寸、页面结构或未保存内容。";
                 error: root.view.density.error; busy: root.view.density.busy;
                 HorizontalLayout { spacing: 8px;
                     ActionButton { label: "舒适"; primary: root.view.density.text == "comfortable"; enabled: root.enabled && !root.view.density.busy; focus-key: "settings:density:comfortable"; activated => { root.action("settings:appearance:density:comfortable"); } }
@@ -55,9 +56,9 @@ export component GeneralSettings inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
             }
-            SettingCard { title: "主题风格"; description: "后续开放 · 七主题完整规格尚待最终确认。现有明暗切换仍位于侧栏设置图标右侧。"; error: root.view.theme.error == "" ? "" : "明暗模式：" + root.view.theme.error; }
+            SettingCard { title: "主题风格"; description: "后续开放。"; help: "七主题完整规格尚待最终确认。现有明暗切换仍位于侧栏设置图标右侧。"; error: root.view.theme.error == "" ? "" : "明暗模式：" + root.view.theme.error; }
             SettingCard {
-                title: "悬浮球"; description: "下方是卡片示意图，不操作真实桌面窗口。拖动松开后保存；真实球交互时完全不透明，闲置满 3 秒后用 600ms 平滑降至已确认值。";
+                title: "悬浮球"; help: "下方是卡片示意图，不操作真实桌面窗口。拖动松开后保存；真实球交互时完全不透明，闲置满 3 秒后用 600ms 平滑降至已确认值。";
                 Rectangle {
                     height: 112px; background: ShellPalette.subtle; border-radius: 8px;
                     Rectangle {
@@ -76,7 +77,7 @@ export component GeneralSettings inherits Rectangle {
                 if root.view.opacity.busy: Text { text: "正在保存不透明度…"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
             }
             SettingCard {
-                title: "周起始日"; description: "修改后立即刷新日历，不跟随操作系统自动改变。";
+                title: "周起始日"; help: "修改后立即刷新日历，不跟随操作系统自动改变。";
                 error: root.view.week.error; busy: root.view.week.busy;
                 HorizontalLayout { spacing: 8px;
                     ActionButton { label: "星期一"; primary: root.view.week.text == "monday"; enabled: root.enabled && !root.view.week.busy; focus-key: "week-monday"; activated => { root.action("desktop:week-start:monday"); } }
@@ -85,7 +86,7 @@ export component GeneralSettings inherits Rectangle {
                 }
             }
             SettingCard {
-                title: "恢复外观默认"; description: "恢复明暗、密度、球尺寸、不透明度和周起始日；不修改入口、关闭行为、球位置或业务数据。";
+                title: "恢复外观默认"; help: "恢复明暗、密度、球尺寸、不透明度和周起始日；不修改入口、关闭行为、球位置或业务数据。";
                 error: root.view.appearance-defaults.error; busy: root.view.appearance-defaults.busy;
                 HorizontalLayout {
                     ActionButton { label: "恢复外观默认"; enabled: root.enabled && !root.view.appearance-defaults.busy; focus-key: "settings:defaults:appearance"; activated => { root.action("settings:defaults:appearance"); } }

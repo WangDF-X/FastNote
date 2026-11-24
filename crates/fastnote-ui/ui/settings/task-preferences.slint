@@ -26,7 +26,7 @@ export component TaskPreferences inherits Rectangle {
             Text { text: "任务偏好"; font-size: TaskStyle.heading; font-family: TaskStyle.font-family; font-weight: 600; color: ShellPalette.text-primary; }
             SettingCard {
                 title: "当前关注排序";
-                description: "只调整当前关注的排序，逾期始终置顶；稍后和其它区域保持固定排序。";
+                help: "只调整当前关注的排序，逾期始终置顶；稍后和其它区域保持固定排序。";
                 error: root.view.sort.error; busy: root.view.sort.busy;
                 HorizontalLayout {
                     spacing: 16px; cross-axis-alignment: center;
@@ -44,7 +44,7 @@ export component TaskPreferences inherits Rectangle {
                 }
             }
             SettingCard {
-                title: "显示分组"; description: "当前关注和稍后固定显示。隐藏只影响显示，不删除任务，也不改变分组规则。";
+                title: "显示分组"; help: "当前关注和稍后固定显示。隐藏只影响显示，不删除任务，也不改变分组规则。";
                     VisibilitySwitch {
                         label: "待安排"; description: "未开始且未设置日期的任务";
                         checked: root.view.unscheduled.checked; enabled: root.enabled && !root.view.unscheduled.busy;
@@ -71,7 +71,7 @@ export component TaskPreferences inherits Rectangle {
                 }
             }
             SettingCard {
-                title: "恢复任务偏好默认"; description: "恢复优先级排序、两个显示开关与稍后默认折叠，不修改任务状态或其它页面会话。";
+                title: "恢复任务偏好默认"; help: "恢复优先级排序、两个显示开关与稍后默认折叠，不修改任务状态或其它页面会话。";
                 error: root.view.task-defaults.error; busy: root.view.task-defaults.busy;
                 HorizontalLayout {
                     ActionButton { label: "恢复任务偏好默认"; enabled: root.enabled && !root.view.task-defaults.busy; focus-key: "settings:defaults:tasks"; activated => { root.action("settings:defaults:tasks"); } }
