@@ -78,6 +78,22 @@ impl Runtime {
                     }
                 }
                 if first {
+                    if self.restored_notice.replace(false) {
+                        self.notice(ToastKind::Success, "已从备份恢复。");
+                        if !self.data.borrow().last_error.is_empty() {
+                            self.emit_ui(super::effects::UiEffect::Toast(
+                                fastnote_ui::ToastRequest {
+                                    kind: ToastKind::Warning,
+                                    message: "部分临时文件未能清理，可在备份与恢复页查看残留位置。"
+                                        .to_owned(),
+                                    action: Some(fastnote_ui::ToastAction {
+                                        label: "查看详情".to_owned(),
+                                        command: "data:details".to_owned(),
+                                    }),
+                                },
+                            ));
+                        }
+                    }
                     tracing::info!(
                         phase = "desktop_initialized",
                         elapsed_ms = self.started.elapsed().as_millis() as u64

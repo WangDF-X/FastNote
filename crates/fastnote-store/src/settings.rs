@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use fastnote_core::{DateTime, DesktopSetting, DesktopSettings, SettingsRepository, Utc};
 use rusqlite::{params, Connection, TransactionBehavior};
@@ -11,13 +11,23 @@ mod load;
 /// SQLite 设置与任务仓储；实例及其唯一写连接只在 DB 工作线程使用。
 pub struct SqliteSettings {
     pub(crate) connection: Connection,
+    pub(crate) path: PathBuf,
+    pub(crate) migrated: bool,
 }
 
 impl SqliteSettings {
     /// 安全打开/初始化正式 schema；旧库先备份，高版本/损坏库拒绝写入。
     pub fn open(path: &Path, now: DateTime<Utc>) -> Result<Self, StoreError> {
+        let path = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            std::env::current_dir()?.join(path)
+        };
+        let (connection, migrated) = database::open(&path, now)?;
         Ok(Self {
-            connection: database::open(path, now)?,
+            connection,
+            path,
+            migrated,
         })
     }
 
@@ -80,6 +90,9 @@ impl SettingsRepository for SqliteSettings {
             tx.execute("INSERT INTO app_settings(key, value, updated_at) VALUES (?1, ?2, ?3)
                 ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
                 params![key, value, now.to_rfc3339()])?;
+        }
+        if !changes.is_empty() {
+            crate::revision::bump(&tx)?;
         }
         tx.commit()?;
         Ok(())

@@ -1,0 +1,91 @@
+import { ScrollView } from "std-widgets.slint";
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingCard } from "../settings/card.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { ReadonlyPath } from "path-row.slint";
+import { BackupRowView, DataView } from "types.slint";
+
+export component BackupPage inherits Rectangle {
+    in property <DataView> view;
+    in property <[BackupRowView]> rows;
+    in property <bool> enabled: true;
+    in property <bool> busy;
+    in-out property <length> scroll-y;
+    callback action(string);
+    background: transparent;
+    scroll := ScrollView {
+        content-y <=> root.scroll-y;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, body.preferred-height);
+        body := VerticalLayout {
+            padding: ShellDensity.page-inset; spacing: 16px;
+            HorizontalLayout {
+                Text { text: "备份与恢复"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; horizontal-stretch: 1; }
+                ActionButton { label: root.view.loading ? "正在刷新…" : "刷新"; enabled: root.enabled && !root.view.loading; focus-key: "data:refresh"; activated => { root.action("data:refresh"); } }
+            }
+            if !root.view.ready: SettingCard { title: "读取备份信息"; description: root.view.load-error == "" ? "正在读取实际备份目录和文件…" : "读取失败，请点击刷新重试。"; error: root.view.load-error; }
+            if root.view.ready: SettingCard {
+                title: "应用管理的备份";
+                description: "自动备份始终启用。常规、迁移前、恢复前及导入前安全备份共用唯一槽位；这里不提供删除操作。";
+                Text { text: !root.view.inventory-ready ? "备份信息尚未读取，请等待或刷新重试。" : root.view.has-managed ? root.view.managed-summary : "尚无自动备份"; wrap: word-wrap; font-size: ShellDensity.body; color: root.view.has-managed && !root.view.managed-valid ? ShellPalette.danger : ShellPalette.text-secondary; }
+                HorizontalLayout {
+                    ActionButton { label: "检查并恢复"; enabled: root.enabled && !root.busy && root.view.managed-valid; focus-key: "data:restore-managed"; activated => { root.action("data:restore-managed"); } }
+                    ActionButton { label: "选择备份文件"; enabled: root.enabled && !root.busy; focus-key: "data:choose-backup"; activated => { root.action("data:choose-backup"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            if root.view.has-prepared: SettingCard {
+                title: "所选备份已通过检查"; description: root.view.prepared-summary;
+                HorizontalLayout { ActionButton { label: "备份当前数据并恢复"; danger: true; enabled: root.enabled && !root.busy; activated => { root.action("data:restore-prepared"); } } Rectangle { horizontal-stretch: 1; } }
+            }
+            if root.view.ready: SettingCard {
+                title: "手动备份目录";
+                description: "仅支持本机固定盘、U 盘和移动硬盘。离线或盘符变化时保留原选择，不自动退回默认目录。";
+                error: root.view.manual-error;
+                ReadonlyPath { value: root.view.manual-directory; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    ActionButton { label: "更改目录"; enabled: root.enabled && !root.busy; focus-key: "data:choose-directory"; activated => { root.action("data:choose-directory"); } }
+                    ActionButton { label: "恢复默认目录"; enabled: root.enabled && !root.busy; activated => { root.action("data:default-directory"); } }
+                    ActionButton { label: "打开文件夹"; enabled: root.enabled; activated => { root.action("data:open-manual-directory"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            if root.view.ready: SettingCard {
+                title: "创建手动备份";
+                description: "完整 SQLite 副本（.fnsbackup），包含业务数据、设置与图片，不加密，也不会自动清理。";
+                Text { text: "预计约 " + root.view.database-size + "（实际以备份文件为准）"; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+                HorizontalLayout { ActionButton { label: "创建手动备份"; primary: true; enabled: root.enabled && !root.busy; focus-key: "data:manual-backup"; activated => { root.action("data:manual-backup"); } } Rectangle { horizontal-stretch: 1; } }
+            }
+            if root.view.last-result != "" || root.view.last-error != "" || root.view.operation-error != "": SettingCard {
+                title: "最近操作"; description: root.view.last-result; error: root.view.last-error != "" ? root.view.last-error : root.view.operation-error;
+                if root.view.has-result-file: HorizontalLayout { ActionButton { label: "打开所在文件夹"; enabled: root.enabled; activated => { root.action("data:open-result"); } } Rectangle { horizontal-stretch: 1; } }
+            }
+            if root.view.inventory-ready: SettingCard {
+                title: "手动备份"; description: root.view.manual-count;
+                if root.rows.length == 0: Text { text: root.view.manual-error == "" ? "尚无手动备份" : "此目录暂不可读取，请连接外部盘或检查权限后刷新。"; wrap: word-wrap; font-size: ShellDensity.body; color: ShellPalette.text-secondary; }
+                for item in root.rows: Rectangle {
+                    horizontal-stretch: 1; vertical-stretch: 0;
+                    preferred-height: item-body.preferred-height;
+                    min-height: item-body.preferred-height;
+                    background: ShellPalette.subtle; border-radius: 6px;
+                    item-body := VerticalLayout {
+                        padding: 12px; spacing: 6px;
+                        Text { text: item.name; font-size: ShellDensity.body; font-weight: 500; color: ShellPalette.text-primary; overflow: elide; }
+                        ReadonlyPath { value: item.path; }
+                        Text { text: item.error == "" ? item.detail : item.error; wrap: word-wrap; font-size: ShellDensity.caption; color: item.error == "" ? ShellPalette.text-secondary : ShellPalette.danger; }
+                        HorizontalLayout {
+                            ActionButton { label: "检查并恢复"; enabled: root.enabled && !root.busy && item.valid; activated => { root.action("data:restore-row:" + item.index); } }
+                            ActionButton { label: "删除"; dismiss: true; enabled: root.enabled && !root.busy; activated => { root.action("data:delete-row:" + item.index); } }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+                }
+                HorizontalLayout { ActionButton { label: "上一页"; enabled: root.enabled && root.view.previous; activated => { root.action("data:previous"); } } ActionButton { label: "下一页"; enabled: root.enabled && root.view.next; activated => { root.action("data:next"); } } Rectangle { horizontal-stretch: 1; } }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}

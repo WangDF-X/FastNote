@@ -113,6 +113,7 @@ impl Runtime {
         self.release_notes();
         self.release_journal();
         self.release_calendar();
+        self.release_data_page();
         self.pending_effects.borrow_mut().discard_page_effects();
         self.capture_task_resume();
         let mut epoch = self.ui_epoch.get();

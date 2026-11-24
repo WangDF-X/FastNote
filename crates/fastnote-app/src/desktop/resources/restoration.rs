@@ -160,6 +160,7 @@ impl Runtime {
         outcome: DialogOutcome,
     ) {
         self.setting_dialog_resolved(command, outcome);
+        self.data_dialog_resolved(command, outcome);
         if outcome != DialogOutcome::Cancelled {
             return;
         }

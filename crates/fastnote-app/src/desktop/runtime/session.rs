@@ -50,6 +50,8 @@ impl Runtime {
                 let _ = self.with_ui(|ui| ui.shell.restore_retained_feedback(feedback));
             }
             self.sync_settings();
+            self.paint_data();
+            self.restore_disk_warning();
             self.restore_settings_scroll(&self.controller.borrow().shell_view().settings_section);
             self.sync_entry_availability();
             self.emit_ui(UiEffect::SetBusy(self.busy.get()));
@@ -73,6 +75,7 @@ impl Runtime {
             return;
         }
         let page = self.controller.borrow().shell_view().page_label;
+        self.request_data_snapshot();
         if self.with_ui(|ui| ui.ensure_page_resources(page)) == Some(true) {
             tracing::info!(phase = "page_resources_created", query_scope = "today");
         }

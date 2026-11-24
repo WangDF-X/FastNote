@@ -12,7 +12,7 @@ fn test_task_preferences_entry_uses_the_existing_settings_route_and_live_page() 
     assert!(main.contains("\"navigate:设置?section=\" + section"));
     assert!(main.contains("if root.settings-section == \"task-preferences\": TaskPreferences {"));
     assert!(main.contains("enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible && !root.shortcut-dialog-open;"));
-    assert!(main.contains("root.settings-section != \"hotkeys\": SettingsPlaceholder"));
+    assert!(main.contains("if root.settings-section == \"about\" || root.settings-section == \"import-export\": SettingsPlaceholder {"));
     assert!(include_str!("view.rs")
         .contains("window.set_settings_section(self.settings_section.clone().into());"));
 }

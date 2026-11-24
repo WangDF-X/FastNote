@@ -87,6 +87,7 @@ impl SqliteSettings {
         });
         validate(&tree, &id, parent, name)?;
         tx.execute("INSERT INTO note_folders(id,parent_id,name,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)", params![id, parent, name, now.to_rfc3339()])?;
+        crate::revision::bump(&tx)?;
         tx.commit()?;
         Ok(())
     }
@@ -113,6 +114,7 @@ impl SqliteSettings {
         });
         validate(&tree, &id, parent, name)?;
         tx.execute("INSERT INTO notes(id,folder_id,name,content,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6)", params![id, parent, name, note.content, note.created_at.to_rfc3339(), note.updated_at.to_rfc3339()])?;
+        crate::revision::bump(&tx)?;
         tx.commit()?;
         Ok(())
     }
@@ -154,6 +156,7 @@ impl SqliteSettings {
                     params![id, parent, name, timestamp.to_rfc3339()],
                 )?;
             }
+            crate::revision::bump(&tx)?;
         }
         tx.commit()?;
         Ok(())

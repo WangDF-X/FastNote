@@ -9,6 +9,7 @@ pub(super) fn insert(connection: &mut Connection, task: &Task) -> Result<(), Tas
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     check_write_version(&tx)?;
     insert_in_transaction(&tx, task)?;
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(())
 }
@@ -128,6 +129,7 @@ pub(super) fn replace(
             params![plan.to_string(), task.updated_at.to_rfc3339()],
         )?;
     }
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(())
 }
@@ -182,6 +184,7 @@ pub(super) fn delete(
             )?;
         }
     }
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(ids)
 }

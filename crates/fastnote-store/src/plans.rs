@@ -89,6 +89,7 @@ impl SqliteSettings {
             "INSERT INTO plans(id,name,description,start_date,target_end_date,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6)",
             params![id.to_string(), name.trim(), description, start.map(|d| d.to_string()), end.map(|d| d.to_string()), now.to_rfc3339()],
         )?;
+        crate::revision::bump(&tx)?;
         tx.commit()?;
         Ok(())
     }
@@ -122,6 +123,7 @@ impl SqliteSettings {
             _ => return Err(PlanStoreError::Storage(StoreError::integrity())),
         }
         tx.execute("UPDATE plans SET name=?2,description=?3,start_date=?4,target_end_date=?5,updated_at=?6 WHERE id=?1", params![id.to_string(), name.trim(), description, start.map(|d| d.to_string()), end.map(|d| d.to_string()), now.to_rfc3339()])?;
+        crate::revision::bump(&tx)?;
         tx.commit()?;
         Ok(())
     }
@@ -153,6 +155,7 @@ impl SqliteSettings {
         if archived {
             tx.execute("UPDATE reminders SET state='paused',next_fire_at=NULL,revision=revision+1,updated_at=?2 WHERE state='active' AND task_id IN (SELECT id FROM tasks WHERE plan_id=?1)", params![id.to_string(), stamp])?;
         }
+        crate::revision::bump(&tx)?;
         tx.commit()?;
         Ok(())
     }
@@ -178,6 +181,7 @@ impl SqliteSettings {
         }
         tx.execute("DELETE FROM app_settings WHERE key IN (SELECT 'spike.board.expanded.' || id FROM tasks WHERE plan_id=?1)",[id.to_string()])?;
         tx.execute("DELETE FROM plans WHERE id=?1", [id.to_string()])?;
+        crate::revision::bump(&tx)?;
         tx.commit()?;
         Ok(())
     }

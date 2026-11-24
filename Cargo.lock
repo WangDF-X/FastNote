@@ -1042,6 +1042,7 @@ name = "fastnote-store"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "crossbeam-channel",
  "fastnote-core",
  "rusqlite",
  "serde_json",

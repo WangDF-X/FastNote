@@ -24,6 +24,9 @@ pub enum PlatformError {
     /// 系统应用主题不是有效的 0/1 DWORD。
     #[error("Invalid Windows application theme")]
     InvalidTheme,
+    /// 选择器返回的路径不是有效 Unicode。
+    #[error("Invalid local path")]
+    InvalidPath,
 }
 
 impl PlatformError {
@@ -45,6 +48,7 @@ impl PlatformError {
             Self::InvalidHotkey => "invalid_hotkey",
             Self::Icon => "brand_icon",
             Self::InvalidTheme => "system_theme",
+            Self::InvalidPath => "local_path",
         }
     }
 }

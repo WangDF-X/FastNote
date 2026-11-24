@@ -14,6 +14,11 @@ import { TaskPreferences } from "settings/task-preferences.slint";
 import { HotkeySettings } from "settings/hotkeys.slint";
 import { ShortcutDialog } from "settings/shortcut-dialog.slint";
 import { SettingsPlaceholder } from "settings/placeholder.slint";
+import { StoragePage } from "data/storage.slint";
+import { BackupPage } from "data/backup.slint";
+import { DataProgressHost } from "data/progress.slint";
+import { DataView, BackupRowView } from "data/types.slint";
+export { DataView, BackupRowView }
 import { SettingField, SettingsView, ShortcutRow } from "settings/types.slint";
 import { ShellDensity } from "density.slint";
 import { QuickCaptureWindow } from "notes/quick-capture.slint";
@@ -232,6 +237,16 @@ export component MainWindow inherits Window {
     in-out property <int> density-scroll-token;
     in-out property <length> board-scroll-y;
     in property <SettingsView> settings-view;
+    in property <DataView> data-view;
+    in property <[BackupRowView]> backup-rows;
+    in property <bool> data-busy;
+    in property <bool> data-task-active;
+    in property <bool> data-blocking;
+    in property <bool> data-task-cancelable;
+    in property <bool> data-restart-required;
+    in property <string> data-task-title;
+    in property <string> data-task-detail;
+    in property <int> data-task-percent;
     in property <[ShortcutRow]> global-shortcuts;
     in property <[ShortcutRow]> navigation-shortcuts;
     in property <[ShortcutRow]> operation-shortcuts;
@@ -460,6 +475,9 @@ export component MainWindow inherits Window {
     changed desktop-busy => {
         if (!root.desktop-busy && !root.dialog-visible) { ShellFocus.restore(); }
     }
+    changed data-task-active => {
+        if (!root.data-task-active && !root.dialog-visible && (ShellFocus.anchor == "data:cancel" || ShellFocus.anchor == "data:details")) { root.focus-route-content(); }
+    }
 
     private property <int> restore-tick: ShellFocus.restore-tick;
 
@@ -533,7 +551,7 @@ export component MainWindow inherits Window {
         focus-on-tab-navigation: false;
         key-pressed(event) => {
             // SHELL-02 §6.1：对话框打开期间应用级快捷键不得穿透。
-            if (root.dialog-visible || root.shortcut-dialog-open || root.ime-composing) { return reject; }
+            if (root.dialog-visible || root.shortcut-dialog-open || root.ime-composing || root.data-blocking) { return reject; }
             if (root.move-open) {
                 if (event.text == Key.Return && !root.move-busy && !event.modifiers.alt && !event.modifiers.meta && !event.modifiers.shift) {
                     if (root.move-dependency-count > 0) { root.move-detach-confirmed(); }
@@ -767,9 +785,21 @@ export component MainWindow inherits Window {
                             scroll-y <=> root.settings-scroll-y;
                             action(value) => { root.route_action(value); }
                         }
-                        if !root.general-settings && root.settings-section != "task-preferences" && root.settings-section != "hotkeys": SettingsPlaceholder {
+                        if root.settings-section == "storage": StoragePage {
+                            view: root.data-view;
+                            enabled: root.desktop-state == 1 && !root.dialog-visible && !root.shortcut-dialog-open && !root.data-blocking;
+                            scroll-y <=> root.settings-scroll-y;
+                            action(value) => { root.route_action(value); }
+                        }
+                        if root.settings-section == "backup": BackupPage {
+                            view: root.data-view; rows: root.backup-rows; busy: root.data-busy;
+                            enabled: root.desktop-state == 1 && !root.dialog-visible && !root.shortcut-dialog-open && !root.data-blocking;
+                            scroll-y <=> root.settings-scroll-y;
+                            action(value) => { root.route_action(value); }
+                        }
+                        if root.settings-section == "about" || root.settings-section == "import-export": SettingsPlaceholder {
                             title: root.route-context;
-                            description: root.settings-section == "about" ? "版本、许可证与手动更新将在关于页面阶段接入。" : "数据路径、备份恢复与完整导入导出将在数据管理阶段分别接入；这里不执行任何数据操作。";
+                            description: root.settings-section == "about" ? "版本、许可证与手动更新将在关于页面阶段接入。" : "完整 .fnzip 导入导出尚未接入。ZIP 写入的内存门禁待评审；本轮不执行归档读写，也不提供伪生效控件。";
                             scroll-y <=> root.settings-scroll-y;
                         }
                     }
@@ -1057,6 +1087,16 @@ export component MainWindow inherits Window {
             captured(text, control, alt, shift, meta) => { root.shortcut-captured(text, control, alt, shift, meta); }
             confirmed => { root.shortcut-confirmed(); }
             cancelled => { root.shortcut-cancelled(); }
+        }
+
+        DataProgressHost {
+            x: 0px; y: root.caption-height; width: parent.width; height: parent.height - self.y;
+            active: root.data-task-active; blocking: root.data-blocking;
+            title: root.data-task-title; detail: root.data-task-detail; percent: root.data-task-percent;
+            cancelable: root.data-task-cancelable; restart-required: root.data-restart-required;
+            canceled => { root.route_action("data:cancel"); }
+            details => { root.route_action("data:details"); }
+            exited => { root.route_action("desktop:quit"); }
         }
 
         // SHELL-02 §6：对话框覆盖整个窗口，在 Toast 之上，打开时抢走焦点。

@@ -1,6 +1,6 @@
 ﻿# DATA-03 完整数据导入导出
 
-> 文档编号：DATA-03 ｜ 模块：09 数据管理 ｜ 状态：In Progress ｜ 更新日期：2026-11-21
+> 文档编号：DATA-03 ｜ 模块：09 数据管理 ｜ 状态：In Progress（Q-DATA-25 技术门禁阻塞） ｜ 更新日期：2026-11-24
 > 上游：[DATA-02](02-backup-and-restore.md)、[ARCH-04](../00-architecture/04-storage-and-data.md) ｜ 下游：[SHELL-02](../01-app-shell/02-interaction-and-feedback.md)、[NOTE-03](../05-notes/03-files-and-markdown.md)、[DIARY-01](../06-journal/01-overview-and-editor.md)
 
 ---
@@ -220,7 +220,7 @@ fastnote-export-20261118-100000.fnzip
 
 ## 11. 待确认问题
 
-> **当前状态：无待确认项。** 产品格式、行为与 ZIP 技术方案均已确认。
+> **当前状态：产品格式与行为已确认，新增 Q-DATA-25 写入内存门禁待评审。** 2026-11-24 用户确认本轮先实施 DATA-01/02；完整导入导出保持未接入，技术问题见 [DATA-04 §8](04-zip-dependency-review.md#8-待确认技术问题)。
 
 | 编号 | 位置 | 问题摘要 | 已确认/当前处理 |
 | --- | --- | --- | --- |

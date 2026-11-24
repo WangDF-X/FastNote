@@ -45,6 +45,8 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("today.show_completed", "true"),
     ("today.later_collapsed", "true"),
     ("data.backup_dir", ""),
+    ("data.manual_backup_notice_ack", "false"),
+    ("data.full_export_notice_ack", "false"),
     ("window.main_geometry", ""),
 ];
 
@@ -142,8 +144,7 @@ fn migrate_one(
             ("app_id", "fastnote"),
             ("created_at", timestamp),
             ("first_run_at", timestamp),
-            ("last_backup_at", ""),
-            ("last_backup_path", ""),
+            ("data_revision", "0"),
             ("app_version", env!("CARGO_PKG_VERSION")),
         ] {
             tx.execute(

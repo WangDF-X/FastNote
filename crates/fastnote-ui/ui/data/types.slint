@@ -1,0 +1,13 @@
+export struct DataView {
+    ready: bool, loading: bool, inventory-ready: bool, load-error: string,
+    directory: string, database: string, directory-error: string, database-error: string,
+    database-size: string, image-size: string, text-size: string, other-size: string,
+    available-size: string, disk-level: int, database-level: int,
+    manual-directory: string, manual-error: string, manual-count: string,
+    has-managed: bool, managed-valid: bool, managed-summary: string,
+    has-prepared: bool, prepared-summary: string,
+    operation-error: string, last-result: string, last-error: string, has-result-file: bool,
+    previous: bool, next: bool,
+}
+
+export struct BackupRowView { index: int, name: string, path: string, detail: string, error: string, valid: bool }
