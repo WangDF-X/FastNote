@@ -6,6 +6,7 @@ export component HelpTip inherits Rectangle {
     in property <string> label;
     in property <string> text;
     in property <length> available-width: 320px;
+    private property <length> tip-width: min(320px, root.available-width);
     width: 24px; height: 24px;
     border-radius: 6px;
     background: mouse.has-hover ? ShellPalette.hover : transparent;
@@ -21,28 +22,28 @@ export component HelpTip inherits Rectangle {
     mouse := TouchArea { mouse-cursor: help; clicked => { } }
     Tooltip {
         Rectangle {
-            width: min(320px, root.available-width);
-            preferred-height: content.preferred-height;
-            min-height: content.preferred-height;
-            background: ShellPalette.surface;
-            border-radius: 8px;
-            border-width: 1px; border-color: ShellPalette.border;
-            content := VerticalLayout {
-                padding: 12px;
-                Text {
-                    text: root.text; wrap: word-wrap;
-                    font-size: ShellDensity.body; color: ShellPalette.text-primary;
-                }
+            // 原生 Tooltip 已有底色/边框；不再叠第二个自绘提示框。
+            preferred-width: root.tip-width;
+            min-width: root.tip-width; max-width: root.tip-width;
+            preferred-height: tip-text.preferred-height + 16px;
+            min-height: tip-text.preferred-height + 16px;
+            max-height: tip-text.preferred-height + 16px;
+            background: transparent;
+            tip-text := Text {
+                x: 10px; y: 8px; width: max(0px, parent.width - 20px); height: self.preferred-height;
+                text: root.text; wrap: word-wrap;
+                font-size: ShellDensity.caption; color: ShellPalette.text-secondary;
             }
         }
     }
 }
 
-/// SET-01 §3.6：页标题和设置卡片共用同一行的标题/说明图标，不预留说明段落。
+/// SET-01 §3.9：详情标题只显示文字与说明 ⓘ；导航装饰图标仅保留在侧栏。
 export component SettingsHeading inherits Rectangle {
     in property <string> title;
     in property <string> help;
     in property <length> text-size: 16px;
+    in property <int> text-weight: 600;
     in property <string> text-family: "";
     height: 24px;
     min-width: 0px; preferred-width: 0px;
@@ -54,11 +55,11 @@ export component SettingsHeading inherits Rectangle {
         x: 0px; y: 0px; height: parent.height;
         width: max(0px, min(self.preferred-width, root.width - (root.help != "" ? 28px : 0px)));
         text: root.title; font-size: root.text-size; font-family: root.text-family;
-        font-weight: 600; color: ShellPalette.text-primary;
+        font-weight: root.text-weight; color: ShellPalette.text-primary;
         vertical-alignment: center; overflow: elide;
     }
     if root.help != "": HelpTip {
-        x: label-text.width + 4px; y: 0px;
+        x: label-text.x + label-text.width + 4px; y: (parent.height - self.height) / 2;
         label: root.title; text: root.help; available-width: root.width;
     }
 }

@@ -5,18 +5,9 @@ import { SettingCard } from "../settings/card.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { DataPathRow } from "path-row.slint";
 import { DataView } from "types.slint";
-
-component UsageRow inherits Rectangle {
-    in property <string> label;
-    in property <string> value;
-    horizontal-stretch: 1; preferred-height: 34px;
-    background: transparent;
-    HorizontalLayout {
-        spacing: 12px;
-        Text { text: root.label; color: ShellPalette.text-secondary; font-size: ShellDensity.body; }
-        Text { text: root.value; horizontal-stretch: 1; horizontal-alignment: right; color: ShellPalette.text-primary; font-size: ShellDensity.body; wrap: word-wrap; }
-    }
-}
+import { SettingsHeading } from "../settings/help.slint";
+import { SettingsStyle } from "../settings/style.slint";
+import { StatisticTile } from "../settings/summary.slint";
 
 export component StoragePage inherits Rectangle {
     in property <DataView> view;
@@ -30,9 +21,11 @@ export component StoragePage inherits Rectangle {
         content-width: self.visible-width;
         content-height: max(self.visible-height, body.preferred-height);
         body := VerticalLayout {
-            padding: ShellDensity.page-inset; spacing: 16px;
+            alignment: start;
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
             HorizontalLayout {
-                Text { text: "存储位置"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; horizontal-stretch: 1; }
+                cross-axis-alignment: center;
+                SettingsHeading { title: "存储位置"; text-size: 18px; }
                 ActionButton { label: root.view.loading ? "正在刷新…" : "刷新"; enabled: root.enabled && !root.view.loading; focus-key: "data:refresh"; activated => { root.action("data:refresh"); } }
             }
             if !root.view.ready: SettingCard { title: "读取存储信息"; description: root.view.load-error == "" ? "正在读取实际路径与数据库统计…" : "读取失败，请点击刷新重试。"; error: root.view.load-error; }
@@ -44,15 +37,21 @@ export component StoragePage inherits Rectangle {
             }
             if root.view.ready: SettingCard {
                 title: "数据占用"; help: "物理大小包含 fastnote.db、WAL 和 SHM，各文件只统计一次。删除图片不会立即缩小数据库文件，空间会在后续写入中复用。";
-                UsageRow { label: "数据库总大小"; value: root.view.database-size; }
-                UsageRow { label: "图片"; value: root.view.image-size; }
-                UsageRow { label: "文本"; value: root.view.text-size; }
-                UsageRow { label: "其他"; value: root.view.other-size; }
+                HorizontalLayout {
+                    spacing: SettingsStyle.content-gap;
+                    StatisticTile { label: "数据库总大小"; value: root.view.database-size; tonal: true; icon: @image-url("../../../../ui/icons/folder.svg"); }
+                    StatisticTile { label: "图片"; value: root.view.image-size; icon: @image-url("../../../../ui/icons/journal.svg"); }
+                }
+                HorizontalLayout {
+                    spacing: SettingsStyle.content-gap;
+                    StatisticTile { label: "文本"; value: root.view.text-size; icon: @image-url("../../../../ui/icons/notes.svg"); }
+                    StatisticTile { label: "其他"; value: root.view.other-size; icon: @image-url("../../../../ui/icons/info.svg"); }
+                }
                 if root.view.database-level > 0: Text { text: root.view.database-level == 2 ? "数据库体积已达到 500 MB，建议创建备份、导出或清理图片。" : "数据库体积已达到 200 MB，建议定期备份并整理图片。"; wrap: word-wrap; font-size: ShellDensity.caption; color: root.view.database-level == 2 ? ShellPalette.danger : ShellPalette.warning; }
             }
             if root.view.ready: SettingCard {
                 title: "磁盘剩余空间";
-                UsageRow { label: "数据所在分区可用"; value: root.view.available-size; }
+                StatisticTile { label: "数据所在分区可用"; value: root.view.available-size; tonal: root.view.disk-level == 0; icon: @image-url("../../../../ui/icons/folder.svg"); }
                 if root.view.disk-level > 0: Text { text: root.view.disk-level == 2 ? "剩余空间不超过 50 MB，修改可能无法保存，无法在此分区创建备份。" : "剩余空间不超过 200 MB，修改可能无法保存，请释放磁盘空间。"; wrap: word-wrap; font-size: ShellDensity.caption; color: root.view.disk-level == 2 ? ShellPalette.danger : ShellPalette.warning; }
             }
             if root.view.load-error != "" && root.view.ready: Text { text: root.view.load-error; wrap: word-wrap; color: ShellPalette.danger; }

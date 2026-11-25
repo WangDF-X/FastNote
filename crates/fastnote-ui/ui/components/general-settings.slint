@@ -4,6 +4,8 @@ import { ActionButton } from "action-button.slint";
 import { SettingCard } from "../settings/card.slint";
 import { SettingSlider } from "../settings/slider.slint";
 import { SettingsHeading } from "../settings/help.slint";
+import { BinarySetting } from "../settings/binary.slint";
+import { SettingsStyle, SettingsInfoRow } from "../settings/style.slint";
 import { SettingsView } from "../settings/types.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -22,76 +24,92 @@ export component GeneralSettings inherits Rectangle {
         content-width: self.visible-width;
         content-height: max(self.visible-height, body.preferred-height);
         body := VerticalLayout {
+            alignment: start;
             width: scroll.visible-width;
-            padding: ShellDensity.page-inset; spacing: 16px;
-            SettingsHeading { title: "通用与外观"; help: "逐项即时保存到本机，不需要额外点击保存。"; }
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
+            SettingsHeading { title: "通用与外观"; help: "逐项即时保存到本机，不需要额外点击保存。"; text-size: 18px; }
             SettingCard {
-                title: "常驻入口";
-                help: "悬浮球与系统托盘两种模式互斥；主窗口显示时悬浮球保持隐藏。";
-                description: root.entry-available ? "" : "桌面入口暂不可用；主窗口保持显示，关闭时将退出应用。";
-                error: root.view.entry.error; busy: root.view.entry.busy;
-                HorizontalLayout { spacing: 8px;
-                    ActionButton { label: "悬浮球"; primary: root.view.entry.text == "ball"; enabled: root.enabled && !root.view.entry.busy; focus-key: "entry-ball"; activated => { root.action("desktop:entry:ball"); } }
-                    ActionButton { label: "系统托盘"; primary: root.view.entry.text == "tray"; enabled: root.enabled && !root.view.entry.busy; focus-key: "entry-tray"; activated => { root.action("desktop:entry:tray"); } }
-                    Rectangle { horizontal-stretch: 1; }
+                title: "桌面与窗口";
+                BinarySetting {
+                    grouped: true; title: "常驻入口";
+                    help: "悬浮球与系统托盘两种模式互斥；主窗口显示时悬浮球保持隐藏。";
+                    description: root.entry-available ? "" : "桌面入口暂不可用；主窗口保持显示，关闭时将退出应用。";
+                    error: root.view.entry.error; busy: root.view.entry.busy;
+                    value: root.view.entry.text; enabled: root.enabled;
+                    first-label: "悬浮球"; first-value: "ball"; first-focus-key: "entry-ball";
+                    second-label: "系统托盘"; second-value: "tray"; second-focus-key: "entry-tray";
+                    selected(value) => { root.action("desktop:entry:" + value); }
                 }
+                Rectangle { height: 1px; background: ShellPalette.border; }
+                BinarySetting {
+                    grouped: true; title: "关闭窗口行为";
+                    help: "关闭按钮" + (root.close-shortcut != "" ? " / " + root.close-shortcut : "") + "：隐藏到入口会继续驻留；退出应用会结束运行。";
+                    error: root.view.close.error; busy: root.view.close.busy;
+                    value: root.view.close.text; enabled: root.enabled;
+                    first-label: "隐藏到入口"; first-value: "entry"; first-focus-key: "close-entry";
+                    second-label: "退出应用"; second-value: "quit"; second-focus-key: "close-quit";
+                    selected(value) => { root.action("desktop:close-behavior:" + value); }
+                }
+                Rectangle { height: 1px; background: ShellPalette.border; }
+                SettingsInfoRow { title: "开机启动"; status: "后续开放"; help: "安装后可用。正式安装与自启能力将在独立开发阶段接入。"; }
             }
             SettingCard {
-                title: "关闭窗口行为";
-                help: "关闭按钮" + (root.close-shortcut != "" ? " / " + root.close-shortcut : "") + "：隐藏到入口会继续驻留；退出应用会结束运行。";
-                error: root.view.close.error; busy: root.view.close.busy;
-                HorizontalLayout { spacing: 8px;
-                    ActionButton { label: "隐藏到入口"; primary: root.view.close.text == "entry"; enabled: root.enabled && !root.view.close.busy; focus-key: "close-entry"; activated => { root.action("desktop:close-behavior:entry"); } }
-                    ActionButton { label: "退出应用"; primary: root.view.close.text == "quit"; enabled: root.enabled && !root.view.close.busy; focus-key: "close-quit"; activated => { root.action("desktop:close-behavior:quit"); } }
-                    Rectangle { horizontal-stretch: 1; }
+                title: "显示与日期";
+                BinarySetting {
+                    grouped: true; title: "显示密度"; help: "只调整字号、列表行高和内边距，不改变窗口尺寸、页面结构或未保存内容。";
+                    error: root.view.density.error; busy: root.view.density.busy;
+                    value: root.view.density.text; enabled: root.enabled;
+                    first-label: "舒适"; first-value: "comfortable"; first-focus-key: "settings:density:comfortable";
+                    second-label: "紧凑"; second-value: "compact"; second-focus-key: "settings:density:compact";
+                    selected(value) => { root.action("settings:appearance:density:" + value); }
+                }
+                Rectangle { height: 1px; background: ShellPalette.border; }
+                SettingsInfoRow { title: "主题风格"; status: "后续开放"; help: "七主题完整规格尚待最终确认。现有明暗切换仍位于侧栏设置图标右侧。"; error: root.view.theme.error == "" ? "" : "明暗模式：" + root.view.theme.error; }
+                Rectangle { height: 1px; background: ShellPalette.border; }
+                BinarySetting {
+                    grouped: true; title: "周起始日"; help: "修改后立即刷新日历，不跟随操作系统自动改变。";
+                    error: root.view.week.error; busy: root.view.week.busy;
+                    value: root.view.week.text; enabled: root.enabled;
+                    first-label: "星期一"; first-value: "monday"; first-focus-key: "week-monday";
+                    second-label: "星期日"; second-value: "sunday"; second-focus-key: "week-sunday";
+                    selected(value) => { root.action("desktop:week-start:" + value); }
                 }
             }
-            SettingCard { title: "开机启动"; description: "后续开放 · 安装后可用。"; help: "正式安装与自启能力将在独立开发阶段接入。"; }
-            SettingCard {
-                title: "显示密度"; help: "只调整字号、列表行高和内边距，不改变窗口尺寸、页面结构或未保存内容。";
-                error: root.view.density.error; busy: root.view.density.busy;
-                HorizontalLayout { spacing: 8px;
-                    ActionButton { label: "舒适"; primary: root.view.density.text == "comfortable"; enabled: root.enabled && !root.view.density.busy; focus-key: "settings:density:comfortable"; activated => { root.action("settings:appearance:density:comfortable"); } }
-                    ActionButton { label: "紧凑"; primary: root.view.density.text == "compact"; enabled: root.enabled && !root.view.density.busy; focus-key: "settings:density:compact"; activated => { root.action("settings:appearance:density:compact"); } }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-            }
-            SettingCard { title: "主题风格"; description: "后续开放。"; help: "七主题完整规格尚待最终确认。现有明暗切换仍位于侧栏设置图标右侧。"; error: root.view.theme.error == "" ? "" : "明暗模式：" + root.view.theme.error; }
             SettingCard {
                 title: "悬浮球"; help: "下方是卡片示意图，不操作真实桌面窗口。拖动松开后保存；真实球交互时完全不透明，闲置满 3 秒后用 600ms 平滑降至已确认值。";
-                Rectangle {
-                    height: 112px; background: ShellPalette.subtle; border-radius: 8px;
+                HorizontalLayout {
+                    spacing: 16px; cross-axis-alignment: center;
                     Rectangle {
-                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                        width: size-slider.draft-value * 1px; height: self.width; border-radius: self.width / 2;
-                        background: ShellPalette.accent; border-width: 1px; border-color: ShellPalette.border;
-                        opacity: opacity-slider.draft-value / 100;
-                        Image { x: parent.width / 6; y: parent.height / 6; width: parent.width * 2 / 3; height: self.width; source: ShellPalette.brand-icon-small; }
+                        width: 148px; height: 168px; background: ShellPalette.selected; border-radius: 8px;
+                        Rectangle {
+                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                            width: size-slider.draft-value * 1px; height: self.width; border-radius: self.width / 2;
+                            background: ShellPalette.accent; border-width: 1px; border-color: ShellPalette.border;
+                            opacity: opacity-slider.draft-value / 100;
+                            Image { x: parent.width / 6; y: parent.height / 6; width: parent.width * 2 / 3; height: self.width; source: ShellPalette.brand-icon-small; }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1; min-width: 0px; spacing: SettingsStyle.content-gap;
+                        size-slider := SettingSlider { label: "尺寸"; unit: "px"; minimum: 48; maximum: 96; step: 4; value: root.view.size.number; enabled: root.enabled && !root.view.size.busy; focus-key: "settings:ball:size"; committed(value) => { root.action("settings:appearance:ball-size:" + value); } }
+                        if root.view.size.error != "": Text { text: root.view.size.error; wrap: word-wrap; color: ShellPalette.danger; font-size: ShellDensity.caption; }
+                        if root.view.size.busy: Text { text: "正在保存尺寸…"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
+                        Rectangle { height: 1px; background: ShellPalette.border; }
+                        opacity-slider := SettingSlider { label: "闲置不透明度"; unit: "%"; minimum: 30; maximum: 100; step: 5; value: root.view.opacity.number; enabled: root.enabled && !root.view.opacity.busy; focus-key: "settings:ball:opacity"; committed(value) => { root.action("settings:appearance:ball-opacity:" + value); } }
+                        if root.view.opacity.error != "": Text { text: root.view.opacity.error; wrap: word-wrap; color: ShellPalette.danger; font-size: ShellDensity.caption; }
+                        if root.view.opacity.busy: Text { text: "正在保存不透明度…"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
                     }
                 }
-                size-slider := SettingSlider { label: "尺寸"; unit: "px"; minimum: 48; maximum: 96; step: 4; value: root.view.size.number; enabled: root.enabled && !root.view.size.busy; focus-key: "settings:ball:size"; committed(value) => { root.action("settings:appearance:ball-size:" + value); } }
-                if root.view.size.error != "": Text { text: root.view.size.error; wrap: word-wrap; color: ShellPalette.danger; font-size: ShellDensity.caption; }
-                if root.view.size.busy: Text { text: "正在保存尺寸…"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
-                opacity-slider := SettingSlider { label: "闲置不透明度"; unit: "%"; minimum: 30; maximum: 100; step: 5; value: root.view.opacity.number; enabled: root.enabled && !root.view.opacity.busy; focus-key: "settings:ball:opacity"; committed(value) => { root.action("settings:appearance:ball-opacity:" + value); } }
-                if root.view.opacity.error != "": Text { text: root.view.opacity.error; wrap: word-wrap; color: ShellPalette.danger; font-size: ShellDensity.caption; }
-                if root.view.opacity.busy: Text { text: "正在保存不透明度…"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
             }
-            SettingCard {
-                title: "周起始日"; help: "修改后立即刷新日历，不跟随操作系统自动改变。";
-                error: root.view.week.error; busy: root.view.week.busy;
-                HorizontalLayout { spacing: 8px;
-                    ActionButton { label: "星期一"; primary: root.view.week.text == "monday"; enabled: root.enabled && !root.view.week.busy; focus-key: "week-monday"; activated => { root.action("desktop:week-start:monday"); } }
-                    ActionButton { label: "星期日"; primary: root.view.week.text == "sunday"; enabled: root.enabled && !root.view.week.busy; focus-key: "week-sunday"; activated => { root.action("desktop:week-start:sunday"); } }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-            }
-            SettingCard {
-                title: "恢复外观默认"; help: "恢复明暗、密度、球尺寸、不透明度和周起始日；不修改入口、关闭行为、球位置或业务数据。";
-                error: root.view.appearance-defaults.error; busy: root.view.appearance-defaults.busy;
+            VerticalLayout {
+                spacing: SettingsStyle.content-gap;
                 HorizontalLayout {
-                    ActionButton { label: "恢复外观默认"; enabled: root.enabled && !root.view.appearance-defaults.busy; focus-key: "settings:defaults:appearance"; activated => { root.action("settings:defaults:appearance"); } }
-                    Rectangle { horizontal-stretch: 1; }
+                    cross-axis-alignment: center;
+                    SettingsHeading { title: "恢复外观默认"; help: "恢复明暗、密度、球尺寸、不透明度和周起始日；不修改入口、关闭行为、球位置或业务数据。"; text-size: ShellDensity.body; text-weight: 500; }
+                    ActionButton { label: "恢复默认"; enabled: root.enabled && !root.view.appearance-defaults.busy; focus-key: "settings:defaults:appearance"; activated => { root.action("settings:defaults:appearance"); } }
                 }
+                if root.view.appearance-defaults.error != "": Text { text: root.view.appearance-defaults.error; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.danger; }
+                if root.view.appearance-defaults.busy: Text { text: "正在恢复默认…"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
             }
         }
     }

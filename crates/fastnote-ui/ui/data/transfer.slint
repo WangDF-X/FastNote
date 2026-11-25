@@ -5,6 +5,7 @@ import { ActionButton } from "../components/action-button.slint";
 import { ReadonlyPath } from "path-row.slint";
 import { DataView } from "types.slint";
 import { SettingsHeading } from "../settings/help.slint";
+import { SettingsStyle } from "../settings/style.slint";
 
 export component TransferPage inherits Rectangle {
     in property <DataView> view;
@@ -19,10 +20,13 @@ export component TransferPage inherits Rectangle {
         content-width: self.visible-width;
         content-height: max(self.visible-height, body.preferred-height);
         body := VerticalLayout {
-            padding: ShellDensity.page-inset; spacing: 16px;
+            alignment: start;
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
             HorizontalLayout {
+                cross-axis-alignment: center;
                 SettingsHeading {
                     title: "导入导出";
+                    text-size: 18px;
                     help: "完整 .fnzip 数据包，用于本地迁移与可读文档。仅支持本机固定磁盘、U 盘与移动硬盘，不支持同步盘或网络共享。导出可离开此页继续；导入确认后在阻断式进度中完成。";
                 }
                 ActionButton { label: root.view.loading ? "正在刷新…" : "刷新"; enabled: root.enabled && !root.view.loading; focus-key: "data:refresh"; activated => { root.action("data:refresh"); } }

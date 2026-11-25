@@ -1,0 +1,48 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingsHeading } from "help.slint";
+
+/// SET-01 §3.7：只收紧设置页，不改变全应用的信息密度或窗口尺寸。
+export global SettingsStyle {
+    out property <length> card-inset: ShellDensity.compact ? 10px : 12px;
+    out property <length> section-gap: ShellDensity.compact ? 8px : 12px;
+    out property <length> content-gap: ShellDensity.compact ? 6px : 8px;
+    /// 浅底上的错误文字沿用现有语义色微调，保持小字对比度。
+    out property <color> error-text: ShellPalette.dark ? ShellPalette.danger.brighter(0.04) : ShellPalette.danger.darker(0.08);
+}
+
+/// SET-01 §3.7：后续开放等状态始终直接可见，不伪装成可点击选项。
+export component SettingsBadge inherits Rectangle {
+    in property <string> label;
+    width: label-text.preferred-width + 16px; height: 22px;
+    border-radius: 11px;
+    background: ShellPalette.subtle;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label;
+    label-text := Text {
+        x: 8px; width: parent.width - 16px; height: parent.height;
+        text: root.label; font-size: ShellDensity.caption;
+        color: ShellPalette.text-secondary; vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+/// SET-01 §3.8：分组内的只读设置项，状态直接可见，不再套独立卡片。
+export component SettingsInfoRow inherits Rectangle {
+    in property <string> title;
+    in property <string> help;
+    in property <string> status;
+    in property <string> error;
+    horizontal-stretch: 1; vertical-stretch: 0;
+    preferred-height: body.preferred-height; min-height: body.preferred-height; max-height: body.preferred-height;
+    background: transparent;
+    body := VerticalLayout {
+        alignment: start; spacing: SettingsStyle.content-gap;
+        HorizontalLayout {
+            spacing: 16px; cross-axis-alignment: center;
+            SettingsHeading { title: root.title; help: root.help; text-size: ShellDensity.body; text-weight: 500; }
+            SettingsBadge { label: root.status; }
+        }
+        if root.error != "": Text { text: root.error; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.danger; }
+    }
+}

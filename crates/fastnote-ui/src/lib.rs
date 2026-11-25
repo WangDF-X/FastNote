@@ -23,6 +23,8 @@ mod note_save_contract;
 #[cfg(test)]
 mod settings_contract;
 #[cfg(test)]
+mod settings_layout_contract;
+#[cfg(test)]
 mod settings_ui_contract;
 #[cfg(test)]
 mod size_contract;
@@ -32,7 +34,7 @@ mod task_visual_contract;
 pub use calendar::{cell_preview, day_sections, CellPreview};
 pub use data::{
     backup_kind_label, backup_summary, data_counts_label, data_error_message, data_phase_label,
-    data_size, database_size_level, disk_space_level, transfer_summary,
+    data_size, database_size_level, disk_space_level, managed_backup_detail, transfer_summary,
 };
 pub use desktop::storage_message;
 pub use feedback::banner::{BannerAction, BannerKind, BannerRequest, BannerSet};

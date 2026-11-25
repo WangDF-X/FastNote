@@ -61,14 +61,14 @@ impl Runtime {
                 view.has_managed = true;
                 if let Some(info) = &managed.info {
                     view.managed_valid = true;
-                    view.managed_summary = format!(
-                        "{}\n{}",
-                        info.created_at
-                            .with_timezone(&chrono::Local)
-                            .format("%Y-%m-%d %H:%M:%S"),
-                        fastnote_ui::backup_summary(info)
-                    )
-                    .into();
+                    let created_label = info
+                        .created_at
+                        .with_timezone(&chrono::Local)
+                        .format("%Y-%m-%d %H:%M:%S")
+                        .to_string();
+                    view.managed_detail = fastnote_ui::managed_backup_detail(info, &created_label);
+                    view.managed_summary =
+                        format!("{}\n{}", created_label, fastnote_ui::backup_summary(info)).into();
                 } else if let Some(error) = managed.error {
                     view.managed_summary = fastnote_ui::data_error_message(error).into();
                 }

@@ -1,0 +1,60 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingsStyle } from "../settings/style.slint";
+import { ManagedBackupDetail } from "types.slint";
+
+/// SET-01 §3.8：已核验备份的结构化只读展示，不解析摘要字符串、不执行恢复。
+export component ManagedBackupSummary inherits Rectangle {
+    in property <ManagedBackupDetail> detail;
+    horizontal-stretch: 1; vertical-stretch: 0;
+    preferred-height: body.preferred-height; min-height: body.preferred-height; max-height: body.preferred-height;
+    border-radius: 8px; background: ShellPalette.selected;
+    body := VerticalLayout {
+        alignment: start; padding: 12px; spacing: SettingsStyle.content-gap;
+        HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                spacing: 2px; horizontal-stretch: 1;
+                Text { text: "备份类型"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+                Text { text: root.detail.kind; font-size: ShellDensity.body; font-weight: 600; color: ShellPalette.text-primary; }
+            }
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "文件大小"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; horizontal-alignment: right; }
+                Text { text: root.detail.size; font-size: ShellDensity.body; font-weight: 600; color: ShellPalette.text-primary; horizontal-alignment: right; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px; cross-axis-alignment: center;
+            Text { text: "备份时间"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+            Text { text: root.detail.created-label; font-size: ShellDensity.body; color: ShellPalette.text-primary; horizontal-stretch: 1; }
+        }
+        Rectangle { height: 1px; background: ShellPalette.border; }
+        Text { text: "备份内容"; font-size: ShellDensity.caption; font-weight: 500; color: ShellPalette.text-secondary; }
+        Rectangle {
+            height: ceil(root.detail.counts.length / 3) * 40px;
+            background: transparent;
+            for item[index] in root.detail.counts: Rectangle {
+                x: (index - floor(index / 3) * 3) * parent.width / 3; y: floor(index / 3) * 40px;
+                width: parent.width / 3; height: 36px;
+                background: transparent;
+                accessible-role: AccessibleRole.text;
+                accessible-label: item.label + "：" + item.value;
+                Text {
+                    x: 0px; y: 0px; width: max(0px, parent.width - 8px); height: 16px;
+                    text: item.label; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; accessible-role: none;
+                }
+                Text {
+                    x: 0px; y: 16px; width: max(0px, parent.width - 8px); height: 20px;
+                    text: item.value; font-family: "Segoe UI"; font-size: ShellDensity.body; font-weight: 600;
+                    color: ShellPalette.text-primary; accessible-role: none;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: "应用版本 " + root.detail.app-version; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+            Text { text: "数据结构版本 " + root.detail.schema-version; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; horizontal-stretch: 1; horizontal-alignment: right; }
+        }
+    }
+}

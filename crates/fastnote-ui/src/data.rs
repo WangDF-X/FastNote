@@ -3,6 +3,9 @@
 use fastnote_core::data::{
     BackupInfo, BackupKind, DataCounts, DataErrorCode, DataPhase, TransferInfo,
 };
+use slint::{ModelRc, VecModel};
+
+use crate::{BackupCountView, ManagedBackupDetail};
 
 /// 数据错误的安全中文映射，不将用户路径/SQL/原始错误交给 Toast 或日志。
 pub fn data_error_message(code: DataErrorCode) -> &'static str {
@@ -91,6 +94,34 @@ pub fn backup_summary(info: &BackupInfo) -> String {
     )
 }
 
+/// 已核验备份的结构化展示；`created_label` 由应用层按原本地时区规则生成。
+///
+/// 不解析旧摘要字符串，也不读取文件；数量保留为完整十进制字符串，避免窄化溢出。
+pub fn managed_backup_detail(info: &BackupInfo, created_label: &str) -> ManagedBackupDetail {
+    let counts = [
+        ("计划", info.counts.plans),
+        ("任务与阶段", info.counts.tasks),
+        ("小记", info.counts.notes),
+        ("日记", info.counts.journals),
+        ("图片", info.counts.journal_attachments),
+        ("提醒", info.counts.reminders),
+    ]
+    .into_iter()
+    .map(|(label, value)| BackupCountView {
+        label: label.into(),
+        value: value.to_string().into(),
+    })
+    .collect::<Vec<_>>();
+    ManagedBackupDetail {
+        kind: backup_kind_label(info.kind).into(),
+        created_label: created_label.into(),
+        size: data_size(Some(info.bytes)).into(),
+        app_version: info.app_version.clone().into(),
+        schema_version: info.schema_version.to_string().into(),
+        counts: ModelRc::new(VecModel::from(counts)),
+    }
+}
+
 /// 数据任务当前阶段。
 pub fn data_phase_label(phase: DataPhase) -> &'static str {
     match phase {
@@ -127,7 +158,82 @@ pub fn transfer_summary(info: &TransferInfo) -> String {
 
 #[cfg(test)]
 mod tests {
+    use slint::Model;
+
     use super::*;
+
+    #[test]
+    fn test_managed_backup_detail_keeps_local_label_versions_and_named_counts() {
+        let info = BackupInfo {
+            path: "fake-backup.fnsbackup".into(),
+            created_at: fastnote_core::DateTime::parse_from_rfc3339("2026-11-25T00:00:15Z")
+                .unwrap()
+                .with_timezone(&fastnote_core::Utc),
+            app_version: "0.1.0".to_owned(),
+            schema_version: 6,
+            data_revision: 1,
+            kind: BackupKind::Routine,
+            bytes: 7_700_000,
+            counts: DataCounts {
+                plans: 2,
+                tasks: 17,
+                notes: 6,
+                journals: 2,
+                journal_attachments: 1,
+                ..Default::default()
+            },
+        };
+        let detail = managed_backup_detail(&info, "2026-11-25 08:00:15");
+        assert_eq!(detail.kind.as_str(), "常规自动备份");
+        assert_eq!(detail.created_label.as_str(), "2026-11-25 08:00:15");
+        assert_eq!(detail.size.as_str(), "7.7 MB");
+        assert_eq!(detail.app_version.as_str(), "0.1.0");
+        assert_eq!(detail.schema_version.as_str(), "6");
+        assert_eq!(detail.counts.row_count(), 6);
+        for (index, (label, value)) in [
+            ("计划", "2"),
+            ("任务与阶段", "17"),
+            ("小记", "6"),
+            ("日记", "2"),
+            ("图片", "1"),
+            ("提醒", "0"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let count = detail.counts.row_data(index).unwrap();
+            assert_eq!(count.label.as_str(), label);
+            assert_eq!(count.value.as_str(), value);
+        }
+    }
+
+    #[test]
+    fn test_managed_backup_detail_preserves_large_counts_and_safety_backup_kind() {
+        let info = BackupInfo {
+            path: "fake-safety.fnsbackup".into(),
+            created_at: fastnote_core::DateTime::parse_from_rfc3339("2026-11-25T00:00:15Z")
+                .unwrap()
+                .with_timezone(&fastnote_core::Utc),
+            app_version: "0.1.0".to_owned(),
+            schema_version: 6,
+            data_revision: 1,
+            kind: BackupKind::PreImport,
+            bytes: 0,
+            counts: DataCounts {
+                tasks: u64::MAX,
+                ..Default::default()
+            },
+        };
+        let detail = managed_backup_detail(&info, "local-time-label");
+        assert_eq!(detail.kind.as_str(), "导入前安全备份");
+        assert_eq!(detail.size.as_str(), "0 B");
+        assert_eq!(
+            detail.counts.row_data(1).unwrap().value.as_str(),
+            u64::MAX.to_string()
+        );
+        assert_eq!(detail.counts.row_data(0).unwrap().value.as_str(), "0");
+    }
+
     #[test]
     fn test_sizes_distinguish_absent_from_zero_and_do_not_hide_failed_statistics() {
         assert_eq!(data_size(Some(0)), "0 B");

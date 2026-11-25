@@ -7,6 +7,8 @@ import { SettingCard } from "card.slint";
 import { SettingsView } from "types.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { ShellDensity } from "../density.slint";
+import { SettingsHeading } from "help.slint";
+import { SettingsStyle } from "style.slint";
 
 /// SET-03：只展示已提交偏好；同一动作入口负责保存、失败反馈及今日重查。
 export component TaskPreferences inherits Rectangle {
@@ -21,9 +23,10 @@ export component TaskPreferences inherits Rectangle {
         content-width: self.visible-width;
         content-height: max(self.visible-height, body.preferred-height);
         body := VerticalLayout {
+            alignment: start;
             width: scroll.visible-width;
-            padding: ShellDensity.page-inset; spacing: 16px;
-            Text { text: "任务偏好"; font-size: TaskStyle.heading; font-family: TaskStyle.font-family; font-weight: 600; color: ShellPalette.text-primary; }
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
+            SettingsHeading { title: "任务偏好"; text-size: 18px; text-family: TaskStyle.font-family; }
             SettingCard {
                 title: "当前关注排序";
                 help: "只调整当前关注的排序，逾期始终置顶；稍后和其它区域保持固定排序。";

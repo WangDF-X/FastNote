@@ -6,6 +6,7 @@ import { DataPage, DataTabs } from "data-tabs.slint";
 import { ErrorState } from "../components/error-state.slint";
 import { PageSkeleton } from "../components/page-skeleton.slint";
 import { ShellDensity } from "../density.slint";
+import { SettingsStyle } from "style.slint";
 
 struct SettingsPage { key: string, label: string, icon: image }
 
@@ -58,11 +59,11 @@ export component SettingsWorkspace inherits Rectangle {
             VerticalLayout {
                 padding: 0px; spacing: 0px;
                 if root.data-section: Rectangle {
-                    height: 2 * ShellDensity.card-inset + ShellDensity.control-height + 4px;
+                    height: 2 * SettingsStyle.card-inset + ShellDensity.control-height + 4px;
                     vertical-stretch: 0; background: transparent;
                     DataTabs {
-                        x: ShellDensity.card-inset; y: ShellDensity.card-inset;
-                        width: max(0px, min(480px, parent.width - 2 * ShellDensity.card-inset));
+                        x: ShellDensity.page-inset; y: SettingsStyle.card-inset;
+                        width: max(0px, min(480px, parent.width - 2 * ShellDensity.page-inset));
                         model: root.data-pages; section: root.section; enabled: root.enabled;
                         selected(section) => { root.selected(section); }
                     }
