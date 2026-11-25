@@ -44,7 +44,7 @@ impl Runtime {
                 }
                 let first = !self.initialized.replace(true);
                 self.start_kernel_tasks();
-                if !first || !self.hidden_start {
+                if !first || !self.hidden_start || self.restored_notice.get() {
                     // 先确定主窗呈现，再配置入口；手动启动不能先闪现球。
                     self.show_main();
                 }
@@ -78,6 +78,29 @@ impl Runtime {
                     }
                 }
                 if first {
+                    if self.restored_notice.replace(false) {
+                        self.notice(
+                            ToastKind::Success,
+                            if self.imported_notice.get() {
+                                "数据已导入。"
+                            } else {
+                                "已从备份恢复。"
+                            },
+                        );
+                        if !self.data.borrow().last_error.is_empty() {
+                            self.emit_ui(super::effects::UiEffect::Toast(
+                                fastnote_ui::ToastRequest {
+                                    kind: ToastKind::Warning,
+                                    message: "部分临时文件未能清理，可在备份与恢复页查看残留位置。"
+                                        .to_owned(),
+                                    action: Some(fastnote_ui::ToastAction {
+                                        label: "查看详情".to_owned(),
+                                        command: "data:details".to_owned(),
+                                    }),
+                                },
+                            ));
+                        }
+                    }
                     tracing::info!(
                         phase = "desktop_initialized",
                         elapsed_ms = self.started.elapsed().as_millis() as u64

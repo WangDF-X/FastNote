@@ -1,6 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
 import { ShellPalette } from "../palette.slint";
 import { ShellDensity } from "../density.slint";
+import { SettingsHeading } from "help.slint";
+import { SettingsStyle, SettingsBadge } from "style.slint";
 
 export component SettingsPlaceholder inherits Rectangle {
     in property <string> title;
@@ -12,9 +14,10 @@ export component SettingsPlaceholder inherits Rectangle {
         content-width: self.visible-width;
         content-height: max(self.visible-height, body.preferred-height);
         body := VerticalLayout {
-            padding: ShellDensity.page-inset; spacing: 12px;
-            Text { text: root.title; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
-            Text { text: "尚未接入"; color: ShellPalette.text-secondary; font-size: ShellDensity.body; }
+            alignment: start;
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
+            SettingsHeading { title: root.title; text-size: 18px; }
+            HorizontalLayout { SettingsBadge { label: "尚未接入"; } Rectangle { horizontal-stretch: 1; background: transparent; } }
             Text { text: root.description; wrap: word-wrap; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
         }
     }

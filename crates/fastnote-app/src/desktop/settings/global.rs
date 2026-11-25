@@ -12,6 +12,10 @@ impl Runtime {
         if !self.ready.get() || self.finished.get() || self.closing.get() || self.ime_composing() {
             return;
         }
+        if self.data.borrow().blocks() && command != ShortcutCommand::ShowApp {
+            self.show_main();
+            return;
+        }
         if command != ShortcutCommand::NewJournal {
             self.journal_shortcut.set(Default::default());
         }

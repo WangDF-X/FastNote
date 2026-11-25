@@ -1,6 +1,8 @@
+use std::path::Path;
 use std::time::Duration;
 
-use fastnote_core::{CloseBehavior, EntryMode, ThemeMode};
+use fastnote_core::{CloseBehavior, EntryMode, SettingsRepository, ThemeMode};
+use fastnote_store::SqliteSettings;
 
 use super::*;
 

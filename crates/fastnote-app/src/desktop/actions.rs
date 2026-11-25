@@ -17,6 +17,9 @@ use dispatch::{dispatch_or_handle, should_refresh_today};
 
 impl Runtime {
     pub(super) fn handle_action(self: &Rc<Self>, action: &str) -> ShellUpdate {
+        if action == "data:details" {
+            return self.handle_action("navigate:设置?section=backup");
+        }
         if action == "settings:section:data" {
             let section = self.settings_data_section();
             return self.handle_action(&format!("navigate:设置?section={section}"));
@@ -24,7 +27,17 @@ impl Runtime {
         if self.finished.get() {
             return self.unchanged_shell();
         }
-        if self.handle_setting_action(action) || self.handle_task_action(action) {
+        if self.data.borrow().blocks() && (action.starts_with("navigate:") || action == "back") {
+            self.notice(
+                ToastKind::Info,
+                "导入或恢复期间不能切换页面，请等待完成或先取消。",
+            );
+            return self.unchanged_shell();
+        }
+        if self.handle_data_action(action)
+            || self.handle_setting_action(action)
+            || self.handle_task_action(action)
+        {
             return ShellUpdate {
                 view: self.controller.borrow().shell_view(),
                 route_changed: false,
@@ -39,12 +52,13 @@ impl Runtime {
             "desktop:close" => self.request_close(false),
             "desktop:quit" => self.request_close(true),
             "desktop:force-quit" if self.force_allowed.get() => {
-                if !self.defer_force_capture_exit() {
+                if !self.guard_data_exit(true) && !self.defer_force_capture_exit() {
                     self.finish_exit();
                 }
             }
             "desktop:retry" => {
                 if !self.busy.get()
+                    && !self.data.borrow().busy()
                     && !self.settings_session.borrow().pending()
                     && self.worker.reload().is_ok()
                 {
@@ -87,6 +101,7 @@ impl Runtime {
                     self.release_notes();
                     self.release_journal();
                     self.release_calendar();
+                    self.release_data_page();
                     self.capture_task_resume();
                     self.today_dirty.set(true);
                     self.tasks.borrow_mut().invalidate_today_read();
@@ -209,7 +224,11 @@ impl Runtime {
     }
 
     pub(super) fn persist_geometry(self: &Rc<Self>) {
-        if !self.ready.get() || self.closing.get() || !self.main_visible() {
+        if !self.ready.get()
+            || self.closing.get()
+            || self.data.borrow().blocks()
+            || !self.main_visible()
+        {
             return;
         }
         if self.capture_main().is_err() {

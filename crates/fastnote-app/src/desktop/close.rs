@@ -33,6 +33,12 @@ impl Runtime {
         if self.finished.get() || self.closing.get() {
             return;
         }
+        let exits = explicit_exit
+            || self.settings.borrow().close_behavior == CloseBehavior::Quit
+            || self.entry.get().is_none();
+        if self.guard_data_exit(exits) {
+            return;
+        }
         if self.dialog_blocked() {
             return;
         }

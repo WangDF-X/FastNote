@@ -6,7 +6,7 @@ use std::time::Instant;
 use crossbeam_channel::{Receiver, Sender};
 use fastnote_core::{NoteUndoState, Query};
 
-use super::{board, load, next_command, report, save, settings_queue, Command, Reply};
+use super::{board, data, load, next_command, report, save, settings_queue, Command, Reply};
 use crate::{journal::JournalRead, notes::NoteRead};
 
 pub(super) fn work(
@@ -14,21 +14,75 @@ pub(super) fn work(
     commands: Receiver<Command>,
     replies: Sender<Reply>,
     wake: Arc<dyn Fn() + Send + Sync>,
+    routine: bool,
+    suppressed: bool,
 ) {
-    let (mut store, result) = load(&mut path);
+    let mut baseline_pending = suppressed;
+    let (mut store, result) = load(&mut path, &mut baseline_pending);
+    if !data::report_recovered(store.as_ref(), routine && result.is_ok(), &replies, &wake) {
+        return;
+    }
     if !report(&replies, &wake, Reply::Loaded(result.map(Box::new))) {
         return;
     }
     let mut note_undo = NoteUndoState::default();
     let mut pending = VecDeque::new();
+    let mut jobs = data::Jobs::new(routine, suppressed);
+    if routine {
+        let available = path
+            .as_deref()
+            .and_then(|path| path.parent())
+            .and_then(|path| fastnote_store::data::available_space(path).ok());
+        if !report(&replies, &wake, Reply::DiskSpace(available)) {
+            return;
+        }
+    }
     loop {
-        crate::notes::expire(store.as_mut(), path.as_deref(), &mut note_undo);
-        let command = pending
-            .pop_front()
-            .or_else(|| next_command(&commands, &mut store, path.as_deref(), &mut note_undo));
+        if !jobs.active() {
+            crate::notes::expire(store.as_mut(), path.as_deref(), &mut note_undo);
+        }
+        if !jobs.maybe_routine(
+            &mut store,
+            path.as_deref(),
+            pending.is_empty() && commands.is_empty(),
+            &replies,
+            &wake,
+        ) {
+            break;
+        }
+        let command = if jobs.active() {
+            if let Some(index) = pending.iter().position(|command| jobs.allows_read(command)) {
+                pending.remove(index)
+            } else {
+                let done = jobs.receiver();
+                if pending.len() >= 256 {
+                    match done.recv() {
+                        Ok(completed) => {
+                            if !jobs.finish(completed, &mut store, &replies, &wake) {
+                                break;
+                            }
+                            continue;
+                        }
+                        Err(_) => break,
+                    }
+                }
+                crossbeam_channel::select! {
+                    recv(done) -> completed => { match completed { Ok(completed) => { if !jobs.finish(completed, &mut store, &replies, &wake) { break; } continue; }, Err(_) => break } },
+                    recv(commands) -> command => command.ok(),
+                }
+            }
+        } else {
+            pending
+                .pop_front()
+                .or_else(|| next_command(&commands, &mut store, path.as_deref(), &mut note_undo))
+        };
         let Some(command) = command else {
             break;
         };
+        if jobs.active() && !jobs.allows_read(&command) {
+            pending.push_back(command);
+            continue;
+        }
         while pending.len() < 256 {
             let Ok(command) = commands.try_recv() else {
                 break;
@@ -42,7 +96,62 @@ pub(super) fn work(
             }
         }
         let reply = match command {
-            Command::Stop => break,
+            Command::Stop => {
+                jobs.cancel();
+                break;
+            }
+            Command::Idle => continue,
+            Command::DataDiscard { preparation } => {
+                let residuals = jobs.discard_prepared(preparation);
+                if residuals.is_empty() {
+                    continue;
+                }
+                Reply::DataCleanup(residuals)
+            }
+            Command::DataRead { id, backups } => Reply::DataRead {
+                id,
+                result: data::read(store.as_ref(), path.as_deref(), backups),
+            },
+            Command::DataRun {
+                id,
+                operation,
+                cancel,
+                canceler,
+            } => {
+                let Some(path) = path.as_deref() else {
+                    if !report(
+                        &replies,
+                        &wake,
+                        Reply::DataDone {
+                            id,
+                            kind: operation.kind(),
+                            result: Err(fastnote_store::data::DataError::new(
+                                fastnote_store::data::DataErrorCode::PathInvalid,
+                            )),
+                            notify: true,
+                            residuals: Vec::new(),
+                        },
+                    ) {
+                        break;
+                    }
+                    continue;
+                };
+                if !jobs.start(
+                    data::Request {
+                        id,
+                        operation,
+                        cancel,
+                        canceler,
+                    },
+                    &mut store,
+                    path,
+                    &replies,
+                    &wake,
+                ) {
+                    break;
+                }
+                continue;
+            }
             Command::Board {
                 id,
                 command,
@@ -54,10 +163,21 @@ pub(super) fn work(
                 Reply::Board { id, result }
             }
             Command::Reload => {
+                if jobs.replaced() {
+                    continue;
+                }
                 store.take();
                 note_undo.clear();
-                let (new_store, result) = load(&mut path);
+                let (new_store, result) = load(&mut path, &mut baseline_pending);
                 store = new_store;
+                if !data::report_recovered(
+                    store.as_ref(),
+                    routine && result.is_ok(),
+                    &replies,
+                    &wake,
+                ) {
+                    break;
+                }
                 Reply::Loaded(result.map(Box::new))
             }
             Command::SettingsSave { id, changes, .. } => {

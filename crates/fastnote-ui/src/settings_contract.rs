@@ -18,7 +18,7 @@ fn test_settings_keep_five_fixed_groups_data_subnavigation_and_explicit_placehol
     assert!(MAIN.contains("section == \"data\" ? \"settings:section:data\""));
     assert!(MAIN.contains("SettingsPlaceholder {"));
     let general = include_str!("../ui/components/general-settings.slint");
-    assert!(general.contains("开机启动\"; description: \"后续开放"));
+    assert!(general.contains("开机启动\"; status: \"后续开放"));
     assert!(general.contains("七主题完整规格尚待最终确认"));
     assert!(!general.contains("theme_id") && !general.contains("settings:autostart"));
 }

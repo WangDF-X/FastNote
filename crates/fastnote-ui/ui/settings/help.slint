@@ -1,0 +1,65 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+
+/// SET-01 §3.6：只读说明图标；原生 Tooltip 负责悬停、定位和关闭，不抢输入焦点。
+export component HelpTip inherits Rectangle {
+    in property <string> label;
+    in property <string> text;
+    in property <length> available-width: 320px;
+    private property <length> tip-width: min(320px, root.available-width);
+    width: 24px; height: 24px;
+    border-radius: 6px;
+    background: mouse.has-hover ? ShellPalette.hover : transparent;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label + "说明：" + root.text;
+    Image {
+        x: 5px; y: 5px; width: 14px; height: 14px;
+        source: @image-url("../../../../ui/icons/info.svg");
+        colorize: mouse.has-hover ? ShellPalette.text-primary : ShellPalette.text-secondary;
+        accessible-role: none;
+    }
+    // 覆盖所在设置行的点击区域，但不切换开关、不聚焦也不发出业务动作。
+    mouse := TouchArea { mouse-cursor: help; clicked => { } }
+    Tooltip {
+        Rectangle {
+            // 原生 Tooltip 已有底色/边框；不再叠第二个自绘提示框。
+            preferred-width: root.tip-width;
+            min-width: root.tip-width; max-width: root.tip-width;
+            preferred-height: tip-text.preferred-height + 16px;
+            min-height: tip-text.preferred-height + 16px;
+            max-height: tip-text.preferred-height + 16px;
+            background: transparent;
+            tip-text := Text {
+                x: 10px; y: 8px; width: max(0px, parent.width - 20px); height: self.preferred-height;
+                text: root.text; wrap: word-wrap;
+                font-size: ShellDensity.caption; color: ShellPalette.text-secondary;
+            }
+        }
+    }
+}
+
+/// SET-01 §3.9：详情标题只显示文字与说明 ⓘ；导航装饰图标仅保留在侧栏。
+export component SettingsHeading inherits Rectangle {
+    in property <string> title;
+    in property <string> help;
+    in property <length> text-size: 16px;
+    in property <int> text-weight: 600;
+    in property <string> text-family: "";
+    height: 24px;
+    min-width: 0px; preferred-width: 0px;
+    vertical-stretch: 0;
+    horizontal-stretch: 1;
+    background: transparent;
+    // 显式几何避免标题的最大宽度反向参与 ScrollView 的最小宽度计算。
+    label-text := Text {
+        x: 0px; y: 0px; height: parent.height;
+        width: max(0px, min(self.preferred-width, root.width - (root.help != "" ? 28px : 0px)));
+        text: root.title; font-size: root.text-size; font-family: root.text-family;
+        font-weight: root.text-weight; color: ShellPalette.text-primary;
+        vertical-alignment: center; overflow: elide;
+    }
+    if root.help != "": HelpTip {
+        x: label-text.x + label-text.width + 4px; y: (parent.height - self.height) / 2;
+        label: root.title; text: root.help; available-width: root.width;
+    }
+}

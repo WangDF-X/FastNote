@@ -1,6 +1,6 @@
 ﻿# ARCH-04 数据存储与配置项
 
-> 文档编号：ARCH-04 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-22
+> 文档编号：ARCH-04 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-24
 > 上游：[ARCH-01](01-tech-and-runtime.md)、[ARCH-03](03-domain-model.md) ｜ 下游：[09-data-management](../09-data-management/)、[08-settings](../08-settings/)
 
 > **主题扩展门禁（2026-11-22）：** [THEME-01](../12-themes/theme_system_spec.md) v1.1 仍为 Draft。用户已确认设计方向并授权文档对齐，下面新增的主题风格键/恢复规则只是待最终确认的规格增补；不得仅凭本文的 In Progress 状态开始七主题正式代码。已有配置键和功能状态不变，本次不修改数据库、schema 或实现。
@@ -122,7 +122,8 @@ CREATE TABLE app_meta (
     value TEXT NOT NULL
 );
 -- 预置：app_id = "fastnote"，created_at，first_run_at，app_version，
---       data_revision，managed_backup_revision，managed_backup_at，managed_backup_kind
+--       data_revision，managed_backup_revision，managed_backup_at，managed_backup_kind，
+--       managed_routine_day，managed_backup_notice_day
 
 CREATE TABLE schema_migrations (
     version     INTEGER PRIMARY KEY,
@@ -135,6 +136,8 @@ CREATE TABLE schema_migrations (
 
 - `data_revision` 是从 0 开始的单调整数，每个成功提交的业务或设置写事务在同一事务内加一；备份元数据自身的更新不递增。常规自动备份据此判断是否存在新提交，不依赖文件大小或修改时间。
 - `managed_backup_revision/at/kind` 只在应用管理槽位成功校验并替换后更新；创建失败不得推进标记。恢复后的数据库需重写为当前 `pre_restore` 槽位信息。
+- `managed_routine_day` 记录最近一次成功常规备份的设备本地自然日；安全备份不清除它。`managed_backup_notice_day` 记录已主动提示自动备份失败的本地日期（写入本身失败时以本进程内日期兜底）。两者是备份运行状态，不是用户配置，不递增 `data_revision`，不新增表或 Schema 版本。
+- 恢复临时库继承当前设备这两个运行状态，`data_revision` 至少提升到恢复前修订加一，再登记当前 `pre_restore` 槽位信息；不能因恢复了低修订的旧库而连续漏掉后续已提交写入。
 
 ### 4.2 计划
 

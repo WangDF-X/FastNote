@@ -1,6 +1,6 @@
 ﻿# QA-02 风险与开放问题
 
-> 文档编号：QA-02 ｜ 模块：10 质量与验收 ｜ 状态：Confirmed ｜ 更新：2026-11-22
+> 文档编号：QA-02 ｜ 模块：10 质量与验收 ｜ 状态：Confirmed ｜ 更新：2026-11-24
 > 上游：[spec/README](../README.md)、[ARCH-01](../00-architecture/01-tech-and-runtime.md)、[ARCH-06](../00-architecture/06-platform-integration.md) ｜ 下游：产品评审、技术预研、发布
 
 ---
@@ -35,7 +35,7 @@
 | R-08 | 全局快捷键与系统/输入法/其它应用冲突 | 高 | 中 | P1 | 注册失败检测 + 单项回滚 + 设置页提示；可自定义；提供替代入口 | 快捷键无响应、注册返回失败 |
 | R-09 | 多屏/混合 DPI 下窗口位置漂移、球跑到屏幕外 | 中 | 中 | P2 | 逻辑坐标 + 可见区校正 + 显示器移除处理 | 重启后窗口不可见 |
 | R-10 | 启动预载/隐藏保留资源导致常驻超预算 | 中 | 中 | P1 | D-RES-01 分级加载、白名单有界缓存、重资源先释放、最多120秒热缓存、超预算提前回收；Release 分态量测，不依赖 hide 或优化构建自动解决 | 冷RSS>80MB、热/活动>130MB、到期未回收、多轮开关持续累积 |
-| R-11 | 导入/导出数据映射错误导致引用断裂或重复 | 中 | 高 | P0 | ID 重映射、引用完整性校验、单事务、往返测试 | 导入后任务丢失/父子错乱 |
+| R-11 | 导入/导出数据映射错误导致引用断裂或重复 | 中 | 高 | P0 | 冻结版本 DTO、引用/领域校验、隔离临时库批次事务、原子完整替换与往返测试；不提供合并或重生成副本 ID | 导入后任务丢失/父子错乱 |
 | R-12 | Linux 文件对话框依赖 Portal/GTK，环境缺失 | 中 | 低 | P2 | 双后端回退 + 手动路径输入（仅保存） | 点击备份无反应 |
 | R-13 | macOS 签名/公证/自启权限导致首次启动受阻 | 中 | 高 | P1 | 早期申请证书、公证流水线、SMAppService 验证 | Gatekeeper 拦截、自启不生效 |
 | R-14 | 需求蔓延（搜索、协作、AI、甘特图）拖慢第一版 | 高 | 高 | P1 | 以 product §8 与 QA-01 §6 为边界；变更走评审 | 出现未登记功能/设置项 |
@@ -49,6 +49,7 @@
 | R-22 | 回收误丢草稿或迟到回调重建/误销毁页面 | 中 | 高 | P0 | D-RES-01 保存确认后回收、草稿保护、页面/主窗代次、常驻回包所有权；纯逻辑回归与真实冷热重开验收 | 输入丢失、旧计时销毁新窗、卸载后查询填回模型、主窗回收后提醒/DB失效 |
 | R-23 | 更新清单私钥泄露、错误签名、安装身份或 helper 交接缺陷导致恶意安装包被信任/执行 | 低 | 极高 | P0 | 私钥用独立 age/scrypt 离线容器且不进入仓库/应用/Release；先严格验 Ed25519 原始清单，再按已签名大小/SHA-256 校验；纯 per-user MSI 身份、受限继承句柄、句柄绑定 staging、防替换恶意样例与密钥恢复作为发布门禁 | 公钥不匹配、同版资产被替换、签名/哈希可跳过、私钥出现在构建/日志、便携版进入直接更新、helper 接受任意路径或 PID 重用 |
 | R-24 | 七主题只改自绘 Palette，标准输入/选区/滚动未换肤；低对比、旧回包或冷热窗口遗漏导致错误外观 | 高 | 中 | P1 | THEME-01 Draft 门禁；核对 Slint 标准颜色只读，先验证项目内等效皮肤且保留原引擎；正式色板/状态组合、双键代次/事务回滚/冷重建测试及用户十四套验收 | 固定强调色残留、输入/滚动不一致、文字低对比、模式覆盖风格、隐藏恢复第一帧旧色、换肤导致 IME/草稿丢失 |
+| R-25 | 已有依赖的维护公告或新漏洞导致当日依赖审计不通过 | 已发生 | 高 | P0 | 2026-11-24：Q-DATA-26 已将间接 `url 2.5.8` 更新至 2.5.9，修复 RUSTSEC-2026-0592；随后 Q-DATA-27 明确保留 FastNote/Slint 共用的 `chrono 0.4.45`、不迁移，仅为 RUSTSEC-2026-0543 停止维护公告增加带原因的例外。最新 `cargo deny --locked check licenses advisories` 为 advisories ok、licenses ok；这是接受维护风险，不是修复漏洞或通过全部发布验收 | 未豁免的新公告/漏洞、被撤回版本；`chrono` 版本或该公告内容变化时重新评审例外 |
 
 ---
 
@@ -159,7 +160,7 @@
 | [SET-03](../08-settings/03-hotkeys-task-prefs-and-about.md) / [SET-04](../08-settings/04-update-check.md) / [SET-05](../08-settings/05-update-dependency-review.md) | Q-SET-06..17 已关闭：GitHub Releases 手动稳定版、WinHTTP 严格边界、HTTPS + SHA-256 + Ed25519、固定版本/资产、离线双钥与晋升轮换、经 Sigsum 验证的 age/scrypt 容器、纯 per-user MSI、受限继承句柄与一次性 helper。SET-04/05 已 Confirmed；正式依赖、实现、MSI、生产密钥、稳定 Release 和安全门禁完成前入口仍禁用且不得联网。 |
 | [DATA-01](../09-data-management/01-storage-location-and-lifecycle.md) | Q-DATA-01..03 均已确认：主数据目录固定不可改；不提供手动完整性检查；低磁盘空间不弹阻断对话框。v1 只实现 Windows，macOS/Linux 路径仅为未来契约。 |
 | [DATA-02](../09-data-management/02-backup-and-restore.md) | Q-DATA-11..14 均已确认：四类应用管理备份合计一份，自动备份无开关；手动目录限本机/移动盘并安全迁移。数据长任务全局互斥，允许离页查看进度；提交前可取消，提交后阻止应用级退出，结果全局通知。 |
-| [DATA-03](../09-data-management/03-import-export.md) / [DATA-04](../09-data-management/04-zip-dependency-review.md) | Q-DATA-21..24 均已确认：不导出 app_meta、不提供追加/合并；ZIP 采用 `rawzip 0.5.2` + `flate2 1.1.10/rust_backend`，只读写 Store/Deflate，按 DATA-04 流式校验并执行 1 GiB / 2 GiB / 1,200,000 条安全上限。 |
+| [DATA-03](../09-data-management/03-import-export.md) / [DATA-04](../09-data-management/04-zip-dependency-review.md) | Q-DATA-21..27 已确认，固定任务峰值门禁已取消；归档与真实页面已接入 `rawzip 0.5.3` + `flate2 1.1.11/rust_backend`。1 GiB / 2 GiB / 1,200,000 条及各单项安全上限、任务结束释放和普通常驻目标保持，不采用磁盘后备中央目录。常规 1016 项自动测试及 500 MiB 隔离资源专项通过；日常使用现有 stable，不要求本机安装 1.92，独立最低兼容验证与 UI/真实重启及其他发布门禁仍待完成。`chrono 0.4.45` 仅接受 Q-DATA-27 的停止维护例外，最新审计按例外通过，新公告/漏洞仍检查。 |
 | [THEME-01](../12-themes/theme_system_spec.md) | D-THEME-01～09 方向已确认；Q-THEME-10：v1.1 完整规范、16个色值微调及关联规格是否可最终 Confirmed？当前默认保持 Draft，只修文档、不开发、不提交；正式色板/标准控件皮肤/十四套 UI 验收仍待实现。 |
 
 ---

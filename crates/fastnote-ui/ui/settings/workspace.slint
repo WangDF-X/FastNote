@@ -2,13 +2,13 @@ import { ScrollView } from "std-widgets.slint";
 import { ShellControl } from "../components/shell-control.slint";
 import { ShellPalette } from "../palette.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
-import { ActionButton } from "../components/action-button.slint";
+import { DataPage, DataTabs } from "data-tabs.slint";
 import { ErrorState } from "../components/error-state.slint";
 import { PageSkeleton } from "../components/page-skeleton.slint";
 import { ShellDensity } from "../density.slint";
+import { SettingsStyle } from "style.slint";
 
 struct SettingsPage { key: string, label: string, icon: image }
-struct DataPage { key: string, label: string }
 
 /// SET-01：导航只发出既有分组键，实际路由与返回来源由应用层持有。
 export component SettingsWorkspace inherits Rectangle {
@@ -58,14 +58,15 @@ export component SettingsWorkspace inherits Rectangle {
             horizontal-stretch: 1;
             VerticalLayout {
                 padding: 0px; spacing: 0px;
-                if root.data-section: HorizontalLayout {
-                    padding: ShellDensity.card-inset; spacing: 8px;
-                    for item in root.data-pages: ActionButton {
-                        label: item.label; primary: root.section == item.key; enabled: root.enabled;
-                        focus-key: "settings:data:" + item.key;
-                        activated => { root.selected(item.key); }
+                if root.data-section: Rectangle {
+                    height: 2 * SettingsStyle.card-inset + ShellDensity.control-height + 4px;
+                    vertical-stretch: 0; background: transparent;
+                    DataTabs {
+                        x: ShellDensity.page-inset; y: SettingsStyle.card-inset;
+                        width: max(0px, min(480px, parent.width - 2 * ShellDensity.page-inset));
+                        model: root.data-pages; section: root.section; enabled: root.enabled;
+                        selected(section) => { root.selected(section); }
                     }
-                    Rectangle { horizontal-stretch: 1; }
                 }
                 Rectangle {
                     vertical-stretch: 1;

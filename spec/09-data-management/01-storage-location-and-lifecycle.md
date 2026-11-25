@@ -1,6 +1,6 @@
 ﻿# DATA-01 存储位置与生命周期
 
-> 文档编号：DATA-01 ｜ 模块：09 数据管理 ｜ 状态：In Progress ｜ 更新日期：2026-11-21
+> 文档编号：DATA-01 ｜ 模块：09 数据管理 ｜ 状态：In Progress ｜ 更新日期：2026-11-24
 > 上游：[ARCH-04](../00-architecture/04-storage-and-data.md)、[product §6.2](../../product.md) ｜ 下游：[DATA-02](02-backup-and-restore.md)、[SET-01](../08-settings/01-overview.md)
 
 ---

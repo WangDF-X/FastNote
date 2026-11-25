@@ -12,7 +12,8 @@ fn test_task_preferences_entry_uses_the_existing_settings_route_and_live_page() 
     assert!(main.contains("\"navigate:设置?section=\" + section"));
     assert!(main.contains("if root.settings-section == \"task-preferences\": TaskPreferences {"));
     assert!(main.contains("enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible && !root.shortcut-dialog-open;"));
-    assert!(main.contains("root.settings-section != \"hotkeys\": SettingsPlaceholder"));
+    assert!(main.contains("if root.settings-section == \"about\": SettingsPlaceholder {"));
+    assert!(main.contains("if root.settings-section == \"import-export\": TransferPage {"));
     assert!(include_str!("view.rs")
         .contains("window.set_settings_section(self.settings_section.clone().into());"));
 }
@@ -45,7 +46,7 @@ fn test_three_sort_choices_and_two_visibility_controls_are_confirmed_value_bindi
     // 两个独立显示开关与稍后默认折叠分离，卡片按实际内容增长。
     assert!(panel.contains("Rectangle { height: 1px; background: ShellPalette.border; }"));
     assert!(card.contains("preferred-height: body.preferred-height;"));
-    assert!(card.contains("padding: ShellDensity.card-inset;"));
+    assert!(card.contains("padding: SettingsStyle.card-inset;"));
 }
 
 #[test]

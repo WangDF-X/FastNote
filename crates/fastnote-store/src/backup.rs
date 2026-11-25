@@ -1,141 +1,169 @@
-use std::fs::{self, OpenOptions};
+//! DATA-02：SQLite Backup API、唯一 managed 槽位及安全恢复。
+
 use std::path::{Path, PathBuf};
 
-use fastnote_core::{DateTime, Utc};
-use rusqlite::{
-    backup::{Backup, StepResult},
-    params, Connection, TransactionBehavior,
-};
-use serde_json::json;
-use tempfile::TempPath;
+use fastnote_core::data::{BackupInfo, BackupKind, DataPhase, RoutineBackupState};
+use fastnote_core::{DateTime, NaiveDate, Utc};
+use rusqlite::Connection;
 
-use crate::database::check_integrity;
-use crate::StoreError;
+use crate::data::{files, paths, DataError, DataErrorCode, DataTaskControl};
+use crate::{revision, SqliteSettings, StoreError};
 
-pub(crate) fn pre_migration_backup(
-    source: &Connection,
-    path: &Path,
-    version: i64,
-    now: DateTime<Utc>,
-) -> Result<(), StoreError> {
-    let directory = path
+mod directory;
+mod inspect;
+mod managed;
+pub(crate) mod restore;
+pub(crate) mod write;
+
+pub use directory::{BackupEntry, BackupInventory, DirectoryMoveReport};
+pub use inspect::inspect_backup;
+pub(crate) use managed::{mark_managed, pre_migration_backup};
+pub use restore::PreparedRestore;
+
+/// DATA-02 §3：常规/迁移/恢复/导入共用的唯一备份文件。
+pub fn managed_backup_path(database: &Path) -> PathBuf {
+    database
         .parent()
         .unwrap_or_else(|| Path::new("."))
-        .join("backups");
-    fs::create_dir_all(&directory)?;
-    let stem = format!("pre-migration-v{version}-{}", now.format("%Y%m%d-%H%M%S"));
-    let (temp, destination) = reserve_path(&directory, &stem)?;
-    // TempPath 仅拥有本次 create_new 的半成品；失败自动清理，不碰已有备份。
-    let temp = TempPath::try_from_path(temp)?;
-    write_backup(source, &temp, version, now)?;
-    finish_backup(temp, &destination)
+        .join("backups")
+        .join("fastnote-managed.fnsbackup")
 }
 
-fn finish_backup(temp: TempPath, destination: &Path) -> Result<(), StoreError> {
-    // Windows 使用不覆盖目标的原子重命名，防止检查后出现同名文件的竞态。
-    temp.persist_noclobber(destination)
-        .map_err(|error| StoreError::file(error.error))
-}
-
-fn reserve_path(directory: &Path, stem: &str) -> Result<(PathBuf, PathBuf), StoreError> {
-    for suffix in 1..=1000 {
-        let name = if suffix == 1 {
-            stem.to_owned()
-        } else {
-            format!("{stem}-{suffix}")
-        };
-        let destination = directory.join(format!("{name}.fnsbackup"));
-        if destination.try_exists()? {
-            continue;
-        }
-        let temp = directory.join(format!("{name}.tmp"));
-        match OpenOptions::new().write(true).create_new(true).open(&temp) {
-            Ok(file) => {
-                drop(file);
-                return Ok((temp, destination));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error.into()),
-        }
+impl SqliteSettings {
+    /// 当前已提交修订，等大小修改/删除也会变化。
+    pub fn data_revision(&self) -> Result<u64, StoreError> {
+        revision::current(&self.connection)
     }
-    Err(StoreError::file(std::io::Error::new(
-        std::io::ErrorKind::AlreadyExists,
-        "pre-migration backup name unavailable",
-    )))
-}
 
-fn write_backup(
-    source: &Connection,
-    temp: &Path,
-    version: i64,
-    now: DateTime<Utc>,
-) -> Result<(), StoreError> {
-    let mut target = Connection::open(temp)?;
-    {
-        let backup = Backup::new(source, &mut target)?;
-        if !matches!(backup.step(-1)?, StepResult::Done) {
-            return Err(StoreError::sqlite(rusqlite::Error::SqliteFailure(
-                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
-                None,
-            )));
-        }
+    /// 开库时是否进行了迁移；该次启动保留预迁移回滚点。
+    pub fn migrated_on_open(&self) -> bool {
+        self.migrated
     }
-    target.execute_batch("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;")?;
-    check_integrity(&target, true)?;
-    let count = |table: &str| -> Result<i64, StoreError> {
-        Ok(
-            target.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
-                row.get(0)
-            })?,
+
+    /// 查询常规备份资格；槽位被外部删除时不伪造存在状态。
+    pub fn routine_backup_state(&self) -> Result<RoutineBackupState, StoreError> {
+        let slot = managed_backup_path(&self.path);
+        paths::validate_local_path(&slot).map_err(DataError::into_storage)?;
+        let revision = self.data_revision()?;
+        let backup_revision = revision::get(&self.connection, "managed_backup_revision")?
+            .map(|value| value.parse().map_err(|_| StoreError::integrity()))
+            .transpose()?;
+        let routine_day = revision::get(&self.connection, "managed_routine_day")?
+            .map(|value| value.parse().map_err(|_| StoreError::integrity()))
+            .transpose()?;
+        Ok(RoutineBackupState {
+            revision,
+            backup_revision,
+            routine_day,
+            slot_exists: slot.try_exists()?,
+        })
+    }
+
+    /// 创建唯一 managed 备份；失败不替换旧文件，也不推进成功标记。
+    pub fn create_managed_backup(
+        &mut self,
+        kind: BackupKind,
+        now: DateTime<Utc>,
+        routine_day: Option<NaiveDate>,
+        control: &mut DataTaskControl,
+    ) -> Result<BackupInfo, DataError> {
+        managed::create(
+            &self.connection,
+            &self.path,
+            managed::Request {
+                version: crate::migrations::CURRENT_VERSION,
+                kind,
+                now,
+                routine_day,
+            },
+            control,
         )
-    };
-    let counts = json!({
-        "plans": count("plans")?, "tasks": count("tasks")?,
-        "task_dependencies": count("task_dependencies")?, "notes": count("notes")?,
-        "journals": count("journal_entries")?,
-        "journal_attachments": if version >= 6 { count("journal_attachments")? } else { 0 },
-        "reminders": if version >= 2 { count("reminders")? } else { 0 },
-        "reminder_deliveries": if version >= 2 { count("reminder_deliveries")? } else { 0 },
-    })
-    .to_string();
-    let tx = target.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    for (key, value) in [
-        ("backup_created_at", now.to_rfc3339()),
-        ("backup_app_version", env!("CARGO_PKG_VERSION").to_owned()),
-        ("backup_schema_version", version.to_string()),
-        ("backup_counts", counts),
-    ] {
-        tx.execute(
-            "INSERT INTO app_meta(key, value) VALUES (?1, ?2)
-            ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            params![key, value],
-        )?;
     }
-    tx.commit()?;
-    check_integrity(&target, true)?;
-    target
-        .close()
-        .map_err(|(_, error)| StoreError::from(error))?;
-    Ok(())
-}
 
-#[cfg(test)]
-mod tests {
-    use std::io::Write;
+    /// 自动备份失败提示每天最多一次；这项元数据不被视为业务写入。
+    pub fn claim_backup_failure_notice(&self, day: NaiveDate) -> Result<bool, StoreError> {
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.connection,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        if let Some(last) = revision::get(&tx, "managed_backup_notice_day")? {
+            let last: NaiveDate = last.parse().map_err(|_| StoreError::integrity())?;
+            if last >= day {
+                return Ok(false);
+            }
+        }
+        revision::set(&tx, "managed_backup_notice_day", &day.to_string())?;
+        tx.commit()?;
+        Ok(true)
+    }
 
-    use super::*;
+    /// 用户确认明文提示后创建永久保留的手动备份，不覆盖同名文件。
+    pub fn create_manual_backup(
+        &mut self,
+        directory: &Path,
+        now: DateTime<Utc>,
+        control: &mut DataTaskControl,
+    ) -> Result<BackupInfo, DataError> {
+        paths::directory(directory)?;
+        directory::validate_manual_directory(directory, &self.path)?;
+        if !self.data_preferences()?.manual_backup_notice_ack {
+            self.acknowledge_data_notice(false, now)?;
+        }
+        let destination = files::unique_path(
+            directory,
+            &format!("fastnote-backup-{}", now.format("%Y%m%d-%H%M%S")),
+            "fnsbackup",
+        )?;
+        self.backup_to(&destination, BackupKind::Manual, now, false, control)
+    }
 
-    #[test]
-    fn test_backup_rename_does_not_clobber_a_destination_created_after_reservation() {
-        let directory = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
-        let mut temp = tempfile::NamedTempFile::new_in(directory.path()).unwrap();
-        temp.write_all(b"fake backup").unwrap();
-        let temp = temp.into_temp_path();
-        let source = temp.to_path_buf();
-        let destination = directory.path().join("fake.fnsbackup");
-        fs::write(&destination, b"fake preexisting backup").unwrap();
-        assert!(finish_backup(temp, &destination).is_err());
-        assert_eq!(fs::read(destination).unwrap(), b"fake preexisting backup");
-        assert!(!source.exists());
+    fn backup_to(
+        &self,
+        destination: &Path,
+        kind: BackupKind,
+        now: DateTime<Utc>,
+        replace: bool,
+        control: &mut DataTaskControl,
+    ) -> Result<BackupInfo, DataError> {
+        let directory = destination
+            .parent()
+            .ok_or_else(|| DataError::new(DataErrorCode::PathInvalid))?;
+        paths::directory(directory)?;
+        let size = crate::data::usage::physical_bytes(&self.path)?;
+        paths::require_space(directory, size, 0)?;
+        control.progress(DataPhase::Preparing, 0, 0, size)?;
+        let (temp, mut info) = files::checked_temp(directory, |temp| {
+            write::backup(
+                &self.connection,
+                temp,
+                crate::migrations::CURRENT_VERSION,
+                kind,
+                now,
+                control,
+            )?;
+            control.progress(DataPhase::Checking, 90, 0, 0)?;
+            let info = inspect::inspect_controlled(temp, true)?;
+            control.commit()?;
+            Ok(info)
+        })?;
+        files::publish(temp, destination, replace)?;
+        info.path = destination.to_path_buf();
+        Ok(info)
+    }
+
+    /// 从独立只读连接服务长任务期间的读取，不进行迁移/设置修复。
+    pub fn open_read_only(path: &Path) -> Result<Self, StoreError> {
+        let connection = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        connection.execute_batch("PRAGMA foreign_keys=ON; PRAGMA query_only=ON;")?;
+        connection.busy_timeout(std::time::Duration::from_secs(5))?;
+        Ok(Self {
+            connection,
+            path: path.to_path_buf(),
+            migrated: false,
+            restart_on_open: None,
+        })
     }
 }

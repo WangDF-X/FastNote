@@ -59,6 +59,26 @@ fn test_primary_and_secondary_text_meet_arch_05_contrast_in_both_themes() {
 }
 
 #[test]
+fn test_settings_summary_text_and_icons_are_readable_on_tonal_surfaces() {
+    let style = include_str!("../../ui/settings/style.slint");
+    assert!(style.contains("ShellPalette.danger.brighter(0.04) : ShellPalette.danger.darker(0.08)"));
+    for dark in [false, true] {
+        for background in ["selected", "subtle"] {
+            for foreground in ["text-primary", "text-secondary"] {
+                assert!(contrast(token(foreground, dark), token(background, dark)) >= 4.5);
+            }
+            assert!(contrast(token("accent", dark), token(background, dark)) >= 3.0);
+        }
+        let error = if dark {
+            token("danger", dark).brighter(0.04)
+        } else {
+            token("danger", dark).darker(0.08)
+        };
+        assert!(contrast(error, token("subtle", dark)) >= 4.5);
+    }
+}
+
+#[test]
 fn test_filled_button_labels_remain_legible_in_default_hover_and_pressed_states() {
     for dark in [false, true] {
         for background in ["accent", "danger"] {

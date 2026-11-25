@@ -40,6 +40,7 @@ pub(super) fn insert_named(
             note.created_at.to_rfc3339()
         ],
     )?;
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(())
 }
@@ -74,6 +75,7 @@ pub(super) fn insert(connection: &mut Connection, note: &Note) -> Result<(), Not
             name
         ],
     )?;
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(())
 }
@@ -98,6 +100,7 @@ pub(super) fn replace(
             next.updated_at.to_rfc3339()
         ],
     )?;
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(())
 }

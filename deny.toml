@@ -1,11 +1,12 @@
 [advisories]
-# 已知上游停止维护公告；不忽略未知漏洞、新公告或被撤回版本。
+# 已确认的特定停止维护例外；不忽略未知漏洞、新公告或被撤回版本。
 ignore = [
     { id = "RUSTSEC-2026-0441", reason = "pin-utils 为上游间接依赖，无兼容升级；跟踪上游替换" },
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser 为上游间接依赖，无兼容升级；跟踪上游替换" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names 随上游 zbus 5 使用；跟踪上游迁移" },
     { id = "RUSTSEC-2026-0370", reason = "zvariant 随上游 zbus 5 使用；跟踪上游迁移" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 随上游 zbus 5 使用；跟踪上游迁移" },
+    { id = "RUSTSEC-2026-0543", reason = "2026-11-24 用户确认继续使用 chrono 0.4.45，仅接受此停止维护风险；新漏洞与新公告仍审计" },
 ]
 
 [licenses]

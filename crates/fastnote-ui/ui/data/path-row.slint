@@ -1,0 +1,46 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { ActionButton } from "../components/action-button.slint";
+
+/// 完整路径可选中并复制；窄窗使用文本引擎的横向滚动，不截断真实值。
+export component ReadonlyPath inherits Rectangle {
+    in property <string> value;
+    horizontal-stretch: 1;
+    preferred-height: 32px;
+    background: ShellPalette.subtle;
+    border-radius: 6px;
+    TextInput {
+        x: 8px; y: 6px; width: parent.width - 16px; height: 22px;
+        text: root.value; read-only: true; single-line: true;
+        font-family: "Consolas"; font-size: 12px; color: ShellPalette.text-primary;
+        selection-background-color: ShellPalette.selected;
+        selection-foreground-color: ShellPalette.text-primary;
+        accessible-label: root.value;
+    }
+}
+
+export component DataPathRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <string> error;
+    in property <bool> enabled: true;
+    in property <bool> open-folder;
+    in property <string> focus-key;
+    callback copied();
+    callback opened();
+    horizontal-stretch: 1; vertical-stretch: 0;
+    preferred-height: body.preferred-height;
+    min-height: body.preferred-height;
+    background: transparent;
+    body := VerticalLayout {
+        spacing: 6px;
+        Text { text: root.label; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+        HorizontalLayout {
+            spacing: 8px;
+            ReadonlyPath { value: root.value; }
+            ActionButton { label: "复制"; enabled: root.enabled; focus-key: root.focus-key; activated => { root.copied(); } }
+            if root.open-folder: ActionButton { label: "打开文件夹"; enabled: root.enabled; activated => { root.opened(); } }
+        }
+        if root.error != "": Text { text: root.error; font-size: ShellDensity.caption; wrap: word-wrap; color: ShellPalette.danger; }
+    }
+}

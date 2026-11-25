@@ -1,0 +1,30 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { ActionButton } from "../components/action-button.slint";
+
+/// SET-01：只承载数据管理子页的既有路由键和中文名称。
+export struct DataPage { key: string, label: string }
+
+/// SET-01 §3.6：数据管理专用分段导航；选中状态完全由父级路由决定。
+export component DataTabs inherits Rectangle {
+    in property <[DataPage]> model;
+    in property <string> section;
+    in property <bool> enabled: true;
+    callback selected(string);
+    height: ShellDensity.control-height + 4px;
+    border-radius: 8px;
+    border-width: 1px; border-color: ShellPalette.border;
+    background: ShellPalette.subtle;
+    private property <length> segment-width: max(0px, root.width - 4px) / max(1, root.model.length);
+    for item[index] in root.model: ActionButton {
+        x: 2px + index * root.segment-width; y: 2px;
+        width: root.segment-width; height: root.height - 4px;
+        border-radius: 6px;
+        label: item.label; primary: root.section == item.key; ghost: true;
+        enabled: root.enabled;
+        accessible-enabled: root.enabled;
+        accessible-label: item.label + (root.section == item.key ? "，当前子页" : "");
+        focus-key: "settings:data:" + item.key;
+        activated => { root.selected(item.key); }
+    }
+}

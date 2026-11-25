@@ -6,6 +6,8 @@ import { SettingCard } from "card.slint";
 import { ShortcutSettingRow } from "shortcut-row.slint";
 import { VisibilitySwitch } from "visibility-switch.slint";
 import { ActionButton } from "../components/action-button.slint";
+import { SettingsHeading } from "help.slint";
+import { SettingsStyle } from "style.slint";
 
 export component HotkeySettings inherits Rectangle {
     in property <SettingsView> view;
@@ -22,12 +24,12 @@ export component HotkeySettings inherits Rectangle {
         content-width: self.visible-width;
         content-height: max(self.visible-height, body.preferred-height);
         body := VerticalLayout {
-            padding: ShellDensity.page-inset; spacing: 16px;
-            Text { text: "快捷键"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
-            Text { text: "点击编辑后录入组合，确认才替换；全局与应用内组合不能重复。"; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+            alignment: start;
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
+            SettingsHeading { title: "快捷键"; help: "点击编辑后录入组合，确认才替换；全局与应用内组合不能重复。"; text-size: 18px; }
             if root.all-failed: SettingCard { title: "全局快捷键均不可用"; description: "应用仍可使用；请逐项修改或重试，不能据此推断占用者。"; }
             SettingCard {
-                title: "全局快捷键"; description: "跨应用可用，提供唤起、新建任务、新建小记和新建日记四项。";
+                title: "全局快捷键"; help: "跨应用可用，提供唤起、新建任务、新建小记和新建日记四项。";
                 error: root.view.hotkeys.error; busy: root.view.hotkeys.busy;
                 VisibilitySwitch {
                     label: "启用全局快捷键"; description: "关闭只注销组合，保留绑定；关闭时仍可编辑。";

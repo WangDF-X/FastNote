@@ -1,0 +1,70 @@
+import { ScrollView } from "std-widgets.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingCard } from "../settings/card.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { ReadonlyPath } from "path-row.slint";
+import { DataView } from "types.slint";
+import { SettingsHeading } from "../settings/help.slint";
+import { SettingsStyle } from "../settings/style.slint";
+
+export component TransferPage inherits Rectangle {
+    in property <DataView> view;
+    in property <bool> enabled: true;
+    in property <bool> busy;
+    in-out property <length> scroll-y;
+    callback action(string);
+    background: transparent;
+    scroll := ScrollView {
+        content-y <=> root.scroll-y;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, body.preferred-height);
+        body := VerticalLayout {
+            alignment: start;
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                SettingsHeading {
+                    title: "导入导出";
+                    text-size: 18px;
+                    help: "完整 .fnzip 数据包，用于本地迁移与可读文档。仅支持本机固定磁盘、U 盘与移动硬盘，不支持同步盘或网络共享。导出可离开此页继续；导入确认后在阻断式进度中完成。";
+                }
+                ActionButton { label: root.view.loading ? "正在刷新…" : "刷新"; enabled: root.enabled && !root.view.loading; focus-key: "data:refresh"; activated => { root.action("data:refresh"); } }
+            }
+            if !root.view.ready: SettingCard { title: "读取数据状态"; description: "正在确认数据库与本机数据设置…"; error: root.view.load-error; }
+            SettingCard {
+                title: "导出完整数据";
+                help: "包含全部计划、任务、提醒与可移植设置；小记和日记保存为 Markdown，图片保留原始字节。先显示快照数量预览，再开始写入。同名文件自动追加序号，不覆盖已有文件。";
+                description: "数据包未加密，请妥善保管。";
+                HorizontalLayout {
+                    ActionButton { label: "选择位置并导出"; primary: true; enabled: root.enabled && root.view.ready && !root.busy; focus-key: "data:choose-export"; activated => { root.action("data:choose-export"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            SettingCard {
+                title: "从数据包导入";
+                help: "先检查版本、引用、文档和图片并显示预览，不立即修改当前数据。确认后先保存当前数据库为导入前安全备份。成功后自动重启；本机自启、窗口位置和备份目录等设备设置保持不变。";
+                description: "导入会完整替换当前数据，不提供追加或合并。";
+                HorizontalLayout {
+                    ActionButton { label: "选择 .fnzip 数据包"; enabled: root.enabled && root.view.ready && !root.busy; focus-key: "data:choose-import"; activated => { root.action("data:choose-import"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            if root.view.has-import-preview || root.view.has-export-preview: SettingCard {
+                title: root.view.has-import-preview ? "数据包已通过检查" : "导出快照已准备好";
+                description: root.view.preview-summary;
+                ReadonlyPath { value: root.view.preview-path; }
+                HorizontalLayout {
+                    ActionButton { label: root.view.has-import-preview ? "查看并确认完整替换" : "查看并开始导出"; primary: !root.view.has-import-preview; danger: root.view.has-import-preview; enabled: root.enabled && !root.busy; focus-key: "data:transfer-preview"; activated => { root.action(root.view.has-import-preview ? "data:import-prepared" : "data:export-prepared"); } }
+                    ActionButton { label: "放弃预览"; enabled: root.enabled && !root.busy; activated => { root.action("data:discard-transfer"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            if root.view.last-result != "" || root.view.last-error != "" || root.view.operation-error != "": SettingCard {
+                title: "最近操作"; description: root.view.last-result; error: root.view.last-error != "" ? root.view.last-error : root.view.operation-error;
+                if root.view.has-result-file: HorizontalLayout { ActionButton { label: "打开所在文件夹"; enabled: root.enabled; activated => { root.action("data:open-result"); } } Rectangle { horizontal-stretch: 1; } }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}

@@ -1,6 +1,7 @@
 //! Domain types and rules shared across FastNote crates.
 
 pub mod command;
+pub mod data;
 pub mod derive;
 pub mod desktop;
 pub mod domain;

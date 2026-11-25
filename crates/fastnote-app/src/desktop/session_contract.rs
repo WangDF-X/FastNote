@@ -87,8 +87,12 @@ fn test_normal_hidden_runtime_starts_absent_and_only_initializes_ui_when_request
     let compact = runtime.split_whitespace().collect::<String>();
     assert!(compact.contains("ui:RefCell::new(None)"), "runtime.rs");
     assert!(
-        compact.contains("if!hidden{runtime.ensure_ui()?;}"),
+        compact.contains("if!hidden&&!restored{runtime.ensure_ui()?;}"),
         "runtime.rs"
+    );
+    assert!(
+        compact.contains("letrestored=options.restored;"),
+        "runtime.rs: restored startup must retain its separate readiness gate"
     );
     assert!(!compact.contains("ShellHandle::new("), "runtime.rs");
     assert!(!compact.contains("TodayPresenter::new("), "runtime.rs");
@@ -104,6 +108,31 @@ fn test_normal_hidden_runtime_starts_absent_and_only_initializes_ui_when_request
         show.find("self.ensure_ui()").unwrap() < show.find("self.switch_presentation(").unwrap(),
         "presentation/mod.rs"
     );
+}
+
+#[test]
+fn test_restored_startup_builds_the_baseline_before_loaded_and_only_then_reports_success() {
+    let dispatch = include_str!("worker/dispatch.rs");
+    assert!(
+        dispatch
+            .find("load(&mut path, &mut baseline_pending)")
+            .unwrap()
+            < dispatch
+                .find("Reply::Loaded(result.map(Box::new))")
+                .unwrap()
+    );
+    let storage = include_str!("worker/storage.rs");
+    assert!(storage.contains("reset_restored_reminders("));
+    assert!(storage.contains("Ok(()) => *baseline_pending = false"));
+    assert!(storage.contains("result = Err(error);"));
+    let lifecycle = include_str!("lifecycle.rs");
+    let loaded = lifecycle.split_once("fn loaded(").unwrap().1;
+    assert!(
+        loaded.find("Ok(settings) =>").unwrap()
+            < loaded.find("self.restored_notice.replace(false)").unwrap()
+    );
+    let failed = loaded.split_once("Err(error) =>").unwrap().1;
+    assert!(!failed.contains("self.restored_notice.replace(false)"));
 }
 
 #[test]
