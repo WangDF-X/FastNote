@@ -13,7 +13,7 @@ import { SettingsWorkspace } from "settings/workspace.slint";
 import { TaskPreferences } from "settings/task-preferences.slint";
 import { HotkeySettings } from "settings/hotkeys.slint";
 import { ShortcutDialog } from "settings/shortcut-dialog.slint";
-import { SettingsPlaceholder } from "settings/placeholder.slint";
+import { AboutPage } from "settings/about.slint";
 import { StoragePage } from "data/storage.slint";
 import { BackupPage } from "data/backup.slint";
 import { TransferPage } from "data/transfer.slint";
@@ -238,6 +238,10 @@ export component MainWindow inherits Window {
     in-out property <int> density-scroll-token;
     in-out property <length> board-scroll-y;
     in property <SettingsView> settings-view;
+    in property <string> about-version;
+    in property <string> about-build;
+    in property <string> about-license;
+    in property <bool> about-third-party-available;
     in property <DataView> data-view;
     in property <[BackupRowView]> backup-rows;
     in property <bool> data-busy;
@@ -804,10 +808,12 @@ export component MainWindow inherits Window {
                             scroll-y <=> root.settings-scroll-y;
                             action(value) => { root.route_action(value); }
                         }
-                        if root.settings-section == "about": SettingsPlaceholder {
-                            title: root.route-context;
-                            description: "版本、许可证与手动更新将在关于页面阶段接入。";
+                        if root.settings-section == "about": AboutPage {
+                            version: root.about-version; build-id: root.about-build; license: root.about-license;
+                            third-party-available: root.about-third-party-available;
+                            enabled: root.desktop-state == 1 && !root.dialog-visible && !root.shortcut-dialog-open;
                             scroll-y <=> root.settings-scroll-y;
+                            action(value) => { root.route_action(value); }
                         }
                     }
                     if root.current_page == "今日任务" && root.today-mounted: today-page := TodayPage {

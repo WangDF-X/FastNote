@@ -3,7 +3,7 @@
 const MAIN: &str = include_str!("../ui/app-window.slint");
 
 #[test]
-fn test_settings_keep_five_fixed_groups_data_subnavigation_and_explicit_placeholders() {
+fn test_settings_keep_five_fixed_groups_data_subnavigation_and_about_page() {
     let workspace = include_str!("../ui/settings/workspace.slint");
     for label in ["通用与外观", "快捷键", "任务偏好", "数据管理", "关于"] {
         assert!(workspace.contains(&format!("label: \"{label}\"")));
@@ -16,11 +16,21 @@ fn test_settings_keep_five_fixed_groups_data_subnavigation_and_explicit_placehol
         "selected: root.section == page.key || (page.key == \"data\" && root.data-section);"
     ));
     assert!(MAIN.contains("section == \"data\" ? \"settings:section:data\""));
-    assert!(MAIN.contains("SettingsPlaceholder {"));
+    assert!(MAIN.contains("AboutPage {"));
     let general = include_str!("../ui/components/general-settings.slint");
     assert!(general.contains("开机启动\"; status: \"后续开放"));
     assert!(general.contains("七主题完整规格尚待最终确认"));
     assert!(!general.contains("theme_id") && !general.contains("settings:autostart"));
+}
+
+#[test]
+fn test_about_keeps_updates_inert_and_hides_optional_information() {
+    let about = include_str!("../ui/settings/about.slint");
+    assert!(about.contains("if root.build-id != \"\""));
+    assert!(about.contains("enabled: root.enabled && root.third-party-available;"));
+    assert!(about.contains("if !root.third-party-available"));
+    assert!(about.contains("ActionButton { label: \"检查更新\"; enabled: false; }"));
+    assert!(about.contains("仅在你点击时连接 GitHub"));
 }
 
 #[test]

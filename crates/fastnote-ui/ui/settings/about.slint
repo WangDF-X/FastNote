@@ -1,0 +1,79 @@
+import { ScrollView } from "std-widgets.slint";
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { SettingCard } from "card.slint";
+import { SettingsHeading } from "help.slint";
+import { SettingsStyle, SettingsBadge } from "style.slint";
+
+export component AboutPage inherits Rectangle {
+    in property <string> version;
+    in property <string> build-id;
+    in property <string> license;
+    in property <bool> third-party-available;
+    in property <bool> enabled;
+    in-out property <length> scroll-y;
+    callback action(string);
+
+    scroll := ScrollView {
+        content-y <=> root.scroll-y;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, body.preferred-height);
+        body := VerticalLayout {
+            alignment: start;
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
+            SettingsHeading { title: "关于 FastNote"; text-size: 18px; }
+
+            // Typora 式品牌区：居中、克制，不使用装饰图标。
+            brand := VerticalLayout {
+                alignment: center; spacing: 6px;
+                padding: 8px;
+                Text { text: "FastNote"; color: ShellPalette.text-primary; font-size: 28px; font-weight: 300; horizontal-alignment: center; }
+                Text { text: "轻量级跨平台任务管理工具"; color: ShellPalette.text-secondary; font-size: ShellDensity.body; horizontal-alignment: center; }
+                if root.build-id != "": Text {
+                    text: "版本 " + root.version + "（构建 " + root.build-id + "）";
+                    color: ShellPalette.text-secondary; font-size: ShellDensity.caption; horizontal-alignment: center; wrap: word-wrap;
+                }
+            }
+
+            SettingCard {
+                title: "版本与更新";
+                HorizontalLayout {
+                    spacing: 16px; cross-axis-alignment: center;
+                    SettingsHeading { title: "版本"; text-size: ShellDensity.body; text-weight: 500; horizontal-stretch: 0; min-width: 88px; }
+                    Text { text: root.version; color: ShellPalette.text-secondary; font-size: ShellDensity.body; }
+                    SettingsBadge { label: "待接入"; }
+                }
+                HorizontalLayout {
+                    spacing: 16px; cross-axis-alignment: center;
+                    SettingsHeading { title: "更新"; help: "仅在你点击时连接 GitHub；不发送任务、笔记、日记或设备标识。GitHub 会获得你的 IP 地址和 FastNote 版本。"; text-size: ShellDensity.body; text-weight: 500; horizontal-stretch: 0; min-width: 88px; }
+                    SettingsBadge { label: "稳定版"; }
+                    ActionButton { label: "检查更新"; enabled: false; }
+                }
+            }
+
+            SettingCard {
+                title: "许可证";
+                description: root.license;
+                HorizontalLayout {
+                    alignment: start; spacing: SettingsStyle.content-gap;
+                    ActionButton { label: "查看许可证"; enabled: root.enabled; focus-key: "about:license"; activated => { root.action("about:license"); } }
+                    ActionButton { label: "查看第三方开源许可"; enabled: root.enabled && root.third-party-available; focus-key: "about:third-party"; activated => { root.action("about:third-party"); } }
+                }
+                if !root.third-party-available: Text {
+                    text: "许可清单尚未生成"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption;
+                }
+            }
+
+            SettingCard {
+                title: "诊断";
+                HorizontalLayout {
+                    alignment: start;
+                    ActionButton { label: "打开日志文件夹"; enabled: root.enabled; focus-key: "about:logs"; activated => { root.action("about:logs"); } }
+                }
+                Text { text: "Rust · Slint · SQLite · © 2026 FastNote Contributors"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; wrap: word-wrap; }
+            }
+        }
+    }
+}

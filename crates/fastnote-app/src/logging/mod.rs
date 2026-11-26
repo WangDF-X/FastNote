@@ -44,17 +44,21 @@ pub(crate) fn start() -> Option<LogGuard> {
     }
 }
 
-fn start_inner() -> Result<LogGuard, LogError> {
-    let root = std::env::var_os("LOCALAPPDATA")
+/// ARCH-04：文件日志与关于页复用同一个本机目录。
+pub(crate) fn log_directory() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
         .filter(|value| !value.is_empty())
         .map(|root| PathBuf::from(root).join("FastNote/logs"))
-        .ok_or_else(|| {
-            LogError::new(
-                "resolve_log_path",
-                None,
-                std::io::Error::new(std::io::ErrorKind::InvalidInput, "LOCALAPPDATA unavailable"),
-            )
-        })?;
+}
+
+fn start_inner() -> Result<LogGuard, LogError> {
+    let root = log_directory().ok_or_else(|| {
+        LogError::new(
+            "resolve_log_path",
+            None,
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "LOCALAPPDATA unavailable"),
+        )
+    })?;
     let mut writer = LogWriter::new(root.clone(), 5 * 1024 * 1024)?;
     // 启动时实际打开日志文件，不能仅以目录存在判断文件日志可用。
     writer.prepare(SystemTime::now().into())?;

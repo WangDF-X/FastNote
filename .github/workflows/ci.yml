@@ -30,4 +30,6 @@ jobs:
 
       - name: Run project checks
         shell: pwsh
+        env:
+          FASTNOTE_BUILD_ID: ${{ github.run_id }}.${{ github.run_attempt }}
         run: ./scripts/test.ps1

@@ -7,6 +7,7 @@ mod notes;
 mod routing;
 mod startup;
 mod tasks;
+mod update_version;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let options = startup::Startup::parse(std::env::args().skip(1))?;
