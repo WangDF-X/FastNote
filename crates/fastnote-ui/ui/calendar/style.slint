@@ -1,14 +1,15 @@
 import { ShellPalette } from "../palette.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
+import { ShellDensity } from "../density.slint";
 
 /// D-CAL-UI-01：日历仅定义几何尺寸，颜色和字体继续使用共享任务设计系统。
 export global CalendarStyle {
-    out property <length> cell-min-height: 144px;
-    out property <length> cell-padding: 6px;
-    out property <length> cell-spacing: 3px;
-    out property <length> day-header-height: 26px;
-    out property <length> preview-height: 24px;
-    out property <length> more-height: 18px;
+    out property <length> cell-min-height: ShellDensity.compact ? 120px : 144px;
+    out property <length> cell-padding: ShellDensity.compact ? 4px : 6px;
+    out property <length> cell-spacing: ShellDensity.compact ? 2px : 3px;
+    out property <length> day-header-height: ShellDensity.compact ? 24px : 26px;
+    out property <length> preview-height: ShellDensity.compact ? 20px : 24px;
+    out property <length> more-height: ShellDensity.compact ? 16px : 18px;
     out property <length> grid-gap: 4px;
 
     public pure function status-color(status: int, overdue: bool) -> color {

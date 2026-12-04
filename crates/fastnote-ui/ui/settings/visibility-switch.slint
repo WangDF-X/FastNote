@@ -1,6 +1,8 @@
 import { ShellPalette } from "../palette.slint";
 import { ShellFocus } from "../shell-focus.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
+import { ShellDensity } from "../density.slint";
+import { HelpTip } from "help.slint";
 
 /// SET-03：受控开关，成功保存后的父级快照决定 checked，不自改确认值。
 export component VisibilitySwitch inherits Rectangle {
@@ -10,7 +12,7 @@ export component VisibilitySwitch inherits Rectangle {
     in property <bool> checked;
     in property <bool> enabled: true;
     callback toggled(bool);
-    height: 56px;
+    height: ShellDensity.control-height + 8px;
     border-radius: TaskStyle.control-radius;
     background: mouse.pressed ? ShellPalette.subtle : mouse.has-hover ? ShellPalette.hover : transparent;
     animate background { duration: 120ms; }
@@ -20,7 +22,7 @@ export component VisibilitySwitch inherits Rectangle {
     accessible-checkable: true;
     accessible-enabled: root.enabled;
     accessible-checked: root.checked;
-    accessible-label: root.label + (root.checked ? "，显示" : "，隐藏");
+    accessible-label: root.label + (root.checked ? "，显示" : "，隐藏") + (root.description != "" ? "，说明：" + root.description : "");
     accessible-action-default => { root.activate(); }
     private property <bool> focused: keyboard.has-focus;
     private property <int> focus-tick: ShellFocus.restore-tick;
@@ -35,18 +37,14 @@ export component VisibilitySwitch inherits Rectangle {
             root.toggled(!root.checked);
         }
     }
-    Text {
-        x: 12px; y: 8px; width: parent.width - 88px; height: 20px;
+    label-text := Text {
+        x: 12px; y: (parent.height - 20px) / 2;
+        width: max(0px, min(self.preferred-width, root.width - (root.description != "" ? 116px : 88px))); height: 20px;
         text: root.label; font-size: TaskStyle.body; font-family: TaskStyle.font-family;
-        color: ShellPalette.text-primary; vertical-alignment: center;
-    }
-    Text {
-        x: 12px; y: 30px; width: parent.width - 88px; height: 16px;
-        text: root.description; font-size: TaskStyle.caption; font-family: TaskStyle.font-family;
-        color: ShellPalette.text-secondary; overflow: elide;
+        color: ShellPalette.text-primary; vertical-alignment: center; overflow: elide;
     }
     Rectangle {
-        x: parent.width - 56px; y: 16px; width: 44px; height: 24px;
+        x: parent.width - 56px; y: (parent.height - self.height) / 2; width: 44px; height: 24px;
         border-radius: 12px; border-width: root.checked ? 0px : 1px;
         border-color: ShellPalette.border-strong;
         background: root.checked ? ShellPalette.accent : ShellPalette.subtle;
@@ -63,6 +61,7 @@ export component VisibilitySwitch inherits Rectangle {
         width: parent.width; height: parent.height;
         enabled: root.enabled;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (!event.modifiers.control && !event.modifiers.alt && (event.text == Key.Return || event.text == " ")) {
                 root.activate(); return accept;
             }
@@ -72,5 +71,10 @@ export component VisibilitySwitch inherits Rectangle {
             enabled: root.enabled; mouse-cursor: pointer;
             clicked => { root.activate(); }
         }
+    }
+    // 提示图标最后绘制并独立命中，点击不能穿透到整行的开关操作。
+    if root.description != "": HelpTip {
+        x: label-text.x + label-text.width + 4px; y: (parent.height - self.height) / 2;
+        label: root.label; text: root.description; available-width: max(0px, root.width - 24px);
     }
 }

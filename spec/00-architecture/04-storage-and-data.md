@@ -1,6 +1,6 @@
 ﻿# ARCH-04 数据存储与配置项
 
-> 文档编号：ARCH-04 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-22
+> 文档编号：ARCH-04 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-24
 > 上游：[ARCH-01](01-tech-and-runtime.md)、[ARCH-03](03-domain-model.md) ｜ 下游：[09-data-management](../09-data-management/)、[08-settings](../08-settings/)
 
 > **主题扩展门禁（2026-11-22）：** [THEME-01](../12-themes/theme_system_spec.md) v1.1 仍为 Draft。用户已确认设计方向并授权文档对齐，下面新增的主题风格键/恢复规则只是待最终确认的规格增补；不得仅凭本文的 In Progress 状态开始七主题正式代码。已有配置键和功能状态不变，本次不修改数据库、schema 或实现。
@@ -122,7 +122,8 @@ CREATE TABLE app_meta (
     value TEXT NOT NULL
 );
 -- 预置：app_id = "fastnote"，created_at，first_run_at，app_version，
---       data_revision，managed_backup_revision，managed_backup_at，managed_backup_kind
+--       data_revision，managed_backup_revision，managed_backup_at，managed_backup_kind，
+--       managed_routine_day，managed_backup_notice_day
 
 CREATE TABLE schema_migrations (
     version     INTEGER PRIMARY KEY,
@@ -135,6 +136,8 @@ CREATE TABLE schema_migrations (
 
 - `data_revision` 是从 0 开始的单调整数，每个成功提交的业务或设置写事务在同一事务内加一；备份元数据自身的更新不递增。常规自动备份据此判断是否存在新提交，不依赖文件大小或修改时间。
 - `managed_backup_revision/at/kind` 只在应用管理槽位成功校验并替换后更新；创建失败不得推进标记。恢复后的数据库需重写为当前 `pre_restore` 槽位信息。
+- `managed_routine_day` 记录最近一次成功常规备份的设备本地自然日；安全备份不清除它。`managed_backup_notice_day` 记录已主动提示自动备份失败的本地日期（写入本身失败时以本进程内日期兜底）。两者是备份运行状态，不是用户配置，不递增 `data_revision`，不新增表或 Schema 版本。
+- 恢复临时库继承当前设备这两个运行状态，`data_revision` 至少提升到恢复前修订加一，再登记当前 `pre_restore` 槽位信息；不能因恢复了低修订的旧库而连续漏掉后续已提交写入。
 
 ### 4.2 计划
 
@@ -455,12 +458,14 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 | `hotkeys.enabled` | bool | `true` | — | ENTRY | 全局快捷键总开关。 |
 | `hotkeys.show_app` | hotkey | `Ctrl+Alt+Space` | 合法组合 | ENTRY | 唤起/聚焦主界面。 |
 | `hotkeys.new_task` | hotkey | `Ctrl+Alt+N` | 合法组合 | ENTRY | 打开主界面并聚焦快速添加。 |
-| `hotkeys.new_note` | hotkey | `Ctrl+Alt+M` | 合法组合 | ENTRY | 打开小记快速捕获窗口。 |
+| `hotkeys.new_note` | hotkey | `Ctrl+Alt+Q` | 合法组合 | ENTRY | 打开小记快速捕获窗口；合法旧绑定不自动改写。 |
+| `hotkeys.new_journal` | hotkey | `Ctrl+Alt+J` | 合法组合 | ENTRY | 唤起主窗并打开触发时本地今日日记编辑器；已有内容继续编辑。 |
 
 - 存储格式：修饰键固定顺序 `Ctrl`→`Alt`→`Shift`→`Super`，其后为主键；必须至少包含 `Ctrl`、`Alt` 或 `Super` 之一，`Shift` 不能作为唯一修饰键。键名使用 `Space`、`A`–`Z`、`0`–`9`、`F1`–`F12`。
 - macOS 显示为 `⌃⌥Space` 等；内部仍存同一字符串。
-- 空字符串表示单项未设置。`hotkeys.enabled=false` 只注销全局注册并保留三项绑定；重新开启时逐项注册，允许部分成功并记录每项实际状态。
-- 全局快捷键仅有表中三项，v1 不新增页面导航、主题或其它系统级热键。
+- 空字符串表示单项未设置。`hotkeys.enabled=false` 只注销全局注册并保留四项绑定；重新开启时逐项注册，允许部分成功并记录每项实际状态。
+- 全局快捷键仅有表中四项，2026-11-22 用户明确增加新建日记；不新增普通页面导航、主题或其它系统级热键。
+- 只扩展现有 `app_settings` 键注册表，不新增表/schema版本。旧库缺失日记键时使用新默认但不补写原行；已有小记 Ctrl+Alt+M、自定义或空绑定不自动覆盖。编辑/确认恢复默认才写最新值，所有四项仍在同一设置事务中校验和提交。
 
 ### 7.2a 应用内快捷键
 
@@ -479,7 +484,7 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 
 - `Primary` 存为平台无关修饰键，Windows/Linux 映射为 `Ctrl`，macOS 映射为 `Command`。存储顺序固定为 `Primary`→`Alt`→`Shift`→主键；主键允许 `A`–`Z`、`0`–`9`、`F1`–`F12`、`Space`、`Comma`、`Slash`。
 - 空字符串表示该命令未绑定。`Primary+C/X/V/A/Z/Y`、`Primary+Shift+Z` 等标准文本编辑组合不可绑定；`Tab/Enter/Primary+Enter/Esc/Space/Delete/Backspace/方向键` 等组件交互不属于配置键。
-- 十项应用内命令之间不得重复；按当前平台展开 `Primary` 后，也不得与三项全局快捷键重复。缺失键使用默认值，空字符串是有效的「未绑定」；格式非法时尝试该项默认值。启动读到重复或默认值仍冲突时，所有参与该冲突的命令均视为未绑定并记 warn，不按先后顺序覆盖，也不改写数据库或未知设置键。
+- 十项应用内命令之间不得重复；按当前平台展开 `Primary` 后，也不得与四项全局快捷键重复。缺失键使用默认值，空字符串是有效的「未绑定」；格式非法时尝试该项默认值。启动读到重复或默认值仍冲突时，所有参与该冲突的命令均视为未绑定并记 warn，不按先后顺序覆盖，也不改写数据库或未知设置键。
 
 ### 7.3 外观
 
@@ -489,7 +494,7 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 | `appearance.theme_id`（THEME-01 Draft 增补） | enum | `classic_blue` | `mint` / `navy` / `amber` / `coral` / `violet` / `graphite` / `classic_blue` | THEME | 七套内置主题风格（core `ThemeId`）；与明暗独立，只在主题规格确认并实施后接入。 |
 | `appearance.density` | enum | `comfortable` | `comfortable` / `compact` | SHELL | 全局信息密度；只调整行高、组件内间距和正文字号。 |
 | `appearance.ball_size` | int | `48` | 48–96（px），步长4 | ENTRY | 悬浮球直径；设置页示意预览，松开滑块后保存。 |
-| `appearance.ball_opacity` | int | `90` | 30–100（%），步长5 | ENTRY | 悬浮球闲置不透明度；交互时 100%，闲置 3s 后生效。 |
+| `appearance.ball_opacity` | int | `90` | 30–100（%），步长5 | ENTRY | 悬浮球闲置不透明度；交互立即 100%，闲置满 3s 后用 600ms 缓降至确认值；时长不新增存储键。 |
 | `appearance.ball_position` | json | 空 | `{x,y,monitor}` | ENTRY | 上次位置；恢复时按可见屏幕校正。 |
 | `appearance.week_starts_on` | enum | `monday` | `monday` / `sunday` | CAL | 日历周起始日。 |
 

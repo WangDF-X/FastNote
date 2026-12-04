@@ -1,10 +1,14 @@
 //! Windows 驻留闭环；UI 线程拥有窗口/句柄，DB worker 拥有设置与任务的唯一 SQLite 写连接。
 
+mod about;
+mod about_update;
 mod actions;
 mod ball;
 mod board;
 mod calendar;
+mod capture;
 mod close;
+mod data;
 mod effects;
 mod gesture;
 mod journal;
@@ -14,6 +18,7 @@ mod notes;
 mod presentation;
 mod resources;
 mod runtime;
+mod settings;
 mod task_preferences;
 mod tasks;
 mod theme;
@@ -48,11 +53,14 @@ fn configure_window_attributes(attributes: WindowAttributes) -> WindowAttributes
         "FastNote" => attributes
             .with_undecorated_shadow(true)
             .with_corner_preference(CornerPreference::Round),
+        "FastNote - 快速捕获" => attributes
+            .with_window_level(WindowLevel::AlwaysOnTop)
+            .with_drag_and_drop(false),
         _ => attributes,
     }
 }
 
-pub(crate) fn run(hidden: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn run(options: crate::startup::Startup) -> Result<(), Box<dyn std::error::Error>> {
     let started = std::time::Instant::now();
     // Slint 1.18/winit 在 Windows 默认 hide 只设不可见，仍保留原生与图形上下文。
     // 使用已有后端开关，让所有实际 hide 先 suspend/drop 昂贵图形资源；托盘任务栏
@@ -63,7 +71,7 @@ pub(crate) fn run(hidden: bool) -> Result<(), Box<dyn std::error::Error>> {
         .renderer_name("femtovg".to_owned())
         .with_winit_window_attributes_hook(configure_window_attributes)
         .select()?;
-    let runtime = Runtime::new(hidden, started)?;
+    let runtime = Runtime::new(options, started)?;
     let result = slint::run_event_loop_until_quit();
     // 事件循环异常返回时也要清理入口、注销热键、停止并 join 设置线程。
     runtime.cleanup();

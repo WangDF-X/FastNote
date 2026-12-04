@@ -256,9 +256,10 @@ fn test_startup_replies_and_presentation_use_effects_without_creating_windows() 
         "lifecycle.rs"
     );
     assert!(
-        lifecycle.contains("self.set_hotkey_status(status);"),
+        lifecycle.contains("self.set_hotkey_status(status.label().to_owned());"),
         "lifecycle.rs"
     );
+    assert!(lifecycle.contains(".initialize(&self.settings.borrow());"));
     assert!(
         lifecycle.contains("self.pending_effects.borrow_mut().clear();"),
         "lifecycle.rs"

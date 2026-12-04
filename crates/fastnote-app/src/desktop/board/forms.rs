@@ -1,6 +1,7 @@
 use fastnote_core::TaskId;
 use fastnote_store::board::BoardCommand;
 use fastnote_ui::ToastKind;
+use slint::ComponentHandle;
 
 use super::super::runtime::Runtime;
 
@@ -9,6 +10,7 @@ impl Runtime {
         let state = self.board.borrow();
         let _ = self.with_ui(|ui| {
             let w = ui.shell.component();
+            w.set_board_form_origin(w.global::<fastnote_ui::ShellFocus>().get_anchor());
             w.set_board_form_title("".into());
             w.set_board_form_description("".into());
             w.set_board_form_start("".into());

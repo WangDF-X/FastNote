@@ -58,6 +58,7 @@ pub fn install_event_handlers(sender: Sender<NativeEvent>, wake: Arc<dyn Fn() + 
 pub struct WindowsTray {
     icon: TrayIcon,
     actions: HashMap<String, EntryAction>,
+    shortcut_items: Vec<(&'static str, MenuItem)>,
 }
 
 impl WindowsTray {
@@ -65,10 +66,12 @@ impl WindowsTray {
     pub fn new() -> Result<Self, PlatformError> {
         let menu = Menu::new();
         let mut actions = HashMap::new();
-        let mut append = |label: &str, action| -> Result<(), PlatformError> {
+        let mut shortcut_items = Vec::new();
+        let mut append = |label: &'static str, action| -> Result<(), PlatformError> {
             let item = MenuItem::new(label, true, None);
             menu.append(&item)?;
             actions.insert(item.id().0.clone(), action);
+            shortcut_items.push((label, item));
             Ok(())
         };
         append("打开主界面", EntryAction::Show)?;
@@ -87,7 +90,11 @@ impl WindowsTray {
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
             .build()?;
-        Ok(Self { icon, actions })
+        Ok(Self {
+            icon,
+            actions,
+            shortcut_items,
+        })
     }
 
     /// 是否为当前托盘的点击。
@@ -104,6 +111,21 @@ impl WindowsTray {
     pub fn set_visible(&self, visible: bool) -> Result<(), PlatformError> {
         self.icon.set_visible(visible)?;
         Ok(())
+    }
+
+    /// 更新菜单右侧的已确认组合文本，不创建系统级快捷键或改变菜单动作。
+    pub fn set_shortcut_hints(&self, hints: &[(&str, &str)]) {
+        for (label, item) in &self.shortcut_items {
+            let hint = hints
+                .iter()
+                .find(|(name, _)| name == label)
+                .map_or("", |(_, value)| *value);
+            item.set_text(if hint.is_empty() {
+                (*label).to_owned()
+            } else {
+                format!("{label}\t{hint}")
+            });
+        }
     }
 }
 

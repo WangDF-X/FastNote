@@ -4,13 +4,16 @@
 fn test_task_preferences_entry_uses_the_existing_settings_route_and_live_page() {
     let workspace = include_str!("../../ui/settings/workspace.slint");
     assert!(workspace.contains("key: \"task-preferences\", label: \"任务偏好\""));
-    assert!(workspace.contains("selected: root.section == page.key;"));
+    assert!(workspace.contains(
+        "selected: root.section == page.key || (page.key == \"data\" && root.data-section);"
+    ));
     let main = include_str!("../../ui/app-window.slint");
     assert!(main.contains("if root.current_page == \"设置\": SettingsWorkspace {"));
-    assert!(main.contains("root.route_action(\"navigate:设置?section=\" + section)"));
+    assert!(main.contains("\"navigate:设置?section=\" + section"));
     assert!(main.contains("if root.settings-section == \"task-preferences\": TaskPreferences {"));
-    assert!(main.contains("root.task-preferences-enabled && !root.dialog-visible"));
-    assert!(main.contains("root.settings-section != \"task-preferences\": PagePlaceholder"));
+    assert!(main.contains("enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible && !root.shortcut-dialog-open;"));
+    assert!(main.contains("if root.settings-section == \"about\": AboutPage {"));
+    assert!(main.contains("if root.settings-section == \"import-export\": TransferPage {"));
     assert!(include_str!("view.rs")
         .contains("window.set_settings_section(self.settings_section.clone().into());"));
 }
@@ -19,26 +22,31 @@ fn test_task_preferences_entry_uses_the_existing_settings_route_and_live_page() 
 fn test_three_sort_choices_and_two_visibility_controls_are_confirmed_value_bindings() {
     let panel = include_str!("../../ui/settings/task-preferences.slint");
     assert!(panel.contains("model: [\"优先级\", \"到期时间\", \"最近创建\"];"));
-    assert!(panel.contains("current-index: root.sort-index;"));
+    assert!(panel.contains("current-index: root.view.sort.number;"));
     assert!(panel.contains("[\"priority\", \"due_date\", \"created_desc\"][index]"));
-    assert_eq!(panel.matches("VisibilitySwitch {").count(), 2);
+    assert_eq!(panel.matches("VisibilitySwitch {").count(), 3);
     for group in ["unscheduled", "completed"] {
-        assert!(panel.contains(&format!("checked: root.show-{group};")));
+        assert!(panel.contains(&format!("checked: root.view.{group}.checked;")));
         assert!(panel.contains(&format!("settings:tasks:{group}:")));
+        assert!(panel.contains(&format!(
+            "enabled: root.enabled && !root.view.{group}.busy;"
+        )));
+        assert!(panel.contains(&format!("text: root.view.{group}.error;")));
     }
-    assert_eq!(
-        panel
-            .matches("enabled: root.enabled && !root.busy;")
-            .count(),
-        3
-    );
+    assert!(panel.contains(
+        "checked: root.view.later.checked; enabled: root.enabled && !root.view.later.busy;"
+    ));
+    assert!(panel.contains("enabled: root.enabled && !root.view.sort.busy;"));
     assert!(!panel.contains("current-index <=>") && !panel.contains("checked <=>"));
-    assert!(panel.contains("text: root.error-message;"));
-    assert!(panel.contains("root.busy ? \"正在保存…\""));
+    assert!(panel.contains("error: root.view.sort.error; busy: root.view.sort.busy;"));
+    let card = include_str!("../../ui/settings/card.slint");
+    assert!(card.contains("text: root.error;"));
+    assert!(card.contains("if root.busy: Text { text: \"正在保存…\""));
     assert!(!panel.contains("label: \"保存\""));
-    // 两行、分隔线及上下内边距。
-    assert!(panel.contains("height: 130px;"));
-    assert_eq!(2 * 56 + 1 + 2 * 8, 129);
+    // 两个独立显示开关与稍后默认折叠分离，卡片按实际内容增长。
+    assert!(panel.contains("Rectangle { height: 1px; background: ShellPalette.border; }"));
+    assert!(card.contains("preferred-height: body.preferred-height;"));
+    assert!(card.contains("padding: SettingsStyle.card-inset;"));
 }
 
 #[test]

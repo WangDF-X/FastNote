@@ -3,79 +3,84 @@ import { TaskSelect } from "../tasks/task-select.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
 import { ShellPalette } from "../palette.slint";
 import { VisibilitySwitch } from "visibility-switch.slint";
+import { SettingCard } from "card.slint";
+import { SettingsView } from "types.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingsHeading } from "help.slint";
+import { SettingsStyle } from "style.slint";
 
 /// SET-03：只展示已提交偏好；同一动作入口负责保存、失败反馈及今日重查。
 export component TaskPreferences inherits Rectangle {
-    in property <int> sort-index;
-    in property <bool> show-unscheduled;
-    in property <bool> show-completed;
+    in property <SettingsView> view;
+    in-out property <length> scroll-y;
     in property <bool> enabled: true;
-    in property <bool> busy: false;
-    in property <string> error-message;
     callback action(string);
     background: transparent;
     scroll := ScrollView {
+        content-y <=> root.scroll-y;
         horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
         content-width: self.visible-width;
         content-height: max(self.visible-height, body.preferred-height);
         body := VerticalLayout {
+            alignment: start;
             width: scroll.visible-width;
-            padding: 24px; spacing: 16px;
-            Text { text: "任务偏好"; font-size: TaskStyle.heading; font-family: TaskStyle.font-family; font-weight: 600; color: ShellPalette.text-primary; }
-            if root.error-message != "": Text {
-                text: root.error-message; wrap: word-wrap;
-                font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.danger;
-            }
-            Rectangle {
-                height: 100px;
-                border-radius: TaskStyle.card-radius;
-                border-width: 1px; border-color: ShellPalette.border;
-                background: ShellPalette.surface;
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
+            SettingsHeading { title: "任务偏好"; text-size: 18px; text-family: TaskStyle.font-family; }
+            SettingCard {
+                title: "当前关注排序";
+                help: "只调整当前关注的排序，逾期始终置顶；稍后和其它区域保持固定排序。";
+                error: root.view.sort.error; busy: root.view.sort.busy;
                 HorizontalLayout {
-                    padding: 16px; spacing: 16px; cross-axis-alignment: center;
-                    VerticalLayout {
-                        horizontal-stretch: 1; spacing: 8px;
-                        Text { text: "今日排序"; font-size: TaskStyle.body; font-family: TaskStyle.font-family; color: ShellPalette.text-primary; }
-                        Text { text: "调整当前关注的排序，逾期任务始终优先。"; wrap: word-wrap; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary; }
-                    }
+                    spacing: 16px; cross-axis-alignment: center;
                     TaskSelect {
                         min-width: 144px; max-width: 144px;
                         model: ["优先级", "到期时间", "最近创建"];
-                        current-index: root.sort-index;
+                        current-index: root.view.sort.number;
                         label: "今日任务默认排序"; focus-key: "settings:tasks:sort";
-                        enabled: root.enabled && !root.busy;
+                        enabled: root.enabled && !root.view.sort.busy;
                         selected(index) => {
                             root.action("settings:tasks:sort:" + ["priority", "due_date", "created_desc"][index]);
                         }
                     }
+                    Rectangle { horizontal-stretch: 1; }
                 }
             }
-            Text { text: "显示分组"; font-size: TaskStyle.body; font-family: TaskStyle.font-family; color: ShellPalette.text-primary; }
-            Rectangle {
-                height: 130px;
-                border-radius: TaskStyle.card-radius;
-                border-width: 1px; border-color: ShellPalette.border;
-                background: ShellPalette.surface;
-                VerticalLayout {
-                    padding: 8px; spacing: 0px;
+            SettingCard {
+                title: "显示分组"; help: "当前关注和稍后固定显示。隐藏只影响显示，不删除任务，也不改变分组规则。";
                     VisibilitySwitch {
                         label: "待安排"; description: "未开始且未设置日期的任务";
-                        checked: root.show-unscheduled; enabled: root.enabled && !root.busy;
+                        checked: root.view.unscheduled.checked; enabled: root.enabled && !root.view.unscheduled.busy;
                         focus-key: "settings:tasks:unscheduled";
                         toggled(shown) => { root.action("settings:tasks:unscheduled:" + (shown ? "true" : "false")); }
                     }
+                    if root.view.unscheduled.error != "": Text { text: root.view.unscheduled.error; wrap: word-wrap; font-size: TaskStyle.caption; color: ShellPalette.danger; }
                     Rectangle { height: 1px; background: ShellPalette.border; }
                     VisibilitySwitch {
                         label: "今日完成"; description: "本地今天完成的任务";
-                        checked: root.show-completed; enabled: root.enabled && !root.busy;
+                        checked: root.view.completed.checked; enabled: root.enabled && !root.view.completed.busy;
                         focus-key: "settings:tasks:completed";
                         toggled(shown) => { root.action("settings:tasks:completed:" + (shown ? "true" : "false")); }
                     }
+                    if root.view.completed.error != "": Text { text: root.view.completed.error; wrap: word-wrap; font-size: TaskStyle.caption; color: ShellPalette.danger; }
+            }
+            SettingCard {
+                title: "稍后默认折叠"; error: root.view.later.error; busy: root.view.later.busy;
+                VisibilitySwitch {
+                    label: "默认折叠稍后"; description: "下次进入今日页时应用一次，不重置分页或其它分组。";
+                    checked: root.view.later.checked; enabled: root.enabled && !root.view.later.busy;
+                    focus-key: "settings:tasks:later";
+                    toggled(value) => { root.action("settings:tasks:later-collapsed:" + (value ? "true" : "false")); }
                 }
             }
-            Text { text: "隐藏只影响显示，不删除任务，也不改变分组规则。"; wrap: word-wrap; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary; }
-            Text { text: root.busy ? "正在保存…" : ""; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary; }
-            Rectangle { vertical-stretch: 1; }
+            SettingCard {
+                title: "恢复任务偏好默认"; help: "恢复优先级排序、两个显示开关与稍后默认折叠，不修改任务状态或其它页面会话。";
+                error: root.view.task-defaults.error; busy: root.view.task-defaults.busy;
+                HorizontalLayout {
+                    ActionButton { label: "恢复任务偏好默认"; enabled: root.enabled && !root.view.task-defaults.busy; focus-key: "settings:defaults:tasks"; activated => { root.action("settings:defaults:tasks"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
         }
     }
 }

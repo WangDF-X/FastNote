@@ -215,6 +215,7 @@ impl SqliteSettings {
                     .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
                 crate::database::check_write_version(&tx).map_err(TaskStoreError::from)?;
                 tx.execute("INSERT INTO app_settings(key,value,updated_at) VALUES(?1,?2,?3) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at", params![format!("spike.board.expanded.{id}"), if expanded { "true" } else { "false" }, now.to_rfc3339()])?;
+                crate::revision::bump(&tx).map_err(TaskStoreError::from)?;
                 tx.commit()?;
             }
             command => {

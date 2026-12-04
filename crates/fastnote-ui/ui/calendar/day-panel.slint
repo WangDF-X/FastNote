@@ -1,17 +1,26 @@
 import { ScrollView } from "std-widgets.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { TaskField } from "../tasks/task-field.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
 import { CalendarSectionData } from "types.slint";
 import { CalendarTaskStrip } from "task-strip.slint";
 
 /// CAL-02 日程面板：分组决定顺序，单条任务的真实状态决定卡片颜色。
 export component CalendarDayPanel inherits Rectangle {
+    in-out property <length> scroll-y;
     in property <string> selected-label;
     in property <string> selected-context;
     in property <string> message;
     in property <[CalendarSectionData]> sections;
+    in-out property <string> quick-title;
+    in property <string> quick-error;
+    in property <string> new-shortcut;
+    in property <bool> create-busy;
     callback close();
+    callback created();
+    callback new-task();
 
     width: 320px;
     background: ShellPalette.surface;
@@ -20,7 +29,7 @@ export component CalendarDayPanel inherits Rectangle {
     border-radius: TaskStyle.card-radius;
 
     VerticalLayout {
-        padding: 16px;
+        padding: ShellDensity.card-inset;
         spacing: 12px;
         HorizontalLayout {
             height: 48px;
@@ -50,6 +59,7 @@ export component CalendarDayPanel inherits Rectangle {
         }
         Rectangle { height: 1px; background: ShellPalette.border; }
         scroll := ScrollView {
+            content-y <=> root.scroll-y;
             vertical-stretch: 1;
             min-height: 0px;
             content-width: self.visible-width;
@@ -69,8 +79,8 @@ export component CalendarDayPanel inherits Rectangle {
                             colorize: ShellPalette.text-secondary;
                             accessible-role: none;
                         }
-                        Text {
-                            text: root.message;
+        Text {
+            text: root.message;
                             color: ShellPalette.text-primary;
                             font-family: TaskStyle.font-family;
                             font-size: TaskStyle.body;
@@ -115,6 +125,18 @@ export component CalendarDayPanel inherits Rectangle {
                     }
                 }
             }
+        }
+        TaskField {
+            text <=> root.quick-title; label: "为选中日快速添加任务"; placeholder: "为这一天添加任务";
+            focus-key: "calendar:quick"; enabled: !root.create-busy; invalid: root.quick-error != "";
+            accepted => { root.created(); }
+            escaped => { if (root.quick-title != "") { root.quick-title = ""; } else { root.close(); } }
+        }
+        if root.quick-error != "": Text { text: root.quick-error; color: ShellPalette.danger; wrap: word-wrap; font-size: ShellDensity.caption; }
+        HorizontalLayout {
+            spacing: 8px;
+            ActionButton { label: "添加"; primary: true; enabled: !root.create-busy; activated => { root.created(); } }
+            ActionButton { label: "新建任务"; ghost: true; enabled: !root.create-busy; focus-key: "calendar:new"; shortcut-hint: root.new-shortcut; activated => { root.new-task(); } }
         }
     }
 }

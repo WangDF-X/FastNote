@@ -2,7 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{derive::calendar::WeekStart, TodayPreferences, TodaySort};
 
-use super::{BallPosition, WindowGeometry};
+use super::{BallPosition, DisplayDensity, ShortcutCommand, WindowGeometry};
+
+mod values;
 
 /// ARCH-04 §7.1：常驻入口形态，两者互斥。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -126,6 +128,20 @@ pub struct DesktopSettings {
     pub hotkeys_enabled: bool,
     /// 唤起组合，空字符串表示不注册。
     pub show_hotkey: String,
+    /// 全局新建任务组合，空字符串表示不注册。
+    pub new_task_hotkey: String,
+    /// 全局小记快速捕获组合，空字符串表示不注册。
+    pub new_note_hotkey: String,
+    /// 全局今日日记组合，空字符串表示不注册。
+    pub new_journal_hotkey: String,
+    /// 十项应用内绑定，顺序为 ShortcutCommand::NAVIGATION 后接 OPERATIONS。
+    pub shortcuts: [String; 10],
+    /// 舒适或紧凑显示密度。
+    pub density: DisplayDensity,
+    /// 悬浮球逻辑直径，48–96px，步长 4。
+    pub ball_size: u32,
+    /// 悬浮球闲置不透明度，30–100%，步长 5。
+    pub ball_opacity: u32,
     /// 主窗口还原矩形及最大化标记。
     pub geometry: Option<WindowGeometry>,
     /// 悬浮球工具窗口位置。
@@ -144,7 +160,18 @@ impl Default for DesktopSettings {
             week_start: WeekStart::default(),
             close_behavior: CloseBehavior::Entry,
             hotkeys_enabled: true,
-            show_hotkey: "Ctrl+Alt+Space".to_owned(),
+            show_hotkey: ShortcutCommand::ShowApp.default_binding().to_owned(),
+            new_task_hotkey: ShortcutCommand::NewTask.default_binding().to_owned(),
+            new_note_hotkey: ShortcutCommand::NewNote.default_binding().to_owned(),
+            new_journal_hotkey: ShortcutCommand::NewJournal.default_binding().to_owned(),
+            shortcuts: std::array::from_fn(|index| {
+                ShortcutCommand::ALL[index + ShortcutCommand::GLOBAL.len()]
+                    .default_binding()
+                    .to_owned()
+            }),
+            density: DisplayDensity::Comfortable,
+            ball_size: 48,
+            ball_opacity: 90,
             geometry: None,
             ball_position: None,
             first_run_done: false,
@@ -162,6 +189,16 @@ pub enum DesktopSetting {
     Theme(ThemeMode),
     /// 日历每周的起始日。
     WeekStart(WeekStart),
+    /// 舒适或紧凑密度。
+    Density(DisplayDensity),
+    /// 悬浮球尺寸。
+    BallSize(u32),
+    /// 悬浮球闲置不透明度。
+    BallOpacity(u32),
+    /// 全局快捷键总开关，不清除绑定。
+    HotkeysEnabled(bool),
+    /// 一个已登记命令的规范组合，空字符串表示清除。
+    Shortcut(ShortcutCommand, String),
     /// 主窗口关闭策略。
     CloseBehavior(CloseBehavior),
     /// 主窗口几何；None 清除旧值。
@@ -176,6 +213,8 @@ pub enum DesktopSetting {
     TodayShowUnscheduled(bool),
     /// 显示今日已完成分组。
     TodayShowCompleted(bool),
+    /// 下一次返回/加载今日页时应用的稍后默认折叠。
+    TodayLaterCollapsed(bool),
 }
 
 impl DesktopSetting {
@@ -185,6 +224,11 @@ impl DesktopSetting {
             Self::EntryMode(_) => "general.entry_mode",
             Self::Theme(_) => "appearance.theme",
             Self::WeekStart(_) => "appearance.week_starts_on",
+            Self::Density(_) => "appearance.density",
+            Self::BallSize(_) => "appearance.ball_size",
+            Self::BallOpacity(_) => "appearance.ball_opacity",
+            Self::HotkeysEnabled(_) => "hotkeys.enabled",
+            Self::Shortcut(command, _) => command.key(),
             Self::CloseBehavior(_) => "general.close_behavior",
             Self::MainGeometry(_) => "window.main_geometry",
             Self::BallPosition(_) => "appearance.ball_position",
@@ -192,28 +236,7 @@ impl DesktopSetting {
             Self::TodaySort(_) => "tasks.default_sort",
             Self::TodayShowUnscheduled(_) => "today.show_unscheduled",
             Self::TodayShowCompleted(_) => "today.show_completed",
-        }
-    }
-}
-
-impl DesktopSettings {
-    /// 在仓储提交成功后更新应用层的快照，失败时不调用。
-    pub fn apply(&mut self, change: &DesktopSetting) {
-        match change {
-            DesktopSetting::EntryMode(value) => self.entry_mode = *value,
-            DesktopSetting::Theme(value) => self.theme = *value,
-            DesktopSetting::WeekStart(value) => self.week_start = *value,
-            DesktopSetting::CloseBehavior(value) => self.close_behavior = *value,
-            DesktopSetting::MainGeometry(value) => self.geometry = *value,
-            DesktopSetting::BallPosition(value) => self.ball_position = value.clone(),
-            DesktopSetting::FirstRunDone(value) => self.first_run_done = *value,
-            DesktopSetting::TodaySort(value) => self.today_preferences.sort = *value,
-            DesktopSetting::TodayShowUnscheduled(value) => {
-                self.today_preferences.show_unscheduled = *value
-            }
-            DesktopSetting::TodayShowCompleted(value) => {
-                self.today_preferences.show_completed = *value
-            }
+            Self::TodayLaterCollapsed(_) => "today.later_collapsed",
         }
     }
 }

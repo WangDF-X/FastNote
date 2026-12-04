@@ -32,6 +32,7 @@ pub(super) fn delete_folder(connection: &mut Connection, id: &str) -> Result<u32
         CREATE TEMP TABLE note_undo_deliveries AS SELECT d.* FROM reminder_deliveries d JOIN temp.note_undo_reminders r ON r.id=d.reminder_id;")?;
     let count = tx.query_row("SELECT (SELECT count(*) FROM temp.note_undo_folders)+(SELECT count(*) FROM temp.note_undo)", [], |row| row.get(0))?;
     tx.execute("DELETE FROM note_folders WHERE id=?1", [id])?;
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(count)
 }
@@ -72,6 +73,7 @@ pub(super) fn delete(
         JOIN temp.note_undo_reminders r ON r.id=d.reminder_id;",
     )?;
     tx.execute("DELETE FROM notes WHERE ?1 IS NULL OR id=?1", [&key])?;
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(count)
 }
@@ -183,6 +185,7 @@ pub(super) fn restore(connection: &mut Connection) -> Result<u32, NoteStoreError
         INSERT INTO reminder_deliveries SELECT * FROM temp.note_undo_deliveries;",
     )?;
     tx.execute_batch(DROP_UNDO)?;
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(count + folder_count)
 }

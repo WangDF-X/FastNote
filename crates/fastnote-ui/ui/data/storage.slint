@@ -1,0 +1,61 @@
+import { ScrollView } from "std-widgets.slint";
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingCard } from "../settings/card.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { DataPathRow } from "path-row.slint";
+import { DataView } from "types.slint";
+import { SettingsHeading } from "../settings/help.slint";
+import { SettingsStyle } from "../settings/style.slint";
+import { StatisticTile } from "../settings/summary.slint";
+
+export component StoragePage inherits Rectangle {
+    in property <DataView> view;
+    in property <bool> enabled: true;
+    in-out property <length> scroll-y;
+    callback action(string);
+    background: transparent;
+    scroll := ScrollView {
+        content-y <=> root.scroll-y;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, body.preferred-height);
+        body := VerticalLayout {
+            alignment: start;
+            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                SettingsHeading { title: "存储位置"; text-size: 18px; }
+                ActionButton { label: root.view.loading ? "正在刷新…" : "刷新"; enabled: root.enabled && !root.view.loading; focus-key: "data:refresh"; activated => { root.action("data:refresh"); } }
+            }
+            if !root.view.ready: SettingCard { title: "读取存储信息"; description: root.view.load-error == "" ? "正在读取实际路径与数据库统计…" : "读取失败，请点击刷新重试。"; error: root.view.load-error; }
+            if root.view.ready: SettingCard {
+                title: "本机数据";
+                help: "主数据目录固定，不提供迁移或更改。所有正文、图片与设置均存储在此设备。";
+                DataPathRow { label: "数据目录"; value: root.view.directory; error: root.view.directory-error; open-folder: true; enabled: root.enabled; focus-key: "data:copy-directory"; copied => { root.action("data:copy-directory"); } opened => { root.action("data:open-directory"); } }
+                DataPathRow { label: "数据库文件"; value: root.view.database; error: root.view.database-error; enabled: root.enabled; focus-key: "data:copy-database"; copied => { root.action("data:copy-database"); } }
+            }
+            if root.view.ready: SettingCard {
+                title: "数据占用"; help: "物理大小包含 fastnote.db、WAL 和 SHM，各文件只统计一次。删除图片不会立即缩小数据库文件，空间会在后续写入中复用。";
+                HorizontalLayout {
+                    spacing: SettingsStyle.content-gap;
+                    StatisticTile { label: "数据库总大小"; value: root.view.database-size; tonal: true; icon: @image-url("../../../../ui/icons/folder.svg"); }
+                    StatisticTile { label: "图片"; value: root.view.image-size; icon: @image-url("../../../../ui/icons/journal.svg"); }
+                }
+                HorizontalLayout {
+                    spacing: SettingsStyle.content-gap;
+                    StatisticTile { label: "文本"; value: root.view.text-size; icon: @image-url("../../../../ui/icons/notes.svg"); }
+                    StatisticTile { label: "其他"; value: root.view.other-size; icon: @image-url("../../../../ui/icons/info.svg"); }
+                }
+                if root.view.database-level > 0: Text { text: root.view.database-level == 2 ? "数据库体积已达到 500 MB，建议创建备份、导出或清理图片。" : "数据库体积已达到 200 MB，建议定期备份并整理图片。"; wrap: word-wrap; font-size: ShellDensity.caption; color: root.view.database-level == 2 ? ShellPalette.danger : ShellPalette.warning; }
+            }
+            if root.view.ready: SettingCard {
+                title: "磁盘剩余空间";
+                StatisticTile { label: "数据所在分区可用"; value: root.view.available-size; tonal: root.view.disk-level == 0; icon: @image-url("../../../../ui/icons/folder.svg"); }
+                if root.view.disk-level > 0: Text { text: root.view.disk-level == 2 ? "剩余空间不超过 50 MB，修改可能无法保存，无法在此分区创建备份。" : "剩余空间不超过 200 MB，修改可能无法保存，请释放磁盘空间。"; wrap: word-wrap; font-size: ShellDensity.caption; color: root.view.disk-level == 2 ? ShellPalette.danger : ShellPalette.warning; }
+            }
+            if root.view.load-error != "" && root.view.ready: Text { text: root.view.load-error; wrap: word-wrap; color: ShellPalette.danger; }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}

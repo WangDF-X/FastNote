@@ -109,9 +109,11 @@ impl Runtime {
 
     /// 隐藏只失效、取消普通打开/刷新意图；必要保存/删除确认读仍由内核接收。
     pub(in crate::desktop) fn task_page_hidden(&self) {
+        self.journal_shortcut.set(Default::default());
         self.release_notes();
         self.release_journal();
         self.release_calendar();
+        self.release_data_page();
         self.pending_effects.borrow_mut().discard_page_effects();
         self.capture_task_resume();
         let mut epoch = self.ui_epoch.get();

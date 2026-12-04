@@ -43,10 +43,14 @@ pub(super) fn save(
                 "DELETE FROM journal_entries WHERE entry_date=?1",
                 [entry_date.to_string()],
             )?;
+            crate::revision::bump(&tx)?;
             tx.commit()?;
             return Ok(None);
         }
     }
+    let changed = current
+        .as_ref()
+        .is_none_or(|entry| entry.content != content);
     let entry = match current {
         Some(existing) => {
             let next = existing.with_content(content.to_owned(), now)?;
@@ -83,6 +87,9 @@ pub(super) fn save(
             entry
         }
     };
+    if changed {
+        crate::revision::bump(&tx)?;
+    }
     tx.commit()?;
     Ok(Some(entry))
 }
@@ -157,6 +164,7 @@ pub(super) fn add_attachment(
         "INSERT INTO journal_attachment_data(attachment_id,bytes,thumbnail) VALUES(?1,?2,?3)",
         params![stored.id, bytes, thumbnail],
     )?;
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok((entry, stored))
 }
@@ -204,6 +212,7 @@ pub(super) fn remove_attachment(
         }
     }
     let entry = read::entry(&tx, date)?;
+    crate::revision::bump(&tx)?;
     tx.commit()?;
     Ok(entry)
 }

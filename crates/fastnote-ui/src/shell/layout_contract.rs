@@ -86,7 +86,11 @@ fn test_route_focus_moves_to_non_tab_content_without_stealing_dialog_focus() {
         .unwrap()
         .1;
     let focus = focus.split_once("init =>").unwrap().0;
-    assert!(focus.contains("if (!root.dialog-visible)"));
+    assert!(focus.contains(
+        "if (!root.dialog-visible && !root.shortcut-dialog-open && !root.about-license-open)"
+    ));
+    assert!(focus.contains("root.desktop-state == 2 ? \"settings-retry\""));
+    assert!(focus.contains("root.desktop-state == 0 ? \"settings-back\""));
     assert!(focus.contains("ShellFocus.anchor = \"\";"));
     assert!(focus.contains("workspace.focus();"));
     assert!(!MAIN.contains("focus-route-header"));

@@ -9,8 +9,7 @@ use fastnote_core::{
     BallPosition, DesktopSetting, DesktopSettings, EntryMode, ResolvedGeometry, WindowGeometry,
 };
 use fastnote_platform::{
-    install_event_handlers, NativeEvent, NativeWindowHandle, WindowsHotkey, WindowsThemeMonitor,
-    WindowsTray,
+    install_event_handlers, NativeEvent, NativeWindowHandle, WindowsThemeMonitor, WindowsTray,
 };
 use fastnote_ui::{BallMenuWindow, FloatingBall, RetainedFeedback, ToastKind, ToastRequest};
 use slint::Timer;
@@ -33,9 +32,6 @@ use super::worker::{DbWorker, Reply};
 
 pub(super) enum Completion {
     Background,
-    Preference { previous: DesktopSetting },
-    Rollback,
-    TaskPreference { reveal_unscheduled: bool },
     Close { exit: bool },
 }
 
@@ -60,17 +56,25 @@ pub(super) struct Runtime {
     pub menu: BallMenuWindow,
     pub controller: RefCell<AppController<SystemClock>>,
     pub settings: RefCell<DesktopSettings>,
-    pub task_preferences_error: RefCell<Option<String>>,
+    pub settings_session: RefCell<super::settings::SettingsSession>,
+    /// SET-03：关于页更新区的演示状态与两个界面计时器。
+    pub about_update: RefCell<super::about_update::DemoUpdate>,
+    pub about_check_timer: Timer,
+    pub about_download_timer: Timer,
+    pub data: RefCell<super::data::DataSession>,
+    pub disk_space: Cell<Option<u64>>,
     pub theme: RefCell<ThemeState>,
     pub theme_monitor: RefCell<Option<WindowsThemeMonitor>>,
     pub worker: DbWorker,
     pub native: Receiver<NativeEvent>,
     pub tray: RefCell<Option<WindowsTray>>,
-    pub hotkey: RefCell<Option<WindowsHotkey>>,
+    pub hotkeys: RefCell<super::settings::hotkeys::GlobalHotkeys>,
     pub entry: Cell<Option<EntryMode>>,
     pub ready: Cell<bool>,
     pub initialized: Cell<bool>,
     pub hidden_start: bool,
+    pub restored_notice: Cell<bool>,
+    pub imported_notice: Cell<bool>,
     pub started: std::time::Instant,
     pub presentation: Cell<Presentation>,
     pub busy: Cell<bool>,
@@ -83,6 +87,7 @@ pub(super) struct Runtime {
     pub restore: Cell<Option<ResolvedGeometry>>,
     pub ball_position: RefCell<Option<BallPosition>>,
     pub geometry_timer: Timer,
+    pub ball_idle_timer: Timer,
     /// 已设置过大图标的 HWND；窗口重建后 HWND 变化，用于避免每次 Resized 重复设置。
     pub main_icon: Cell<isize>,
     pub main_caption: Cell<isize>,
@@ -96,6 +101,8 @@ pub(super) struct Runtime {
     pub pending: RefCell<HashMap<u64, PendingWrite>>,
     pub tasks: RefCell<TaskSession>,
     pub calendar: RefCell<super::calendar::CalendarSession>,
+    pub capture: RefCell<Option<super::capture::CaptureSession>>,
+    pub focus_task_when_today: Cell<bool>,
     /// 无会话导航及后续任务事件只失效，进入今日页时再查询。
     pub today_dirty: Cell<bool>,
     /// 当前详情在无会话时只记录失效，保存确认仍由内核处理。
@@ -109,18 +116,21 @@ pub(super) struct Runtime {
     pub note_syncing: Cell<bool>,
     pub note_save_timer: Timer,
     pub journal: RefCell<super::journal::JournalSession>,
+    pub journal_shortcut: Cell<super::journal::JournalShortcut>,
     pub journal_syncing: Cell<bool>,
     pub journal_save_timer: Timer,
 }
 
 impl Runtime {
     pub(super) fn new(
-        hidden: bool,
+        options: crate::startup::Startup,
         started: std::time::Instant,
     ) -> Result<Rc<Self>, Box<dyn std::error::Error>> {
+        let hidden = options.hidden;
+        let restored = options.restored;
         let controller = AppController::new(SystemClock);
         let wake = make_wakeup();
-        let worker = DbWorker::spawn(None, wake.clone())?;
+        let worker = DbWorker::spawn_desktop(wake.clone(), restored)?;
         let (native_tx, native_rx) = bounded(256);
         install_event_handlers(native_tx.clone(), wake.clone());
         let theme_monitor = WindowsThemeMonitor::new(native_tx, wake)
@@ -146,17 +156,24 @@ impl Runtime {
             menu: BallMenuWindow::new()?,
             controller: RefCell::new(controller),
             settings: RefCell::new(DesktopSettings::default()),
-            task_preferences_error: RefCell::new(None),
+            settings_session: RefCell::new(super::settings::SettingsSession::default()),
+            about_update: RefCell::new(super::about_update::DemoUpdate::default()),
+            about_check_timer: Timer::default(),
+            about_download_timer: Timer::default(),
+            data: RefCell::new(super::data::DataSession::after_startup(options.residuals)),
+            disk_space: Cell::new(None),
             theme: RefCell::new(ThemeState::default()),
             theme_monitor: RefCell::new(theme_monitor),
             worker,
             native: native_rx,
             tray: RefCell::new(None),
-            hotkey: RefCell::new(None),
+            hotkeys: RefCell::new(super::settings::hotkeys::GlobalHotkeys::default()),
             entry: Cell::new(None),
             ready: Cell::new(false),
             initialized: Cell::new(false),
             hidden_start: hidden,
+            restored_notice: Cell::new(restored),
+            imported_notice: Cell::new(options.imported),
             started,
             presentation: Cell::new(Presentation::Hidden),
             busy: Cell::new(false),
@@ -169,6 +186,7 @@ impl Runtime {
             restore: Cell::new(None),
             ball_position: RefCell::new(None),
             geometry_timer: Timer::default(),
+            ball_idle_timer: Timer::default(),
             main_icon: Cell::new(0),
             main_caption: Cell::new(0),
             main_frame: Cell::new(None),
@@ -181,6 +199,8 @@ impl Runtime {
             board: RefCell::new(super::board::BoardSession::default()),
             tasks: RefCell::new(TaskSession::new()),
             calendar: RefCell::new(super::calendar::CalendarSession::default()),
+            capture: RefCell::new(None),
+            focus_task_when_today: Cell::new(false),
             today_dirty: Cell::new(true),
             detail_dirty: Cell::new(true),
             task_day_timer: Timer::default(),
@@ -190,6 +210,7 @@ impl Runtime {
             note_syncing: Cell::new(false),
             note_save_timer: Timer::default(),
             journal: RefCell::new(super::journal::JournalSession::default()),
+            journal_shortcut: Cell::new(super::journal::JournalShortcut::default()),
             journal_syncing: Cell::new(false),
             journal_save_timer: Timer::default(),
         });
@@ -197,7 +218,8 @@ impl Runtime {
         runtime.connect_kernel();
         runtime.start_kernel_tasks();
         runtime.refresh_system_theme();
-        if !hidden {
+        // DATA-02 §6：恢复启动先重建提醒基线；Loaded 成功后才显示主窗及恢复提示。
+        if !hidden && !restored {
             runtime.ensure_ui()?;
         }
         tracing::info!(
@@ -216,16 +238,54 @@ impl Runtime {
     pub(super) fn wakeup(self: &Rc<Self>) {
         self.check_ui_lease();
         while let Some(reply) = self.worker.try_reply() {
+            let written = matches!(
+                &reply,
+                Reply::Saved { result: Ok(_), .. }
+                    | Reply::SettingsSaved { result: Ok(_), .. }
+                    | Reply::Executed { result: Ok(_), .. }
+                    | Reply::NoteExecuted { result: Ok(_), .. }
+                    | Reply::JournalExecuted { result: Ok(_), .. }
+                    | Reply::Board { result: Ok(_), .. }
+                    | Reply::Board {
+                        result: Err(fastnote_store::board::BoardError::Committed { .. }),
+                        ..
+                    }
+            );
+            if written {
+                self.invalidate_data();
+            }
             match reply {
+                Reply::DataRead { id, result } => self.data_snapshot_read(id, result),
+                Reply::DataStarted { id, kind, cancel } => self.data_started(id, kind, cancel),
+                Reply::DataProgress { id, progress } => self.data_progressed(id, progress),
+                Reply::DataDone {
+                    id,
+                    kind,
+                    result,
+                    notify,
+                    residuals,
+                } => self.data_finished(id, kind, result, notify, residuals),
+                Reply::DiskSpace(available) => self.apply_disk_warning(available),
+                Reply::DataCleanup(paths) => self.data_cleanup_failed(paths),
                 Reply::Board { id, result } => self.board_reply(id, result),
-                Reply::Loaded(result) => self.loaded(result),
+                Reply::Loaded(result) => self.loaded(result.map(|settings| *settings)),
+                Reply::DataRecovered { imported } => {
+                    self.restored_notice.set(true);
+                    self.imported_notice.set(imported);
+                }
                 Reply::Saved { id, result } => self.saved(id, result),
+                Reply::SettingsSaved { id, result } => self.setting_saved(id, result),
+                Reply::SettingSuperseded { id } => self.setting_superseded(id),
                 Reply::Executed { id, result } => self.task_executed(id, result),
                 Reply::Queried { id, result } => self.task_queried(id, result),
                 Reply::NoteExecuted { id, result } => self.note_executed(id, result),
                 Reply::NoteQueried { id, result } => self.note_queried(id, result),
                 Reply::JournalExecuted { id, result } => self.journal_executed(id, result),
                 Reply::JournalQueried { id, result } => self.journal_queried(id, result),
+            }
+            self.flush_data_discard();
+            if self.finished.get() {
+                break;
             }
         }
         while let Ok(event) = self.native.try_recv() {
@@ -241,8 +301,9 @@ impl Runtime {
     pub(super) fn set_busy(&self, value: bool) {
         self.busy.set(value);
         self.emit_ui(UiEffect::SetBusy(value));
-        self.sync_task_preferences();
+        self.sync_setting_view();
         self.sync_task_editor();
+        self.paint_data();
     }
 
     pub(super) fn sync_settings(&self) {
@@ -261,8 +322,8 @@ impl Runtime {
                 .component()
                 .set_week_start(self.settings.borrow().week_start.as_str().into());
         });
-        self.sync_theme();
-        self.sync_task_preferences();
+        self.sync_setting_preview();
+        self.sync_setting_view();
         self.sync_task_editor();
     }
 

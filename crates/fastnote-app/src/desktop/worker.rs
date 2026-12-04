@@ -1,27 +1,42 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant, SystemTime};
 
-use crossbeam_channel::{bounded, Receiver, RecvTimeoutError, Sender, TrySendError};
+use crossbeam_channel::{bounded, Receiver, Sender, TrySendError};
 use fastnote_core::{
-    Command as TaskCommand, CommandResult, DateTime, DesktopSetting, DesktopSettings,
-    JournalCommand, JournalCommandResult, NaiveDate, NoteCommand, NoteCommandResult, NoteUndoState,
-    Query, QueryResult, SettingsRepository, Utc,
+    Command as TaskCommand, CommandResult, DesktopSetting, DesktopSettings, JournalCommand,
+    JournalCommandResult, NaiveDate, NoteCommand, NoteCommandResult, Query, QueryResult,
 };
-use fastnote_store::{
-    JournalStoreError, NoteStoreError, SqliteSettings, StoreError, TaskStoreError,
-};
+use fastnote_store::{JournalStoreError, NoteStoreError, StoreError, TaskStoreError};
 
 use crate::journal::{JournalRead, JournalReadResult};
-use crate::logging::storage_error;
 use crate::notes::{NoteRead, NoteReadResult};
 
 mod board;
 #[cfg(test)]
 mod board_tests;
+mod data;
+mod dispatch;
+mod settings_queue;
+mod storage;
+
+use storage::{load_with_restore as load, next_command, save, timestamp};
 
 pub(super) enum Command {
+    DataRead {
+        id: u64,
+        backups: bool,
+    },
+    DataRun {
+        id: u64,
+        operation: super::data::DataOperation,
+        cancel: Receiver<()>,
+        canceler: Sender<()>,
+    },
+    DataDiscard {
+        preparation: u64,
+    },
+    Idle,
     Board {
         id: u64,
         command: fastnote_store::board::BoardCommand,
@@ -34,6 +49,11 @@ pub(super) enum Command {
         checkpoint: bool,
     },
     Reload,
+    SettingsSave {
+        id: u64,
+        changes: Vec<DesktopSetting>,
+        coalesce: bool,
+    },
     Execute {
         id: u64,
         command: TaskCommand,
@@ -68,11 +88,43 @@ pub(super) enum Command {
 }
 
 pub(super) enum Reply {
+    DataRead {
+        id: u64,
+        result: Result<Box<super::data::DataSnapshot>, fastnote_store::data::DataError>,
+    },
+    DataStarted {
+        id: u64,
+        kind: super::data::TaskKind,
+        cancel: Sender<()>,
+    },
+    DataProgress {
+        id: u64,
+        progress: fastnote_core::data::DataProgress,
+    },
+    DataDone {
+        id: u64,
+        kind: super::data::TaskKind,
+        result: Result<super::data::DataResult, fastnote_store::data::DataError>,
+        notify: bool,
+        residuals: Vec<PathBuf>,
+    },
+    DiskSpace(Option<u64>),
+    DataCleanup(Vec<PathBuf>),
+    DataRecovered {
+        imported: bool,
+    },
     Board {
         id: u64,
         result: Result<fastnote_store::board::BoardSnapshot, fastnote_store::board::BoardError>,
     },
-    Loaded(Result<DesktopSettings, StoreError>),
+    Loaded(Result<Box<DesktopSettings>, StoreError>),
+    SettingsSaved {
+        id: u64,
+        result: Result<(), StoreError>,
+    },
+    SettingSuperseded {
+        id: u64,
+    },
     Saved {
         id: u64,
         result: Result<(), StoreError>,
@@ -130,16 +182,33 @@ impl DbWorker {
             selected,
         })
     }
+    #[cfg(test)]
     pub(super) fn spawn(
         path: Option<PathBuf>,
         wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<Self, std::io::Error> {
+        Self::spawn_configured(path, wake, false, false)
+    }
+
+    pub(super) fn spawn_desktop(
+        wake: Arc<dyn Fn() + Send + Sync>,
+        restored: bool,
+    ) -> Result<Self, std::io::Error> {
+        Self::spawn_configured(None, wake, true, restored)
+    }
+
+    fn spawn_configured(
+        path: Option<PathBuf>,
+        wake: Arc<dyn Fn() + Send + Sync>,
+        routine: bool,
+        suppressed: bool,
     ) -> Result<Self, std::io::Error> {
         let (command_tx, command_rx) = bounded(256);
         let (reply_tx, reply_rx) = bounded(256);
         let thread = thread::Builder::new()
             .name("fastnote-db".to_owned())
             .spawn(move || {
-                work(path, command_rx, reply_tx, wake);
+                dispatch::work(path, command_rx, reply_tx, wake, routine, suppressed);
             })?;
         Ok(Self {
             commands: Some(command_tx),
@@ -163,6 +232,40 @@ impl DbWorker {
 
     pub(super) fn reload(&self) -> Result<(), SendError> {
         self.send(Command::Reload)
+    }
+
+    pub(super) fn data_read(&self, id: u64, backups: bool) -> Result<(), SendError> {
+        self.send(Command::DataRead { id, backups })
+    }
+    pub(super) fn data_run(
+        &self,
+        id: u64,
+        operation: super::data::DataOperation,
+        cancel: Receiver<()>,
+        canceler: Sender<()>,
+    ) -> Result<(), SendError> {
+        self.send(Command::DataRun {
+            id,
+            operation,
+            cancel,
+            canceler,
+        })
+    }
+    pub(super) fn data_discard(&self, preparation: u64) -> Result<(), SendError> {
+        self.send(Command::DataDiscard { preparation })
+    }
+
+    pub(super) fn save_setting(
+        &self,
+        id: u64,
+        changes: Vec<DesktopSetting>,
+        coalesce: bool,
+    ) -> Result<(), SendError> {
+        self.send(Command::SettingsSave {
+            id,
+            changes,
+            coalesce,
+        })
     }
 
     pub(super) fn execute(
@@ -247,261 +350,12 @@ impl Drop for DbWorker {
     }
 }
 
-fn timestamp() -> DateTime<Utc> {
-    SystemTime::now().into()
-}
-
-fn open(path: &mut Option<PathBuf>) -> Result<SqliteSettings, StoreError> {
-    let resolved = match path {
-        Some(path) => path.clone(),
-        None => std::env::var_os("LOCALAPPDATA")
-            .filter(|value| !value.is_empty())
-            .map(|base| PathBuf::from(base).join("FastNote").join("fastnote.db"))
-            .ok_or_else(|| {
-                StoreError::from(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "LOCALAPPDATA unavailable",
-                ))
-            })
-            .inspect_err(|error| storage_error(None, "resolve_database_path", error))?,
-    };
-    let result = SqliteSettings::open(&resolved, timestamp())
-        .inspect_err(|error| storage_error(Some(&resolved), "open_database", error));
-    // 后续保存/重试使用同一有效路径，错误终端输出不能丢失路径上下文。
-    *path = Some(resolved);
-    result
-}
-
-fn load(
-    path: &mut Option<PathBuf>,
-) -> (Option<SqliteSettings>, Result<DesktopSettings, StoreError>) {
-    match open(path) {
-        Ok(store) => match store
-            .load_desktop()
-            .inspect_err(|error| storage_error(path.as_deref(), "load_settings", error))
-        {
-            Ok(settings) => (Some(store), Ok(settings)),
-            Err(error) => (None, Err(error)),
-        },
-        Err(error) => (None, Err(error)),
-    }
-}
-
-fn save(
-    store: &mut Option<SqliteSettings>,
-    path: Option<&Path>,
-    changes: &[DesktopSetting],
-    checkpoint: bool,
-) -> Result<(), StoreError> {
-    let store = store
-        .as_mut()
-        .ok_or_else(|| {
-            StoreError::from(std::io::Error::new(
-                std::io::ErrorKind::NotConnected,
-                "settings store unavailable",
-            ))
-        })
-        .inspect_err(|error| storage_error(path, "save_settings", error))?;
-    store
-        .save_desktop(changes, timestamp())
-        .inspect_err(|error| storage_error(path, "save_settings", error))?;
-    if checkpoint {
-        store
-            .checkpoint()
-            .inspect_err(|error| storage_error(path, "checkpoint", error))?;
-    }
-    Ok(())
-}
-
 fn report(sender: &Sender<Reply>, wake: &Arc<dyn Fn() + Send + Sync>, reply: Reply) -> bool {
     if sender.send(reply).is_err() {
         return false;
     }
     wake();
     true
-}
-
-fn work(
-    mut path: Option<PathBuf>,
-    commands: Receiver<Command>,
-    replies: Sender<Reply>,
-    wake: Arc<dyn Fn() + Send + Sync>,
-) {
-    let (mut store, result) = load(&mut path);
-    if !report(&replies, &wake, Reply::Loaded(result)) {
-        return;
-    }
-    let mut note_undo = NoteUndoState::default();
-    while let Some(command) = next_command(&commands, &mut store, path.as_deref(), &mut note_undo) {
-        let reply = match command {
-            Command::Board {
-                id,
-                command,
-                archived,
-                selected,
-            } => {
-                let result =
-                    board::execute(store.as_mut(), path.as_deref(), command, archived, selected);
-                Reply::Board { id, result }
-            }
-            Command::Stop => break,
-            Command::Execute {
-                id,
-                command,
-                source,
-            } => {
-                let started = Instant::now();
-                let result = crate::tasks::execute(store.as_mut(), path.as_deref(), command);
-                if started.elapsed().as_millis() > 50 {
-                    tracing::warn!(
-                        request_id = id,
-                        source,
-                        elapsed_ms = started.elapsed().as_millis() as u64,
-                        "task command slow"
-                    );
-                }
-                Reply::Executed { id, result }
-            }
-            Command::Query { id, query } => {
-                let query_scope = match &query {
-                    Query::Today { .. } => "today",
-                    Query::Calendar { .. } => "calendar",
-                    Query::TaskDetail(_) => "task_detail",
-                };
-                let started = Instant::now();
-                let result = crate::tasks::query(store.as_mut(), path.as_deref(), query);
-                tracing::info!(
-                    phase = "db_query_completed",
-                    request_id = id,
-                    query_scope,
-                    elapsed_us = started.elapsed().as_micros() as u64
-                );
-                Reply::Queried { id, result }
-            }
-            Command::Reload => {
-                store.take();
-                note_undo.clear();
-                let (new_store, result) = load(&mut path);
-                store = new_store;
-                Reply::Loaded(result)
-            }
-            Command::Save {
-                id,
-                changes,
-                checkpoint,
-            } => {
-                let started = Instant::now();
-                let result = save(&mut store, path.as_deref(), &changes, checkpoint);
-                let elapsed = started.elapsed().as_millis();
-                if elapsed > 50 {
-                    tracing::warn!(elapsed_ms = elapsed as u64, "settings command slow");
-                }
-                Reply::Saved { id, result }
-            }
-            Command::NoteExecute { id, command } => {
-                let started = Instant::now();
-                let result =
-                    crate::notes::execute(store.as_mut(), path.as_deref(), command, &mut note_undo);
-                if started.elapsed().as_millis() > 50 {
-                    tracing::warn!(
-                        request_id = id,
-                        elapsed_ms = started.elapsed().as_millis() as u64,
-                        "note command slow"
-                    );
-                }
-                Reply::NoteExecuted { id, result }
-            }
-            Command::NoteQuery { id, query } => {
-                let scope = match &query {
-                    NoteRead::List(_) => "note_list",
-                    NoteRead::Detail(_) => "note_detail",
-                    NoteRead::Tree => "note_tree",
-                };
-                let started = Instant::now();
-                let result = crate::notes::query(store.as_mut(), path.as_deref(), query);
-                tracing::info!(
-                    phase = "db_query_completed",
-                    request_id = id,
-                    query_scope = scope,
-                    elapsed_us = started.elapsed().as_micros() as u64
-                );
-                Reply::NoteQueried { id, result }
-            }
-            Command::JournalExecute { id, command } => {
-                let started = Instant::now();
-                let result = crate::journal::execute(store.as_mut(), path.as_deref(), command);
-                if started.elapsed().as_millis() > 50 {
-                    tracing::warn!(
-                        request_id = id,
-                        elapsed_ms = started.elapsed().as_millis() as u64,
-                        "journal command slow"
-                    );
-                }
-                Reply::JournalExecuted { id, result }
-            }
-            Command::JournalQuery { id, read } => {
-                let scope = match &read {
-                    JournalRead::Entry(_) => "journal_entry",
-                    JournalRead::Summaries { .. } => "journal_summaries",
-                    JournalRead::Attachments(_) => "journal_attachments",
-                    JournalRead::AttachmentView(_) => "journal_attachment_view",
-                };
-                let started = Instant::now();
-                let result = crate::journal::query(store.as_mut(), path.as_deref(), read);
-                tracing::info!(
-                    phase = "db_query_completed",
-                    request_id = id,
-                    query_scope = scope,
-                    elapsed_us = started.elapsed().as_micros() as u64
-                );
-                Reply::JournalQueried { id, result }
-            }
-            Command::JournalAddImage {
-                id,
-                entry_date,
-                source,
-            } => {
-                let started = Instant::now();
-                let result =
-                    crate::journal::add_image(store.as_mut(), path.as_deref(), entry_date, &source);
-                if started.elapsed().as_millis() > 50 {
-                    tracing::warn!(
-                        request_id = id,
-                        elapsed_ms = started.elapsed().as_millis() as u64,
-                        "journal image command slow"
-                    );
-                }
-                Reply::JournalExecuted { id, result }
-            }
-        };
-        if !report(&replies, &wake, reply) {
-            break;
-        }
-    }
-}
-
-// NOTE-01 AC-10：空闲时也到期清掉临时批次，不等下一次用户操作，不新增线程。
-fn next_command(
-    commands: &Receiver<Command>,
-    store: &mut Option<SqliteSettings>,
-    path: Option<&Path>,
-    undo: &mut NoteUndoState,
-) -> Option<Command> {
-    loop {
-        crate::notes::expire(store.as_mut(), path, undo);
-        let Some(ticket) = undo.ticket() else {
-            return commands.recv().ok();
-        };
-        let timeout = (ticket.expires_at - timestamp())
-            .to_std()
-            .unwrap_or(Duration::ZERO)
-            .max(Duration::from_millis(10));
-        match commands.recv_timeout(timeout) {
-            Ok(command) => return Some(command),
-            Err(RecvTimeoutError::Disconnected) => return None,
-            Err(RecvTimeoutError::Timeout) => {}
-        }
-    }
 }
 
 #[cfg(test)]

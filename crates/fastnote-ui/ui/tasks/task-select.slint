@@ -41,6 +41,7 @@ export component TaskSelect inherits Rectangle {
     changed focus-tick => {
         if (root.enabled && root.focus-key != "" && ShellFocus.anchor == root.focus-key) { keyboard.focus(); }
     }
+    public function focus-select() { if (root.enabled) { keyboard.focus(); } }
     function open-menu() {
         if (root.enabled && root.model.length > 0) {
             root.active-index = clamp(root.current-index, 0, root.model.length - 1);
@@ -67,6 +68,7 @@ export component TaskSelect inherits Rectangle {
     keyboard := FocusScope {
         width: parent.width; height: parent.height; enabled: root.enabled;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.Return || event.text == " ") { root.open-menu(); return accept; }
             if (event.text == Key.UpArrow) { root.selected(max(0, root.current-index - 1)); return accept; }
             if (event.text == Key.DownArrow) { root.selected(min(root.model.length - 1, root.current-index + 1)); return accept; }

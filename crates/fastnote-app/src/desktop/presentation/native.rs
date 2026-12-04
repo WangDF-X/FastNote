@@ -93,6 +93,7 @@ impl Runtime {
                     ui.content_active.set(true);
                 });
                 self.start_page_tasks();
+                self.defer_requested_task_focus();
                 tracing::info!(
                     phase = "main_native_activated",
                     session_generation = self.ui_epoch.get().session().unwrap_or(0)

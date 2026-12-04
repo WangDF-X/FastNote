@@ -1,0 +1,38 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingsHeading } from "help.slint";
+import { SettingsStyle, SettingsBadge } from "style.slint";
+
+export component SettingCard inherits Rectangle {
+    in property <string> title;
+    /// 普通帮助只在标题旁的提示图标中展示。
+    in property <string> help;
+    /// 动态摘要、不可用状态和必须常驻的风险说明保持直接可见。
+    in property <string> description;
+    in property <string> status;
+    in property <string> error;
+    in property <bool> busy;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    preferred-height: body.preferred-height;
+    min-height: body.preferred-height;
+    max-height: body.preferred-height;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: ShellPalette.border;
+    background: ShellPalette.surface;
+    body := VerticalLayout {
+        alignment: start;
+        padding: SettingsStyle.card-inset;
+        spacing: SettingsStyle.content-gap;
+        HorizontalLayout {
+            spacing: 12px; cross-axis-alignment: center;
+            SettingsHeading { title: root.title; help: root.help; text-size: 15px; }
+            if root.status != "": SettingsBadge { label: root.status; }
+        }
+        if root.description != "": Text { text: root.description; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+        @children
+        if root.error != "": Text { text: root.error; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.danger; }
+        if root.busy: Text { text: "正在保存…"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+    }
+}

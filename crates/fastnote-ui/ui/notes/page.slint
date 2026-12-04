@@ -1,4 +1,6 @@
-import { ScrollView, TextEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+import { ShellDensity } from "../density.slint";
+import { MarkdownEditor } from "../components/markdown-editor.slint";
 import { ShellPalette } from "../palette.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { TaskField } from "../tasks/task-field.slint";
@@ -23,6 +25,10 @@ export component NotesPage inherits Rectangle {
     in-out property <string> content;
     in property <bool> has-selection;
     in property <bool> preview-mode;
+    in-out property <length> scroll-y;
+    in-out property <length> preview-scroll-y;
+    in property <string> toggle-shortcut;
+    in property <string> new-shortcut;
     in property <[NotePreviewBlock]> preview-blocks;
     in property <string> preview-warning;
     in-out property <string> create-name;
@@ -70,9 +76,9 @@ export component NotesPage inherits Rectangle {
     TouchArea { clicked => { focus-outside.focus(); } }
 
     VerticalLayout {
-        padding: 12px; spacing: 4px;
+        padding: ShellDensity.page-inset; spacing: 4px;
         HorizontalLayout {
-            height: 32px; spacing: 8px;
+            height: ShellDensity.control-height; spacing: 8px;
             ActionButton {
                 label: root.drawer-open ? "收起列表" : "展开列表"; ghost: true;
                 text-family: "Microsoft YaHei UI";
@@ -86,7 +92,7 @@ export component NotesPage inherits Rectangle {
                     color: ShellPalette.text-primary; vertical-alignment: center; overflow: elide;
                 }
                 if root.has-selection: Text {
-                    text: root.save-label; font-size: 12px; font-weight: 500; vertical-alignment: center;
+                    text: root.save-label; font-size: ShellDensity.caption; font-weight: 500; vertical-alignment: center;
                     color: root.error != "" || root.save-label == "未保存" ? ShellPalette.danger : root.save-label == "已保存" ? ShellPalette.success : ShellPalette.text-secondary;
                 }
                 Text {
@@ -96,7 +102,7 @@ export component NotesPage inherits Rectangle {
                 }
             }
             modes := Rectangle {
-                width: 68px; height: 32px; border-radius: 7px; background: ShellPalette.subtle;
+                width: 68px; height: ShellDensity.note-row-height + 2px; border-radius: 7px; background: ShellPalette.subtle;
                 HorizontalLayout {
                     padding: 1px; spacing: 2px;
                     edit-mode := NoteModeButton {
@@ -113,6 +119,7 @@ export component NotesPage inherits Rectangle {
             }
             ActionButton {
                 label: "新建小记"; primary: true; with-icon: true;
+                shortcut-hint: root.has-selection ? "" : root.new-shortcut;
                 icon: @image-url("../../../../ui/icons/plus.svg");
                 enabled: !root.create-busy && root.rename-id == "";
                 activated => { root.create-start(root.selected-id, false); }
@@ -121,6 +128,7 @@ export component NotesPage inherits Rectangle {
         HorizontalLayout {
             spacing: 8px; vertical-stretch: 1;
             if root.drawer-open: NoteTree {
+                scroll-y <=> root.scroll-y;
                 rows: root.rows; total: root.total; selected-id: root.selected-id; path: root.selected-path;
                 can-back: root.can-back; can-forward: root.can-forward; can-parent: root.can-parent;
                 reveal-index: root.reveal-index; reveal-tick: root.reveal-tick; busy: root.create-busy;
@@ -143,7 +151,7 @@ export component NotesPage inherits Rectangle {
                 horizontal-stretch: 1; background: ShellPalette.surface;
                 border-width: 1px; border-color: ShellPalette.border; border-radius: 10px;
                 VerticalLayout {
-                    padding: 12px; spacing: 6px;
+                    padding: ShellDensity.card-inset; spacing: 6px;
                     if root.error != "": HorizontalLayout {
                         spacing: 8px;
                         Text { text: root.error; color: ShellPalette.danger; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
@@ -151,17 +159,14 @@ export component NotesPage inherits Rectangle {
                         ActionButton { label: "丢弃更改"; activated => { root.confirm-discard = true; } }
                     }
                     if root.preview-mode && root.preview-warning != "": Text { text: root.preview-warning; color: ShellPalette.text-secondary; wrap: word-wrap; }
-                    if !root.preview-mode: TextEdit {
+                    if !root.preview-mode: MarkdownEditor {
                         vertical-stretch: 1; enabled: root.has-selection && !root.create-busy; text <=> root.content;
-                        placeholder-text: "写下你的想法…"; wrap: word-wrap;
+                        placeholder: "写下你的想法…"; focus-key: "note:content";
                         edited(value) => { root.edited(value); }
-                        changed has-focus => { if (!self.has-focus) { root.flush(); } }
-                        key-pressed(event) => {
-                            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "s" || event.text == "S")) { root.flush(); return accept; }
-                            return reject;
-                        }
+                        blurred => { root.flush(); }
                     }
                     if root.preview-mode: ScrollView {
+                        content-y <=> root.preview-scroll-y;
                         vertical-stretch: 1; content-width: self.visible-width;
                         content-height: preview.preferred-height;
                         preview := VerticalLayout {
@@ -178,7 +183,7 @@ export component NotesPage inherits Rectangle {
                                             text: block.text; default-color: ShellPalette.text-primary;
                                             link-color: ShellPalette.accent;
                                             link-clicked(url) => { root.open-link(url); }
-                                            default-font-size: block.kind == 1 ? 26px : block.kind == 2 ? 23px : block.kind == 3 ? 20px : block.kind == 4 ? 18px : block.kind == 5 ? 16px : block.kind == 6 ? 15px : 14px;
+                                            default-font-size: block.kind == 1 ? 26px : block.kind == 2 ? 23px : block.kind == 3 ? 20px : block.kind == 4 ? 18px : block.kind == 5 ? 16px : block.kind == 6 ? 15px : ShellDensity.body;
                                             default-font-family: block.kind == 7 ? "Consolas" : block.kind >= 1 && block.kind <= 6 ? "SimHei" : "Microsoft YaHei UI";
                                         }
                                     }
@@ -193,13 +198,13 @@ export component NotesPage inherits Rectangle {
     if edit-mode.hovered || preview-mode-button.hovered: Rectangle {
         x: clamp(modes.absolute-position.x - root.absolute-position.x - 72px, 4px, root.width - self.width - 4px);
         y: modes.absolute-position.y - root.absolute-position.y + modes.height + 6px;
-        width: 154px; height: 32px; border-radius: 6px;
+        width: max(154px, toggle-hint.preferred-width + 20px); height: 32px; border-radius: 6px;
         background: ShellPalette.surface; border-width: 1px; border-color: ShellPalette.border-strong;
         drop-shadow-blur: 8px; drop-shadow-color: ShellPalette.shadow; drop-shadow-offset-y: 2px;
-        Text {
+        toggle-hint := Text {
             x: 10px; width: parent.width - 20px; height: parent.height;
-            text: "Ctrl+/ 快速切换";
-            font-size: 12px; color: ShellPalette.text-primary; vertical-alignment: center;
+            text: root.toggle-shortcut == "" ? "编辑 / 预览切换" : root.toggle-shortcut + " 快速切换";
+            font-size: ShellDensity.caption; color: ShellPalette.text-primary; vertical-alignment: center;
         }
     }
     if root.delete-id != "": Rectangle {
@@ -210,7 +215,7 @@ export component NotesPage inherits Rectangle {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
             background: ShellPalette.surface; border-radius: 12px; border-width: 1px; border-color: ShellPalette.border;
             VerticalLayout {
-                padding: 20px; spacing: 12px;
+                padding: ShellDensity.page-inset - 4px; spacing: 12px;
                 Text { text: root.delete-folder ? "删除文件夹？" : "删除小记？"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
                 Text { text: root.delete-folder ? "文件夹内的所有文件和子文件夹也将被删除。" : "删除后可在两秒内撤销。"; color: ShellPalette.text-secondary; wrap: word-wrap; }
                 Rectangle { vertical-stretch: 1; }
@@ -230,7 +235,7 @@ export component NotesPage inherits Rectangle {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
             background: ShellPalette.surface; border-radius: 12px; border-width: 1px; border-color: ShellPalette.border;
             VerticalLayout {
-                padding: 20px; spacing: 12px;
+                padding: ShellDensity.page-inset - 4px; spacing: 12px;
                 Text { text: "丢弃未保存的更改？"; font-size: 16px; font-weight: 600; color: ShellPalette.text-primary; }
                 Text { text: "内容将恢复到上次成功保存的版本。"; color: ShellPalette.text-secondary; }
                 Rectangle { vertical-stretch: 1; }
@@ -250,16 +255,16 @@ export component NotesPage inherits Rectangle {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
             background: ShellPalette.surface; border-radius: 12px; border-width: 1px; border-color: ShellPalette.border;
             VerticalLayout {
-                padding: 24px; spacing: 12px;
+                padding: ShellDensity.page-inset; spacing: 12px;
                 Text { text: root.create-folder ? "新建文件夹" : "新建小记"; font-size: 18px; font-weight: 600; color: ShellPalette.text-primary; }
-                Text { text: "位置：" + root.create-path; font-size: 13px; color: ShellPalette.text-secondary; overflow: elide; }
+                Text { text: "位置：" + root.create-path; font-size: ShellDensity.body; color: ShellPalette.text-secondary; overflow: elide; }
                 TaskField {
                     text <=> root.create-name; label: "文件名"; placeholder: "输入文件名"; enabled: !root.create-busy;
                     init => { self.focus-input(); }
                     accepted => { root.create(root.create-name); }
                     escaped => { if (!root.create-busy) { root.create-open = false; } }
                 }
-                Text { text: root.create-error; color: ShellPalette.danger; font-size: 12px; wrap: word-wrap; }
+                Text { text: root.create-error; color: ShellPalette.danger; font-size: ShellDensity.caption; wrap: word-wrap; }
                 Rectangle { vertical-stretch: 1; }
                 HorizontalLayout {
                     spacing: 8px; Rectangle { horizontal-stretch: 1; }

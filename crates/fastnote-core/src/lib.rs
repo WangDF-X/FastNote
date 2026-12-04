@@ -1,6 +1,7 @@
 //! Domain types and rules shared across FastNote crates.
 
 pub mod command;
+pub mod data;
 pub mod derive;
 pub mod desktop;
 pub mod domain;
@@ -13,9 +14,11 @@ pub mod service;
 pub use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc};
 pub use command::Command;
 pub use desktop::{
-    is_valid_hotkey, restore_ball, restore_main, snap_ball, BallPosition, CloseBehavior,
-    DesktopSetting, DesktopSettings, EntryMode, LogicalRect, Monitor, ResolvedGeometry, ThemeMode,
-    WindowGeometry,
+    actual_shortcut, capture_shortcut, is_valid_ball_opacity, is_valid_ball_size, is_valid_hotkey,
+    is_valid_shortcut, resolve_shortcut, restore_ball, restore_main, shortcut_label, snap_ball,
+    validate_shortcut, BallPosition, CloseBehavior, DesktopSetting, DesktopSettings,
+    DisplayDensity, EntryMode, LogicalRect, Monitor, ResolvedGeometry, ShortcutCommand,
+    ShortcutError, ThemeMode, WindowGeometry,
 };
 pub use domain::{
     journal_excerpt, note_excerpt, parse_task_date, parse_task_time, validate_attachment,

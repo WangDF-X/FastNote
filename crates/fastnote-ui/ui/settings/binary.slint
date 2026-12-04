@@ -1,0 +1,81 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { SettingsHeading } from "help.slint";
+import { SettingsStyle } from "style.slint";
+
+/// SET-01 §3.7：双文字二选一；不自行修改已确认值，复用原按钮的键盘/焦点行为。
+export component BinarySwitch inherits Rectangle {
+    in property <string> value;
+    in property <string> first-label;
+    in property <string> first-value;
+    in property <string> first-focus-key;
+    in property <string> second-label;
+    in property <string> second-value;
+    in property <string> second-focus-key;
+    in property <bool> enabled: true;
+    callback selected(string);
+    width: 232px; height: ShellDensity.control-height + 4px;
+    border-radius: 8px;
+    border-width: 1px; border-color: ShellPalette.border;
+    background: ShellPalette.subtle;
+    ActionButton {
+        x: 2px; y: 2px; width: (parent.width - 4px) / 2; height: parent.height - 4px;
+        label: root.first-label; primary: root.value == root.first-value; ghost: true;
+        enabled: root.enabled; accessible-enabled: root.enabled;
+        accessible-label: root.first-label + (root.value == root.first-value ? "，当前选项" : "");
+        focus-key: root.first-focus-key;
+        activated => { root.selected(root.first-value); }
+    }
+    ActionButton {
+        x: parent.width / 2; y: 2px; width: (parent.width - 4px) / 2; height: parent.height - 4px;
+        label: root.second-label; primary: root.value == root.second-value; ghost: true;
+        enabled: root.enabled; accessible-enabled: root.enabled;
+        accessible-label: root.second-label + (root.value == root.second-value ? "，当前选项" : "");
+        focus-key: root.second-focus-key;
+        activated => { root.selected(root.second-value); }
+    }
+}
+
+/// SET-01 §3.7：紧凑设置行，名称和说明在左，二选一在右；错误/运行状态仍在下方展开。
+export component BinarySetting inherits Rectangle {
+    in property <string> title;
+    in property <string> help;
+    in property <string> description;
+    in property <string> error;
+    in property <bool> busy;
+    in property <bool> enabled: true;
+    in property <string> value;
+    in property <bool> grouped: false;
+    in property <string> first-label;
+    in property <string> first-value;
+    in property <string> first-focus-key;
+    in property <string> second-label;
+    in property <string> second-value;
+    in property <string> second-focus-key;
+    callback selected(string);
+    horizontal-stretch: 1; vertical-stretch: 0;
+    preferred-height: body.preferred-height; min-height: body.preferred-height;
+    max-height: body.preferred-height;
+    background: root.grouped ? transparent : ShellPalette.surface;
+    border-radius: 10px;
+    border-width: root.grouped ? 0px : 1px; border-color: ShellPalette.border;
+    body := VerticalLayout {
+        alignment: start;
+        padding: root.grouped ? 0px : SettingsStyle.card-inset; spacing: SettingsStyle.content-gap;
+        HorizontalLayout {
+            spacing: 16px; cross-axis-alignment: center;
+            SettingsHeading { title: root.title; help: root.help; text-size: root.grouped ? ShellDensity.body : 15px; text-weight: root.grouped ? 500 : 600; }
+            BinarySwitch {
+                min-width: 232px; max-width: 232px;
+                value: root.value; enabled: root.enabled && !root.busy;
+                first-label: root.first-label; first-value: root.first-value; first-focus-key: root.first-focus-key;
+                second-label: root.second-label; second-value: root.second-value; second-focus-key: root.second-focus-key;
+                selected(value) => { root.selected(value); }
+            }
+        }
+        if root.description != "": Text { text: root.description; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+        if root.error != "": Text { text: root.error; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.danger; }
+        if root.busy: Text { text: "正在保存…"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+    }
+}

@@ -5,6 +5,8 @@ import { TaskIconButton } from "icon-button.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { PageSkeleton } from "../components/page-skeleton.slint";
 import { ShellPalette } from "../palette.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { ShellDensity } from "../density.slint";
 import { CalendarDayData } from "types.slint";
 import { TaskStyle } from "task-style.slint";
 
@@ -61,6 +63,7 @@ export component TaskDrawer inherits Rectangle {
         width: parent.width; height: parent.height;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.Escape) { root.closed(); return accept; }
             return reject;
         }
@@ -103,7 +106,7 @@ export component TaskDrawer inherits Rectangle {
                 content-height: fields.preferred-height;
                 fields := VerticalLayout {
                     width: scroll.visible-width;
-                    padding: 24px; spacing: 16px;
+                    padding: ShellDensity.page-inset; spacing: 16px;
                     if root.read-only: Text {
                         text: "所属计划已归档，仅供查看。";
                         color: ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; wrap: word-wrap;

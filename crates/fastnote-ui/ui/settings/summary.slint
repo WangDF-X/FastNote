@@ -1,0 +1,54 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingsStyle } from "style.slint";
+
+/// SET-01 §3.7：真实统计值的轻量只读面板，不伪造缺失数据，也不提供点击动作。
+export component StatisticTile inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <image> icon;
+    in property <bool> tonal: false;
+    horizontal-stretch: 1; vertical-stretch: 0; min-width: 0px;
+    height: ShellDensity.compact ? 56px : 64px;
+    border-radius: 8px;
+    background: root.tonal ? ShellPalette.selected : ShellPalette.subtle;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label + "：" + root.value;
+    Image {
+        x: 12px; y: ShellDensity.compact ? 8px : 10px; width: 16px; height: 16px;
+        source: root.icon; colorize: ShellPalette.accent; accessible-role: none;
+    }
+    Text {
+        x: 36px; y: ShellDensity.compact ? 6px : 8px;
+        width: max(0px, parent.width - 48px); height: ShellDensity.compact ? 18px : 20px;
+        text: root.label; font-size: ShellDensity.caption; color: ShellPalette.text-secondary;
+        vertical-alignment: center; accessible-role: none;
+    }
+    Text {
+        x: 12px; y: ShellDensity.compact ? 26px : 30px;
+        width: max(0px, parent.width - 24px); height: ShellDensity.compact ? 24px : 26px;
+        text: root.value; font-size: ShellDensity.compact ? 18px : 20px; font-weight: 600;
+        color: ShellPalette.text-primary; vertical-alignment: center; accessible-role: none;
+    }
+}
+
+/// SET-01 §3.7：只读备份摘要，失败仍显示错误色，正文按实际内容增长。
+export component ReadonlySummary inherits Rectangle {
+    in property <string> text;
+    in property <bool> error;
+    in property <bool> tonal: true;
+    horizontal-stretch: 1; vertical-stretch: 0;
+    preferred-height: paragraph.preferred-height + 24px;
+    min-height: paragraph.preferred-height + 24px;
+    max-height: paragraph.preferred-height + 24px;
+    background: root.tonal ? ShellPalette.selected : ShellPalette.subtle;
+    border-radius: 8px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    paragraph := Text {
+        x: 12px; y: 12px; width: max(0px, parent.width - 24px); height: self.preferred-height;
+        text: root.text; wrap: word-wrap; font-size: ShellDensity.body;
+        color: root.error ? SettingsStyle.error-text : ShellPalette.text-secondary;
+        accessible-role: none;
+    }
+}

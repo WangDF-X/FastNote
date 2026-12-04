@@ -55,7 +55,10 @@ impl Runtime {
             ball_visible,
             self.tray.borrow().is_some(),
         );
-        if must_exit_after_show_failure(self.main_surface_reachable(), entry_reachable) {
+        if must_exit_after_show_failure(
+            self.main_surface_reachable() || self.capture_reachable(),
+            entry_reachable,
+        ) {
             tracing::error!(
                 phase,
                 error_kind = "no_reachable_surface",
@@ -87,14 +90,27 @@ mod tests {
     #[test]
     fn test_storage_and_entry_failures_use_explicit_recovery_without_querying_pages() {
         let lifecycle = include_str!("../lifecycle.rs");
-        for phase in [
-            "storage_error_recovery",
-            "startup_entry_recovery",
-            "preference_entry_recovery",
-        ] {
+        for phase in ["storage_error_recovery", "startup_entry_recovery"] {
             assert!(
                 lifecycle.contains(&format!("self.show_recovery_main(\"{phase}\")")),
                 "lifecycle.rs: {phase}"
+            );
+        }
+        let settings = include_str!("../settings.rs");
+        for phase in ["settings_entry_recovery", "settings_entry_rollback"] {
+            assert!(settings.contains(&format!("self.show_recovery_main(\"{phase}\")")));
+        }
+        let preparation = settings
+            .split_once("fn start_setting_requests(")
+            .unwrap()
+            .1
+            .split_once("fn setting_error(")
+            .unwrap()
+            .0;
+        for eager_operation in ["request_today(", "MainWindow::new", "UiSession::new"] {
+            assert!(
+                !preparation.contains(eager_operation),
+                "settings: {eager_operation}"
             );
         }
         let source = include_str!("recovery.rs")
@@ -162,6 +178,7 @@ mod tests {
             source.contains("self.main_surface_reachable()"),
             "lifecycle/recovery.rs"
         );
+        assert!(source.contains("self.capture_reachable()"));
         assert!(
             source.contains("self.ball.window().is_visible()"),
             "lifecycle/recovery.rs"

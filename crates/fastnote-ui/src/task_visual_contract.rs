@@ -44,7 +44,16 @@ fn test_calendar_navigation_is_lightweight_and_keeps_full_labels_and_directions(
 fn test_shared_row_keeps_title_flexible_and_a_fixed_compact_date_column_for_aligned_status() {
     let row = include_str!("../ui/tasks/task-row.slint");
     let date = row.split_once("date-entry := Rectangle {").unwrap().1;
-    assert!(date.contains("width: 136px; height: 44px;"));
+    assert!(date.contains("width: 136px; height: TaskStyle.row-height - 8px;"));
+    let style = include_str!("../ui/tasks/task-style.slint");
+    assert_eq!(
+        crate::size_contract::pixels(style, "row-height", false) - 8,
+        44
+    );
+    assert_eq!(
+        crate::size_contract::pixels(style, "row-height", true) - 8,
+        36
+    );
     assert!(!date.contains("date-text.preferred-width"));
     assert!(date.contains(
         "color: root.data.overdue ? TaskStyle.row-danger : ShellPalette.text-secondary;"

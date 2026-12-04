@@ -1,16 +1,7 @@
 // 仅检查共享视觉令牌与源码接线，不创建窗口；外观、焦点与交互仍由用户验收。
 
 fn pixel_token(name: &str) -> u32 {
-    let prefix = format!("out property <length> {name}:");
-    include_str!("../../ui/tasks/task-style.slint")
-        .lines()
-        .find_map(|line| line.trim().strip_prefix(&prefix))
-        .expect("shared task size token exists")
-        .trim()
-        .strip_suffix("px;")
-        .expect("task size token uses logical pixels")
-        .parse()
-        .expect("task size token is a positive integer")
+    crate::size_contract::pixels(include_str!("../../ui/tasks/task-style.slint"), name, false)
 }
 
 #[test]
@@ -51,7 +42,7 @@ fn test_task_text_uses_shared_sizes_and_distinct_date_font() {
         }
     }
     let button = include_str!("../../ui/components/action-button.slint");
-    assert!(button.contains("in property <length> text-size: 14px;"));
+    assert!(button.contains("in property <length> text-size: ShellDensity.body;"));
 }
 
 #[test]
@@ -265,7 +256,7 @@ fn test_section_headings_stay_neutral_and_task_information_uses_semantic_fragmen
     let row = include_str!("../../ui/tasks/task-row.slint");
     assert!(row.contains("parts: root.data.info;"));
     assert!(row.contains("text: \"已逾期\"; color: TaskStyle.row-danger;"));
-    assert!(row.contains("width: 136px; height: 44px;"));
+    assert!(row.contains("width: 136px; height: TaskStyle.row-height - 8px;"));
     let info = include_str!("../../ui/tasks/info-line.slint");
     assert!(info.contains("color: TaskStyle.info-color(part.tone);"));
     assert!(counter.contains("color: TaskStyle.info-color(root.tone"));

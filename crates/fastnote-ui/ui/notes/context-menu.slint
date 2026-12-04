@@ -1,4 +1,6 @@
 import { ShellPalette } from "../palette.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { ShellDensity } from "../density.slint";
 
 struct NoteMenuItem { label: string, action: string, icon: image, danger: bool }
 
@@ -23,7 +25,7 @@ export component NoteContextMenu inherits PopupWindow {
         { label: "重命名", action: "rename", icon: @image-url("../../../../ui/icons/note-edit.svg"), danger: false },
         { label: "删除", action: "delete", icon: @image-url("../../../../ui/icons/trash.svg"), danger: true }
     ];
-    width: 220px; height: root.items.length * 32px + 8px;
+    width: 220px; height: root.items.length * ShellDensity.control-height + 8px;
     close-policy: close-on-click-outside;
     forward-focus: keys;
 
@@ -39,6 +41,7 @@ export component NoteContextMenu inherits PopupWindow {
     }
     keys := FocusScope {
         key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
             if (event.text == Key.DownArrow) { root.active-index = mod(root.active-index + 1, root.items.length); return accept; }
             if (event.text == Key.UpArrow) { root.active-index = mod(root.active-index + root.items.length - 1, root.items.length); return accept; }
             if (event.text == Key.Return || event.text == " ") { root.choose(root.active-index); return accept; }
@@ -48,7 +51,7 @@ export component NoteContextMenu inherits PopupWindow {
         VerticalLayout {
             padding: 4px; spacing: 0px;
             for item[index] in root.items: Rectangle {
-                height: 32px; border-radius: 4px;
+                height: ShellDensity.control-height; border-radius: 4px;
                 background: index == root.active-index ? (item.danger ? ShellPalette.danger-subtle : ShellPalette.selected) : transparent;
                 accessible-role: button; accessible-label: item.label;
                 accessible-action-default => { root.choose(index); }
@@ -58,7 +61,7 @@ export component NoteContextMenu inherits PopupWindow {
                 }
                 Text {
                     x: 36px; width: parent.width - 44px; height: parent.height;
-                    text: item.label; font-size: 14px;
+                    text: item.label; font-size: ShellDensity.body;
                     color: item.danger ? ShellPalette.danger : ShellPalette.text-primary;
                     vertical-alignment: center;
                 }

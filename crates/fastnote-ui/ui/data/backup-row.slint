@@ -1,0 +1,44 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+import { SettingsStyle } from "../settings/style.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { ReadonlyPath } from "path-row.slint";
+import { BackupRowView } from "types.slint";
+
+/// SET-01 §3.9：无独立外框的手动备份文件行，操作使用读模型中的全局索引。
+export component ManualBackupRow inherits Rectangle {
+    in property <BackupRowView> item;
+    in property <bool> enabled: true;
+    in property <bool> show-divider;
+    callback action(string);
+    horizontal-stretch: 1; vertical-stretch: 0; min-width: 0px;
+    preferred-height: body.preferred-height; min-height: body.preferred-height; max-height: body.preferred-height;
+    background: transparent;
+    body := VerticalLayout {
+        alignment: start; padding: 0px; spacing: SettingsStyle.content-gap;
+        if root.show-divider: Rectangle { height: 1px; background: ShellPalette.border; }
+        HorizontalLayout {
+            spacing: 8px; cross-axis-alignment: center;
+            Text {
+                text: root.item.name; font-size: ShellDensity.body; font-weight: 500;
+                color: ShellPalette.text-primary; overflow: elide;
+                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+            }
+            ActionButton {
+                label: "检查并恢复"; ghost: true; enabled: root.enabled && root.item.valid;
+                accessible-label: "检查并恢复备份：" + root.item.name;
+                activated => { root.action("data:restore-row:" + root.item.index); }
+            }
+            ActionButton {
+                label: "删除"; ghost: true; dismiss: true; enabled: root.enabled;
+                accessible-label: "删除备份：" + root.item.name;
+                activated => { root.action("data:delete-row:" + root.item.index); }
+            }
+        }
+        ReadonlyPath { value: root.item.path; }
+        Text {
+            text: root.item.error == "" ? root.item.detail : root.item.error; wrap: word-wrap;
+            font-size: ShellDensity.caption; color: root.item.error == "" ? ShellPalette.text-secondary : ShellPalette.danger;
+        }
+    }
+}

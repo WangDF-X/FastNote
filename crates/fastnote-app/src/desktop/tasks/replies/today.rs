@@ -82,6 +82,7 @@ impl Runtime {
             loaded_rows
         );
         self.defer_task_resume();
+        self.defer_requested_task_focus();
         if self.tasks.borrow_mut().take_unscheduled_reveal() {
             let _ = self.with_ui(|ui| {
                 ui.shell

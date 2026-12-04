@@ -1,6 +1,6 @@
 # ARCH-01 技术栈与运行时
 
-> 文档编号：ARCH-01 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-21
+> 文档编号：ARCH-01 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-24
 > 上游：[product.md](../../product.md) §1.1、§8 ｜ 下游：[ARCH-02 架构](02-architecture.md)、[ARCH-06 平台](06-platform-integration.md)
 
 ---
@@ -20,11 +20,18 @@
 
 | 项 | 选型 | 说明 |
 | --- | --- | --- |
-| 语言 | Rust stable，Edition 2021，MSRV 1.92 | Slint 1.18.1 的最低 Rust 版本为 1.92；当前开发环境为 Rust 1.99.1。 |
+| 语言 | Rust stable，Edition 2021，MSRV 1.92 | 日常开发使用现有 stable（已验证 1.99.1）；Slint 1.18.1 要求 Rust ≥1.92，不要求额外安装或降级到 1.92。 |
 | UI | Slint 1.x 最新稳定版 | 声明式 UI、编译期检查、原生渲染、内存占用低。 |
 | 存储 | SQLite 3（`rusqlite`，`bundled` + `backup`） | 本地单文件、WAL、事务、在线备份。 |
 | 平台集成 | `winit` 原生窗口 + `tray-icon` / `muda` / `global-hotkey` / `auto-launch` / `single-instance` | 与 Slint 的 winit 后端同源，避免引入第二套窗口系统。 |
 | 并发 | `std::thread` + `crossbeam-channel` | 不引入 async runtime（Tokio 等），降低常驻内存与复杂度。 |
+
+**Rust 版本含义与验证分工（2026-11-24 澄清）：**
+
+- MSRV 是 Minimum Supported Rust Version（最低支持的 Rust 编译器版本）。`Cargo.toml` 的 `rust-version = "1.92"` 是版本下限，不是指定开发机只能使用 1.92；`AGENTS.md` 与 Cargo 中的下限保持不变。
+- 日常开发、功能验证和常规自动检查使用现有 Rust stable 1.99.1，不新增 1.92 工具链，不改变默认工具链。运行已经编译好的 FastNote EXE 不需要安装 Rust。
+- 最低版本兼容构建是单独的验证任务，可在持续集成或独立构建环境完成，不是本机开始开发或运行应用的安装前置条件。如果发布仍承诺支持 1.92，发布验收前须实际验证；只在 1.99.1 构建成功或依赖声明 MSRV 合适，不能标成「1.92 验证通过」。
+- `cargo run ... --release --locked` 中，`--release` 选择优化构建，不会自动发布；`--locked` 要求保持 `Cargo.lock` 的依赖锁定结果，需要改写锁文件时失败，不锁数据库，也不代表离线运行。
 
 > **设计决策 D-18：** 第一版不引入异步运行时。应用只有「UI 线程 + DB 工作线程 + 少量短生命周期后台线程」，用通道通信即可满足需求；async 生态会显著增加二进制体积和内存基线。
 
@@ -34,7 +41,7 @@
 | --- | --- | --- |
 | `slint` / `slint-build` | UI 与构建 | 仅启用 `backend-winit`、`renderer-femtovg`；不使用 Qt 后端。 |
 | `rusqlite` | 数据访问 | `bundled` 编入 SQLite，避免用户环境缺库；`backup` 用于在线备份。 |
-| `chrono` | 日期时间 | 日期用 `NaiveDate`，时刻用 `DateTime<Utc>`。 |
+| `chrono` | 日期时间 | 保持精确锁定 0.4.45，处理任务/日记日期、创建修改时间、提醒和时区；仅接受已确认的停止维护例外 RUSTSEC-2026-0543，见 DATA-04 Q-DATA-27。 |
 | `uuid` (v7) | 实体 ID | 时间有序、字符串存储，便于调试与合并。 |
 | `serde` / `serde_json` | 导入导出、配置 JSON 值 | 仅用于文件边界，不作为主存储。 |
 | `rawzip` / `flate2` | `.fnzip` ZIP64 容器与 Deflate | 精确锁定；同步流式 IO；仅 Store/Deflate；`flate2` 只启用纯 Rust `rust_backend`；安全边界见 [DATA-04](../09-data-management/04-zip-dependency-review.md)。 |
@@ -48,7 +55,7 @@
 | `single-instance` | 单实例 | 第二次启动唤醒已运行实例。 |
 | `directories` | 标准数据目录 | 按 OS 约定定位数据/日志/备份目录。 |
 | `windows`（v1 Windows） / Slint/winit | 跟随系统主题 | 复用已有依赖读取注册表、监听 `WM_SETTINGCHANGE`；不新增 `dark-light`，检测失败回退浅色，并允许手动指定。 |
-| `rfd` | 原生文件选择/保存对话框 | 备份、恢复、导入、导出。 |
+| `windows` 原生 `IFileDialog` | Windows v1 文件选择/保存对话框 | 备份、恢复、导入、导出复用既有 COM API，不另加 `rfd`。 |
 | `arboard` | 剪贴板 | 复制小记、复制任务信息。 |
 | `open` | 打开数据目录 | 调用系统文件管理器。 |
 
@@ -56,7 +63,9 @@
 
 > **2026-11-21 Q-DATA-24 评审：** `.fnzip` 采用 `rawzip 0.5.2` + `flate2 1.1.10/rust_backend`。`rawzip` 为 MIT、MSRV 1.85、零运行时依赖并禁止 unsafe；试验构建、许可证检查与本地 RustSec 快照检查通过，但在线漏洞库刷新因连接失败未完成。正式加入依赖时仍须联网执行当日审计与 [DATA-04](../09-data-management/04-zip-dependency-review.md) 的恶意归档测试。
 >
-> **2026-11-21 Q-SET-17 评审：** 运行时采用 `ed25519-dalek 3.0.0` + `sha2 0.11.1` + 既有 `base64 0.23.1`；Windows x64 抗优化微型 Release 相对空程序约 +93,696 B，许可证、已声明 MSRV 元数据及当日 advisory 检查通过，但实际构建仅使用 Rust 1.99.1，MSRV 1.92 构建仍是正式接入门禁。较 `ed25519-compact 2.6.1` 多约 39,936 B，但采用明确的 `verify_strict()`、MSRV 与维护群体。正式加入依赖时仍须按最终锁文件复审，候选细节见 [SET-05](../08-settings/05-update-dependency-review.md)，恶意向量见 SET-04 §11。
+> **2026-11-24 Q-DATA-26/27 当前接入：** 正式使用 `rawzip = "=0.5.3"` + `flate2 = "=1.1.11"` / `rust_backend`，由 store 直接声明；间接 `url` 修复至 2.5.9。用户确认继续使用 `chrono = "=0.4.45"`，仅忽略其 RUSTSEC-2026-0543 停止维护公告，最新许可证/advisory 审计按该显式例外通过；未知漏洞、新公告和高危 ZIP 解析公告仍照常检查，维护风险并未消失。日常使用 stable 1.99.1，无需在本机安装 1.92；最低版本兼容构建仍独立待验证。详见 DATA-03 §12。
+>
+> **2026-11-21 Q-SET-17 评审：** 运行时采用 `ed25519-dalek 3.0.0` + `sha2 0.11.1` + 既有 `base64 0.23.1`；Windows x64 抗优化微型 Release 相对空程序约 +93,696 B，许可证、已声明 MSRV 元数据及当日 advisory 检查通过，但实际构建仅使用 Rust 1.99.1。MSRV 1.92 兼容构建须在正式发布/启用验收前独立完成，可由构建环境执行，不要求本地开发机安装 1.92。较 `ed25519-compact 2.6.1` 多约 39,936 B，但采用明确的 `verify_strict()`、MSRV 与维护群体。正式加入依赖时仍须按最终锁文件复审，候选细节见 [SET-05](../08-settings/05-update-dependency-review.md)，恶意向量见 SET-04 §11。
 
 ### 2.3 不使用的技术
 
@@ -101,14 +110,14 @@
 
 ### 3.3 启动流程
 
-1. 解析启动参数与环境（`--hidden` 表示开机自启，仅显示常驻入口；`--restored` 表示刚从备份恢复，主窗首帧后展示一次性提示）。
+1. 解析启动参数与环境（`--hidden` 表示开机自启，仅显示常驻入口；`--restored` 表示数据替换后重启，完整导入另带 `--imported`，主窗首帧后展示对应一次性提示）。
 2. 单实例检查；已有实例则发送「唤醒」消息并退出本进程。
 3. 初始化日志、加载配置（设置表）。
 4. 打开数据库（`PRAGMA` 配置）→ 执行迁移 → 完整性快检；失败进入「数据恢复」流程（见 09）。
 5. 按配置建立常驻入口与轻量应用状态；不预建隐藏主窗口、业务页面模型或业务列表。必要数据库/日志/快捷键/提醒服务不属于页面缓存。
 6. 注册全局快捷键、开机启动状态校验。
 7. `--hidden` 或开机自启进入冷驻留，只显示入口；手动启动才按需创建主窗并加载今日任务。数据恢复/入口故障需要用户处理时，可按需打开错误界面，不把错误处理作为正常预热入口。
-8. 日期/时区检查只让可见相关页面重查，隐藏/未创建页面仅记录失效；页面到期刷新定时器随页面挂载/卸载启停。DB 就绪后独立启动 `ReminderScheduler`，执行最近 24 小时错过提醒汇总，再按最近到期时刻调度（[REM-01](../11-reminders/01-reminders-and-notifications.md)）。`--hidden` 和主窗热缓存到期同样保持提醒；`--restored` 则先重建当前时刻基线，不补发备份历史。
+8. 日期/时区检查只让可见相关页面重查，隐藏/未创建页面仅记录失效；页面到期刷新定时器随页面挂载/卸载启停。DB 就绪后独立启动 `ReminderScheduler`，执行最近 24 小时错过提醒汇总，再按最近到期时刻调度（[REM-01](../11-reminders/01-reminders-and-notifications.md)）。`--hidden` 和主窗热缓存到期同样保持提醒；`--restored` 或数据库持久待完成启动标记则先重建当前时刻基线，不补发替换前历史，并保护当次 session 的安全备份；基线失败不开放业务写入。
 
 **启动时间预算**：进程启动到入口可见 ≤ 600ms；到主窗口首帧 ≤ 1.0s（参考机见 §5.2）。数据库迁移/完整性检查超时 300ms 时先显示 UI，在后台完成。
 
@@ -182,6 +191,8 @@ fastnote-app → fastnote-ui → fastnote-core
 | 安装包体积 | ≤ 25MB | Windows MSI / macOS DMG / AppImage |
 
 资源验收使用同一参考机、隔离假数据和相同操作路径的 Release 构建。RSS（Resident Set Size，驻留集大小）在 Windows 以进程总工作集为主口径；记录原始字节，本文 MB 统一为 1,000,000 字节，不与 MiB 或任务管理器的不同列混比。同时记录专用提交内存及可获得的图形资源数据，Debug 数值不直接用于 Release 判定。80/130MB 是验收目标，不是当前实测结果；采样及回归方法统一见 [QA-03 §8](../10-quality/03-test-strategy.md)。
+
+**完整导入导出任务例外（2026-11-24，Q-DATA-25 已确认）：** DATA-03 执行期间不设 256 MB 或其它固定任务峰值门槛，也不把普通主窗的 130 MB 目标套用于该长任务；允许归档目录及校验元数据随实际条目数和路径字节数增长，不采用磁盘后备中央目录方案。任务成功、取消或失败后必须释放归档与校验对象，不将它们保留为常驻缓存；任务结束后的普通冷/热驻留及主窗场景仍按上述 80/130 MB 目标验收。输入安全上限、逐条流式 payload 处理、取消和失败清理继续遵循 [DATA-04](../09-data-management/04-zip-dependency-review.md)，活动峰值只作实测记录，不因正常任务内存增长阻断功能。
 
 ### 5.2 参考机
 

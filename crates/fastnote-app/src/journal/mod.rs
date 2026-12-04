@@ -2,6 +2,7 @@
 
 mod editor;
 mod image;
+pub(crate) use image::prepare_import_image;
 mod worker;
 
 pub(crate) use editor::{JournalEditor, SavePlan};

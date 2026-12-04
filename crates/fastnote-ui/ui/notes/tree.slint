@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { NoteModeButton } from "mode-button.slint";
 import { NoteTreeRow } from "tree-row.slint";
@@ -17,6 +18,7 @@ export component NoteTree inherits Rectangle {
     in property <int> reveal-index;
     in property <int> reveal-tick;
     in property <bool> busy;
+    in-out property <length> scroll-y;
     in property <bool> undo-visible;
     in property <string> rename-id;
     in-out property <string> rename-name;
@@ -45,9 +47,9 @@ export component NoteTree inherits Rectangle {
     changed reveal-tick => { root.ensure-visible(); }
     function ensure-visible() {
         if (root.reveal-index >= 0) {
-            let top = root.reveal-index * 32px;
+            let top = root.reveal-index * (ShellDensity.note-row-height + 2px);
             if (top < -scroll.content-y) { scroll.content-y = -top; }
-            else if (top + 30px > -scroll.content-y + scroll.visible-height) { scroll.content-y = scroll.visible-height - top - 30px; }
+            else if (top + ShellDensity.note-row-height > -scroll.content-y + scroll.visible-height) { scroll.content-y = scroll.visible-height - top - ShellDensity.note-row-height; }
         } else { scroll.content-y = 0px; }
     }
     function context(id: string, folder: bool, expanded: bool, x: length, y: length) {
@@ -61,9 +63,9 @@ export component NoteTree inherits Rectangle {
         }
     }
     VerticalLayout {
-        padding: 12px; spacing: 4px;
+        padding: ShellDensity.control-inset; spacing: 4px;
         HorizontalLayout {
-            spacing: 4px; height: 30px;
+            spacing: 4px; height: ShellDensity.note-row-height;
             back := NoteModeButton {
                 label: "返回"; icon: @image-url("../../../../ui/icons/arrow-left.svg");
                 enabled: root.interactive && root.can-back; activated => { root.navigate("back"); }
@@ -77,32 +79,33 @@ export component NoteTree inherits Rectangle {
                 enabled: root.interactive && root.can-parent; activated => { root.navigate("up"); }
             }
             Rectangle { horizontal-stretch: 1; }
-            Text { text: "共"; font-size: 13px; color: ShellPalette.text-secondary; vertical-alignment: center; }
+            Text { text: "共"; font-size: ShellDensity.body; color: ShellPalette.text-secondary; vertical-alignment: center; }
             Rectangle {
                 width: max(24px, count.preferred-width + 12px); height: 22px; border-radius: 6px;
                 background: ShellPalette.dark ? #1B2B23 : #EDF7F1;
-                count := Text { text: root.total; font-size: 13px; font-weight: 600; color: ShellPalette.success; horizontal-alignment: center; vertical-alignment: center; }
+                count := Text { text: root.total; font-size: ShellDensity.body; font-weight: 600; color: ShellPalette.success; horizontal-alignment: center; vertical-alignment: center; }
             }
-            Text { text: "条"; font-size: 13px; color: ShellPalette.text-secondary; vertical-alignment: center; }
+            Text { text: "条"; font-size: ShellDensity.body; color: ShellPalette.text-secondary; vertical-alignment: center; }
         }
         Rectangle {
-            height: 32px; border-radius: 6px;
+            height: ShellDensity.control-height; border-radius: 6px;
             background: ShellPalette.dark ? #252D3A : #EAF0F5;
             accessible-role: text; accessible-label: "所选路径：小记 " + root.path;
             Image {
-                x: 10px; y: 8px; width: 16px; height: 16px;
+                x: 10px; y: (parent.height - 16px) / 2; width: 16px; height: 16px;
                 source: @image-url("../../../../ui/icons/note-root.svg");
                 colorize: ShellPalette.text-secondary; accessible-role: none;
             }
             Text {
                 x: 34px; width: parent.width - 42px; height: parent.height;
-                text: root.path; color: ShellPalette.text-primary; font-size: 13px;
+                text: root.path; color: ShellPalette.text-primary; font-size: ShellDensity.body;
                 overflow: elide; vertical-alignment: center;
             }
             TouchArea { clicked => { root.dismiss-editor-focus(); } }
         }
         if root.undo-visible: ActionButton { label: "撤销删除"; enabled: !root.busy; activated => { root.undo(); } }
         scroll := ScrollView {
+            content-y <=> root.scroll-y;
             vertical-stretch: 1; content-width: self.visible-width; content-height: content.height;
             content := Rectangle {
                 width: scroll.visible-width; height: max(list.preferred-height, scroll.visible-height);
@@ -131,7 +134,7 @@ export component NoteTree inherits Rectangle {
                         delete-requested => { root.delete-requested(row.id, row.is-folder); }
                         focus-moved(delta) => { let next = clamp(index + delta, 0, root.rows.length - 1); root.selected-entry(root.rows[next].id); }
                         dropped(y) => {
-                            let destination = floor((index * 32px + y) / 32px);
+                            let destination = floor((index * (ShellDensity.note-row-height + 2px) + y) / (ShellDensity.note-row-height + 2px));
                             if (destination < 0 || destination >= root.rows.length) { root.move-entry(row.id, ""); }
                             else if (root.rows[destination].is-folder) { root.move-entry(row.id, root.rows[destination].id); }
                         }

@@ -50,6 +50,9 @@ impl Runtime {
                 let _ = self.with_ui(|ui| ui.shell.restore_retained_feedback(feedback));
             }
             self.sync_settings();
+            self.paint_data();
+            self.restore_disk_warning();
+            self.restore_settings_scroll(&self.controller.borrow().shell_view().settings_section);
             self.sync_entry_availability();
             self.emit_ui(UiEffect::SetBusy(self.busy.get()));
             self.flush_ui_effects();
@@ -71,7 +74,12 @@ impl Runtime {
         if !self.ready.get() || self.finished.get() {
             return;
         }
-        let page = self.controller.borrow().shell_view().page_label;
+        let view = self.controller.borrow().shell_view();
+        let page = view.page_label;
+        if page == "设置" && view.settings_section == "about" {
+            self.paint_about();
+        }
+        self.request_data_snapshot();
         if self.with_ui(|ui| ui.ensure_page_resources(page)) == Some(true) {
             tracing::info!(phase = "page_resources_created", query_scope = "today");
         }

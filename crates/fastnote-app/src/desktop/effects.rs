@@ -255,7 +255,10 @@ impl Runtime {
         let pending = self.pending_effects.borrow().has_dialog();
         pending
             || self
-                .with_ui(|ui| ui.shell.component().get_dialog_visible())
+                .with_ui(|ui| {
+                    ui.shell.component().get_dialog_visible()
+                        || ui.shell.component().get_shortcut_dialog_open()
+                })
                 .unwrap_or(false)
     }
 

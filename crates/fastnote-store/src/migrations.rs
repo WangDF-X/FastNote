@@ -22,7 +22,18 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("hotkeys.enabled", "true"),
     ("hotkeys.show_app", "Ctrl+Alt+Space"),
     ("hotkeys.new_task", "Ctrl+Alt+N"),
-    ("hotkeys.new_note", "Ctrl+Alt+M"),
+    ("hotkeys.new_note", "Ctrl+Alt+Q"),
+    ("hotkeys.new_journal", "Ctrl+Alt+J"),
+    ("shortcuts.open_today", "Primary+1"),
+    ("shortcuts.open_calendar", "Primary+2"),
+    ("shortcuts.open_notes", "Primary+3"),
+    ("shortcuts.open_journal", "Primary+4"),
+    ("shortcuts.open_plans", "Primary+5"),
+    ("shortcuts.open_settings", "Primary+Comma"),
+    ("shortcuts.new_current", "Primary+N"),
+    ("shortcuts.save_current", "Primary+S"),
+    ("shortcuts.close_main_window", "Primary+W"),
+    ("shortcuts.toggle_edit_preview", "Primary+Slash"),
     ("appearance.theme", "system"),
     ("appearance.density", "comfortable"),
     ("appearance.ball_size", "48"),
@@ -34,6 +45,8 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("today.show_completed", "true"),
     ("today.later_collapsed", "true"),
     ("data.backup_dir", ""),
+    ("data.manual_backup_notice_ack", "false"),
+    ("data.full_export_notice_ack", "false"),
     ("window.main_geometry", ""),
 ];
 
@@ -131,8 +144,7 @@ fn migrate_one(
             ("app_id", "fastnote"),
             ("created_at", timestamp),
             ("first_run_at", timestamp),
-            ("last_backup_at", ""),
-            ("last_backup_path", ""),
+            ("data_revision", "0"),
             ("app_version", env!("CARGO_PKG_VERSION")),
         ] {
             tx.execute(

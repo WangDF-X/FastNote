@@ -1,15 +1,22 @@
 mod caption;
+mod clipboard;
+mod data_dialog;
+mod data_files;
 mod dialog;
 mod error;
 mod hotkey;
 mod links;
 mod monitors;
 mod resources;
+mod restart;
 mod theme;
 mod tray;
 mod window;
 
 pub use caption::configure_custom_caption;
+pub use clipboard::copy_path_text;
+pub use data_dialog::{pick_backup_directory, pick_backup_file, pick_fnzip_file, save_fnzip_file};
+pub use data_files::{open_data_directory, open_text_document};
 pub use dialog::pick_image_file;
 pub use error::PlatformError;
 pub use hotkey::WindowsHotkey;
@@ -18,6 +25,7 @@ pub use monitors::{monitor_at_point, monitors};
 pub use resources::{
     process_resources, uptime_milliseconds, window_belongs_to_process, ProcessResources,
 };
+pub use restart::{wait_for_parent_exit, wait_for_restore_parent, RestoreReadiness};
 pub use theme::{system_theme_is_dark, WindowsThemeMonitor};
 pub use tray::{install_event_handlers, WindowsTray};
 pub use window::{
