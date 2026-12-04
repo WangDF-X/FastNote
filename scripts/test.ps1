@@ -21,7 +21,11 @@ function Invoke-CargoStep {
     }
 }
 
+$previousIncremental = $env:CARGO_INCREMENTAL
 try {
+    # Keep incremental compilation disabled only for these checks.
+    $env:CARGO_INCREMENTAL = "0"
+
     Invoke-CargoStep -Name "Check formatting" -Arguments @("fmt", "--all", "--check")
     Invoke-CargoStep -Name "Run Clippy" -Arguments @(
         "clippy",
@@ -48,5 +52,6 @@ try {
     Write-Host "`nAll automated checks passed." -ForegroundColor Green
 }
 finally {
+    $env:CARGO_INCREMENTAL = $previousIncremental
     Pop-Location
 }

@@ -74,7 +74,11 @@ impl Runtime {
         if !self.ready.get() || self.finished.get() {
             return;
         }
-        let page = self.controller.borrow().shell_view().page_label;
+        let view = self.controller.borrow().shell_view();
+        let page = view.page_label;
+        if page == "设置" && view.settings_section == "about" {
+            self.paint_about();
+        }
         self.request_data_snapshot();
         if self.with_ui(|ui| ui.ensure_page_resources(page)) == Some(true) {
             tracing::info!(phase = "page_resources_created", query_scope = "today");

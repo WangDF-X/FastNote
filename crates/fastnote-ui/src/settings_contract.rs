@@ -3,7 +3,7 @@
 const MAIN: &str = include_str!("../ui/app-window.slint");
 
 #[test]
-fn test_settings_keep_five_fixed_groups_data_subnavigation_and_explicit_placeholders() {
+fn test_settings_keep_five_fixed_groups_data_subnavigation_and_about_page() {
     let workspace = include_str!("../ui/settings/workspace.slint");
     for label in ["通用与外观", "快捷键", "任务偏好", "数据管理", "关于"] {
         assert!(workspace.contains(&format!("label: \"{label}\"")));
@@ -16,11 +16,112 @@ fn test_settings_keep_five_fixed_groups_data_subnavigation_and_explicit_placehol
         "selected: root.section == page.key || (page.key == \"data\" && root.data-section);"
     ));
     assert!(MAIN.contains("section == \"data\" ? \"settings:section:data\""));
-    assert!(MAIN.contains("SettingsPlaceholder {"));
+    assert!(MAIN.contains("AboutPage {"));
     let general = include_str!("../ui/components/general-settings.slint");
     assert!(general.contains("开机启动\"; status: \"后续开放"));
     assert!(general.contains("七主题完整规格尚待最终确认"));
     assert!(!general.contains("theme_id") && !general.contains("settings:autostart"));
+}
+
+#[test]
+fn test_about_matches_brand_card_and_update_layout() {
+    let about = include_str!("../ui/settings/about.slint");
+    // 单页排版：品牌区之后是版本/更新、许可证、资源入口和页脚。
+    assert!(!about.contains("SettingCard {"));
+    assert!(!about.contains("SettingsHeading { title: \"关于\";"));
+    assert!(about.contains("source: ShellPalette.brand-icon;"));
+    assert!(about.contains("text: \"FastNote\";"));
+    assert!(about.contains("text: \"Windows x64\";"));
+    assert!(about.contains("text: \"Made with\";"));
+    assert!(about.contains("text: \"♥\";"));
+    assert!(about.contains("AuthorLink {"));
+    assert!(about.contains("root.action(\"about:author\")"));
+    // 更新区由视图结构和状态驱动，四种状态颜色均已接线。
+    assert!(about.contains("in property <AboutUpdateView> update;"));
+    assert!(about.contains("VersionPill {"));
+    assert!(about.contains("StatusPill {"));
+    assert!(about.contains("root.update.state == 1 ? ShellPalette.success"));
+    assert!(about.contains("root.update.state == 2 ? ShellPalette.accent"));
+    assert!(about.contains("root.update.state == 4 ? ShellPalette.warning"));
+    assert!(about.contains("root.action(\"about:check\")"));
+    assert!(about.contains("if root.update.banner-open"));
+    assert!(about.contains("for note in root.update.notes"));
+    assert!(about.contains("root.update.progress + \"%\""));
+    assert!(about.contains("root.action(\"about:update-download\")"));
+    assert!(about.contains("root.action(\"about:releases\")"));
+    assert!(about.contains("root.action(\"about:copy-version\")"));
+    // 许可证行仍显示真实许可证名称和程序内查看入口。
+    let license_row = about.split_once("license-row :=").unwrap().1;
+    assert!(license_row.contains("text: root.license;"));
+    assert!(license_row.contains("label: \"查看许可证内容\";"));
+    assert!(license_row.contains("root.action(\"about:license\")"));
+    // 资源入口整行可点击，且保留帮助提示与日志入口。
+    assert!(about.contains("title: \"官方网站\";"));
+    assert!(about.contains("title: \"GitHub 仓库\";"));
+    assert!(about.contains("title: \"打开日志文件夹\";"));
+    assert!(about.contains("root.action(\"about:homepage\")"));
+    assert!(about.contains("root.action(\"about:github\")"));
+    assert!(about.contains("root.action(\"about:logs\")"));
+    assert!(about.contains("HelpTip {"));
+    // 作者行紧贴左侧，不能被布局拉伸成四段。
+    let author_line = about
+        .split_once("author-line := HorizontalLayout {")
+        .unwrap()
+        .1;
+    assert!(author_line
+        .split_once("author-link := AuthorLink")
+        .unwrap()
+        .0
+        .contains("horizontal-stretch: 0;"));
+    // 品牌区固定在滚动区域之外，只有中间卡片滚动。
+    assert!(
+        about.find("// 品牌区固定在页面顶部").unwrap()
+            < about.find("scroll := ScrollView").unwrap()
+    );
+    // 页脚固定在页面底部，内容缩短时把滚动位置夹回可滚动范围。
+    assert!(about.find("card-two :=").unwrap() < about.find("// 页脚固定在页面下边框").unwrap());
+    assert!(about.contains("changed max-scroll =>"));
+    assert!(about.contains("changed banner-open =>"));
+    assert!(!about.contains("about:third-party") && !about.contains("第三方"));
+    assert!(MAIN.contains("in property <AboutUpdateView> about-update;"));
+    assert!(MAIN.contains("update: root.about-update;"));
+}
+
+#[test]
+fn test_license_is_shown_in_an_in_app_read_only_dialog() {
+    let about = include_str!("../ui/settings/about.slint");
+    assert!(about.contains("label: \"查看许可证内容\";"));
+    let app = include_str!("../../fastnote-app/src/desktop/about.rs");
+    assert!(app.contains("read_license_text"));
+    assert!(!app.contains("open_text_document"));
+    assert!(app.contains("open_web_link"));
+    assert!(app.contains("copy_path_text"));
+    assert!(app.contains("about:license-copy"));
+    assert!(app.contains("about:copy-version"));
+    assert!(app.contains("https://wangdf-x.github.io/FastNote/"));
+    assert!(app.contains("https://github.com/WangDF-X/FastNote"));
+    assert!(app.contains("https://github.com/WangDF-X/FastNote/releases"));
+    assert!(app.contains("https://github.com/WangDF-X"));
+    let update = include_str!("../../fastnote-app/src/desktop/about_update.rs");
+    assert!(update.contains("pub(super) struct DemoUpdate"));
+    assert!(update.contains("Phase::Available"));
+    assert!(update.contains("DEMO_VERSION"));
+    assert!(update.contains("banner_open"));
+    let dialog = include_str!("../ui/settings/license-dialog.slint");
+    assert!(dialog.contains("export component LicenseDialog inherits Rectangle {"));
+    assert!(dialog.contains("ScrollView {"));
+    assert!(dialog.contains("text: root.text;"));
+    assert!(dialog.contains("event.text == \"\\u{1b}\""));
+    assert!(dialog.contains("label: \"关闭\";"));
+    assert!(dialog.contains("label: \"复制全文\";"));
+    assert!(dialog.contains("copy-requested"));
+    assert!(MAIN.contains("import { LicenseDialog } from \"settings/license-dialog.slint\";"));
+    assert!(MAIN.contains("open: root.about-license-open;"));
+    assert!(MAIN.contains("closed => {"));
+    assert!(MAIN.contains("root.route_action(\"about:license-close\")"));
+    assert!(MAIN.contains("copy-requested => {"));
+    assert!(MAIN.contains("root.route_action(\"about:license-copy\")"));
+    assert!(MAIN.contains("root.about-license-open"));
 }
 
 #[test]
@@ -237,7 +338,9 @@ fn test_shortcut_editor_traps_real_focus_and_captures_drafts_without_immediate_s
     assert!(projection.contains("rows[..global_count].to_vec()"));
     assert!(projection.contains("rows[global_count..navigation_end].to_vec()"));
     assert!(projection.contains("rows[navigation_end..].to_vec()"));
-    assert!(MAIN.contains("root.dialog-visible || root.shortcut-dialog-open || root.ime-composing"));
+    assert!(MAIN.contains(
+        "root.dialog-visible || root.shortcut-dialog-open || root.about-license-open || root.ime-composing"
+    ));
 }
 
 #[test]

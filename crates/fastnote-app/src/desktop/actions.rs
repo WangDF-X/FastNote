@@ -35,6 +35,7 @@ impl Runtime {
             return self.unchanged_shell();
         }
         if self.handle_data_action(action)
+            || self.handle_about_action(action)
             || self.handle_setting_action(action)
             || self.handle_task_action(action)
         {

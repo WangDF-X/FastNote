@@ -1,5 +1,7 @@
 //! Windows 驻留闭环；UI 线程拥有窗口/句柄，DB worker 拥有设置与任务的唯一 SQLite 写连接。
 
+mod about;
+mod about_update;
 mod actions;
 mod ball;
 mod board;

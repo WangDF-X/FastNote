@@ -230,7 +230,6 @@ fn test_setting_pages_keep_natural_card_heights_and_top_aligned_compact_spacing(
         include_str!("../ui/components/general-settings.slint"),
         include_str!("../ui/settings/hotkeys.slint"),
         include_str!("../ui/settings/task-preferences.slint"),
-        include_str!("../ui/settings/placeholder.slint"),
         include_str!("../ui/data/storage.slint"),
         include_str!("../ui/data/backup.slint"),
         include_str!("../ui/data/transfer.slint"),

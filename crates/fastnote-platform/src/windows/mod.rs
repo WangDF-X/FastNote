@@ -16,7 +16,7 @@ mod window;
 pub use caption::configure_custom_caption;
 pub use clipboard::copy_path_text;
 pub use data_dialog::{pick_backup_directory, pick_backup_file, pick_fnzip_file, save_fnzip_file};
-pub use data_files::open_data_directory;
+pub use data_files::{open_data_directory, open_text_document};
 pub use dialog::pick_image_file;
 pub use error::PlatformError;
 pub use hotkey::WindowsHotkey;
