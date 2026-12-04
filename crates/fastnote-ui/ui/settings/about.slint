@@ -1,78 +1,783 @@
 import { ScrollView } from "std-widgets.slint";
 import { ShellPalette } from "../palette.slint";
-import { ShellDensity } from "../density.slint";
+import { ShellFocus } from "../shell-focus.slint";
 import { ActionButton } from "../components/action-button.slint";
-import { SettingCard } from "card.slint";
-import { SettingsHeading } from "help.slint";
-import { SettingsStyle, SettingsBadge } from "style.slint";
+import { HelpTip } from "help.slint";
+import { AboutUpdateView } from "types.slint";
+import { TaskStyle } from "../tasks/task-style.slint";
+/// 版本号胶囊：点击复制，成功后在原位短暂显示「已复制」。
+component VersionPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback activated();
+    private property <bool> copied: false;
+    height: 24px;
+    width: pill-text.preferred-width + copy-icon.width + 22px;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: ShellPalette.border;
+    background: root.copied ? ShellPalette.success-subtle : mouse.has-hover ? ShellPalette.hover : ShellPalette.subtle;
+    animate background { duration: 120ms; }
+    opacity: root.enabled ? 1 : 0.55;
+    accessible-role: button;
+    accessible-label: root.copied ? "已复制版本与环境信息" : "复制版本与环境信息";
+    accessible-action-default => {
+        if (root.enabled) {
+            root.activated();
+            root.copied = true;
+        }
+    }
 
+    pill-text := Text {
+        x: 9px;
+        height: parent.height;
+        text: root.copied ? "已复制" : root.label;
+        font-size: 12px;
+        font-family: "Cascadia Mono";
+        color: root.copied ? ShellPalette.success : ShellPalette.text-secondary;
+        vertical-alignment: center;
+    }
+    copy-icon := Image {
+        x: pill-text.x + pill-text.preferred-width + 4px;
+        y: (parent.height - 12px) / 2;
+        width: 12px;
+        height: 12px;
+        source: @image-url("../../../../ui/icons/copy.svg");
+        colorize: root.copied ? ShellPalette.success : ShellPalette.text-tertiary;
+        accessible-role: none;
+    }
+    Timer {
+        interval: 1500ms;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+    mouse := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.activated();
+            root.copied = true;
+        }
+    }
+}
+
+/// 作者链接：点击打开作者 GitHub 主页，悬停显示说明。
+component AuthorLink inherits Rectangle {
+    in property <bool> enabled: true;
+    callback activated();
+    private property <bool> hovered: mouse.has-hover;
+    height: 20px;
+    width: author-text.preferred-width + arrow-icon.width + 8px;
+    border-radius: 5px;
+    background: root.hovered && root.enabled ? ShellPalette.accent-subtle : transparent;
+    animate background { duration: 120ms; }
+    opacity: root.enabled ? 1 : 0.55;
+    accessible-role: button;
+    accessible-label: "访问 WangDF-X 的 GitHub 主页";
+    accessible-action-default => { if (root.enabled) { root.activated(); } }
+
+    author-text := Text {
+        x: 4px;
+        height: parent.height;
+        text: "WangDF-X";
+        font-size: 12px;
+        font-weight: 500;
+        color: root.hovered && root.enabled ? ShellPalette.accent : ShellPalette.text-primary;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: author-text.x;
+        y: parent.height - 1px;
+        width: author-text.preferred-width;
+        height: 1px;
+        background: root.hovered && root.enabled ? ShellPalette.accent : ShellPalette.border-strong;
+    }
+    arrow-icon := Image {
+        x: author-text.x + author-text.preferred-width + 2px;
+        y: (parent.height - 10px) / 2;
+        width: 10px;
+        height: 10px;
+        source: @image-url("../../../../ui/icons/arrow-up-right.svg");
+        colorize: root.hovered && root.enabled ? ShellPalette.accent : ShellPalette.text-tertiary;
+        accessible-role: none;
+    }
+    mouse := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.activated(); }
+    }
+    Tooltip {
+        Rectangle {
+            preferred-width: 250px;
+            min-width: 250px;
+            max-width: 250px;
+            preferred-height: tip-text.preferred-height + 12px;
+            min-height: tip-text.preferred-height + 12px;
+            max-height: tip-text.preferred-height + 12px;
+            background: transparent;
+            tip-text := Text {
+                x: 8px;
+                y: 6px;
+                width: parent.width - 16px;
+                text: "访问 GitHub 主页 · github.com/WangDF-X";
+                font-size: 11.5px;
+                color: ShellPalette.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+/// 行首方形图标，状态色只作用于图标和底色。
+component MetaIcon inherits Rectangle {
+    in property <image> icon;
+    in property <color> tone: ShellPalette.text-secondary;
+    in property <color> fill: ShellPalette.subtle;
+    in property <angle> rotation: 0deg;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: root.fill;
+    Image {
+        x: 9px;
+        y: 9px;
+        width: 16px;
+        height: 16px;
+        source: root.icon;
+        colorize: root.tone;
+        transform-rotation: root.rotation;
+        transform-origin: { x: self.width / 2, y: self.height / 2 };
+        accessible-role: none;
+    }
+}
+
+/// 动态状态胶囊；颜色和边框随更新状态变化。
+component StatusPill inherits Rectangle {
+    in property <string> label;
+    in property <color> tone: ShellPalette.text-secondary;
+    in property <color> fill: ShellPalette.subtle;
+    in property <color> line: ShellPalette.border;
+    height: 22px;
+    width: pill-label.preferred-width + 16px;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: root.line;
+    background: root.fill;
+    accessible-role: text;
+    accessible-label: root.label;
+    pill-label := Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        text: root.label;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: root.tone;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+}
+
+/// 整行可点击的资源入口，保留鼠标悬停、键盘 Enter/空格和焦点环。
+component LinkRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <image> icon;
+    in property <bool> external: true;
+    in property <bool> enabled: true;
+    in property <string> focus-key: "";
+    callback activated();
+    private property <bool> keyboard-focused: keyboard.has-focus;
+    private property <int> focus-tick: ShellFocus.restore-tick;
+
+    height: row-body.preferred-height;
+    background: mouse.has-hover && root.enabled ? ShellPalette.hover : ShellPalette.surface;
+    animate background { duration: 120ms; }
+    opacity: root.enabled ? 1 : 0.55;
+    accessible-role: button;
+    accessible-label: root.title + "：" + root.subtitle;
+    accessible-action-default => { if (root.enabled) { root.activated(); } }
+
+    changed keyboard-focused => {
+        if (keyboard-focused) { ShellFocus.claim(root.focus-key); }
+    }
+    changed focus-tick => {
+        if (root.enabled && root.focus-key != "" && ShellFocus.anchor == root.focus-key) {
+            keyboard.focus();
+        }
+    }
+
+    row-body := HorizontalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        MetaIcon {
+            icon: root.icon;
+            tone: ShellPalette.text-secondary;
+            fill: ShellPalette.subtle;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            alignment: start;
+            Text {
+                text: root.title;
+                font-size: 13.5px;
+                font-weight: 600;
+                color: ShellPalette.text-primary;
+            }
+            Text {
+                text: root.subtitle;
+                font-size: 12px;
+                color: ShellPalette.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+        Image {
+            width: 16px;
+            height: 16px;
+            source: root.external ? @image-url("../../../../ui/icons/arrow-up-right.svg") : @image-url("../../../../ui/icons/chevron-right.svg");
+            colorize: mouse.has-hover && root.enabled ? ShellPalette.accent : ShellPalette.text-tertiary;
+            accessible-role: none;
+        }
+    }
+
+    Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 8px;
+        border-width: 2px;
+        border-color: ShellPalette.accent;
+        background: transparent;
+        visible: ShellFocus.show-indicators && keyboard.has-focus;
+    }
+
+    keyboard := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (ShellFocus.ime-composing || event.modifiers.control || event.modifiers.alt || event.modifiers.meta) { return reject; }
+            if (event.text == "\n" || event.text == " ") {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+        mouse := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => {
+                keyboard.focus();
+                root.activated();
+            }
+        }
+    }
+}
+
+/// 技术栈标签，仅作只读展示。
+component TechPill inherits Rectangle {
+    in property <string> label;
+    height: 21px;
+    width: tech-label.preferred-width + 18px;
+    border-radius: 5px;
+    background: ShellPalette.subtle;
+    accessible-role: text;
+    accessible-label: root.label;
+    tech-label := Text {
+        x: 9px;
+        width: parent.width - 18px;
+        height: parent.height;
+        text: root.label;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: ShellPalette.text-secondary;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+}
+
+/// SET-03 §5：关于页按「品牌 → 版本与更新 → 许可证 → 资源入口 → 页脚」单页排版。
+/// 更新区只读取 AboutUpdateView；当前由本地演示数据填充，接入真实服务后替换数据源。
 export component AboutPage inherits Rectangle {
     in property <string> version;
     in property <string> build-id;
     in property <string> license;
-    in property <bool> third-party-available;
-    in property <bool> enabled;
+    in property <bool> enabled: true;
+    in property <AboutUpdateView> update;
     in-out property <length> scroll-y;
     callback action(string);
 
-    scroll := ScrollView {
-        content-y <=> root.scroll-y;
-        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
-        content-width: self.visible-width;
-        content-height: max(self.visible-height, body.preferred-height);
+    // 更新状态在视觉上的四种语义色；0 未接入时保持中性。
+    private property <color> update-tone: root.update.state == 1 ? ShellPalette.success
+        : root.update.state == 2 ? ShellPalette.accent
+        : root.update.state == 4 ? ShellPalette.warning
+        : ShellPalette.text-secondary;
+    private property <color> update-fill: root.update.state == 1 ? ShellPalette.success-subtle
+        : root.update.state == 2 ? ShellPalette.accent-subtle
+        : root.update.state == 4 ? ShellPalette.warning-subtle
+        : ShellPalette.subtle;
+    private property <color> update-line: root.update.state == 1 ? ShellPalette.success-border
+        : root.update.state == 2 ? ShellPalette.accent-border
+        : root.update.state == 4 ? ShellPalette.warning-border
+        : root.update.state == 3 ? ShellPalette.border
+        : transparent;
+    private property <image> update-icon: root.update.state == 1 ? @image-url("../../../../ui/icons/check-circle.svg")
+        : root.update.state == 2 ? @image-url("../../../../ui/icons/arrow-up-circle.svg")
+        : root.update.state == 3 ? @image-url("../../../../ui/icons/spinner.svg")
+        : root.update.state == 4 ? @image-url("../../../../ui/icons/alert-triangle.svg")
+        : @image-url("../../../../ui/icons/package.svg");
+    private property <bool> update-busy: root.update.state == 3;
+    private property <angle> spinner-angle: 0deg;
+    changed update-busy => {
+        if (!root.update-busy) { root.spinner-angle = 0deg; }
+    }
+
+    // 只在检查中的 900ms 内旋转，不常驻刷新。
+    Timer {
+        interval: 90ms;
+        running: root.update-busy;
+        triggered => { root.spinner-angle = root.spinner-angle + 18deg; }
+    }
+
+    // 更新横幅消失后内容变短，把残留的滚动位置夹回可滚动范围，避免顶部被裁掉。
+    private property <length> max-scroll: max(0px, body.preferred-height - scroll.visible-height);
+    changed max-scroll => {
+        if (root.scroll-y > root.max-scroll) { root.scroll-y = root.max-scroll; }
+    }
+    // 横幅收起时直接回到顶部，避免残留滚动位置把品牌区顶出可视区域。
+    private property <bool> banner-open: root.update.banner-open;
+    changed banner-open => {
+        if (!root.banner-open) { root.scroll-y = 0px; }
+    }
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        spacing: 0;
+
+        // 品牌区固定在页面顶部，不参与中间卡片滚动。
+        HorizontalLayout {
+            alignment: center;
+            padding-top: 34px;
+                    // 品牌区：图标、名称、平台标签、简介与作者入口。
+                    brand := HorizontalLayout {
+                width: min(540px, parent.width - 48px);
+                        padding-top: 4px;
+                        padding-bottom: 10px;
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 18px;
+                        cross-axis-alignment: start;
+                        Rectangle {
+                            width: 72px;
+                            height: 72px;
+                            border-radius: 16px;
+                            clip: true;
+                            border-width: 1px;
+                            border-color: ShellPalette.border;
+                            background: ShellPalette.subtle;
+                            drop-shadow-color: ShellPalette.shadow;
+                            drop-shadow-blur: 18px;
+                            drop-shadow-offset-y: 6px;
+                            Image {
+                                width: 72px;
+                                height: 72px;
+                                source: ShellPalette.brand-icon;
+                                accessible-role: image;
+                                accessible-label: "FastNote";
+                            }
+                        }
+                        brand-info := VerticalLayout {
+                            alignment: start;
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            title-line := HorizontalLayout {
+                                alignment: start;
+                                spacing: 10px;
+                                cross-axis-alignment: center;
+                                Text {
+                                    text: "FastNote";
+                                    color: ShellPalette.text-primary;
+                                    font-size: 27px;
+                                    font-weight: 700;
+                                    font-family: TaskStyle.date-font-family;
+                                    horizontal-stretch: 0;
+                                }
+                                Rectangle {
+                                    height: 20px;
+                                    width: platform-label.preferred-width + 16px;
+                                    horizontal-stretch: 0;
+                                    border-radius: 10px;
+                                    border-width: 1px;
+                                    border-color: ShellPalette.border;
+                                    background: ShellPalette.subtle;
+                                    platform-label := Text {
+                                        x: 8px;
+                                        width: parent.width - 16px;
+                                        height: parent.height;
+                                        text: "Windows x64";
+                                        font-size: 11px;
+                                        font-family: "Cascadia Mono";
+                                        color: ShellPalette.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                            Text {
+                                text: "轻量级跨平台任务管理工具";
+                                color: ShellPalette.text-secondary;
+                                font-size: 13.5px;
+                                wrap: word-wrap;
+                            }
+                            author-line := HorizontalLayout {
+                                alignment: start;
+                                spacing: 4px;
+                                cross-axis-alignment: center;
+                                Text { text: "Made with"; color: ShellPalette.text-secondary; font-size: 12px; horizontal-stretch: 0; }
+                                Text { text: "♥"; color: #E11D48; font-size: 12px; horizontal-stretch: 0; }
+                                Text { text: "by"; color: ShellPalette.text-secondary; font-size: 12px; horizontal-stretch: 0; }
+                                author-link := AuthorLink {
+                                    enabled: root.enabled;
+                                    horizontal-stretch: 0;
+                                    activated => { root.action("about:author"); }
+                                }
+                            }
+                        }
+                    }
+        }
+        scroll := ScrollView {
+            vertical-stretch: 1;
+            content-y <=> root.scroll-y;
+            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, body.preferred-height);
         body := VerticalLayout {
             alignment: start;
-            padding: ShellDensity.page-inset; spacing: SettingsStyle.section-gap;
-            SettingsHeading { title: "关于 FastNote"; text-size: 18px; }
+            width: scroll.visible-width;
+            padding-top: 16px;
+            padding-bottom: 36px;
+            padding-left: 24px;
+            padding-right: 24px;
+            spacing: 0;
+            HorizontalLayout {
+                alignment: center;
+                content := VerticalLayout {
+                    width: min(540px, scroll.visible-width - 48px);
+                    spacing: 16px;
 
-            // Typora 式品牌区：居中、克制，不使用装饰图标。
-            brand := VerticalLayout {
-                alignment: center; spacing: 6px;
-                padding: 8px;
-                Text { text: "FastNote"; color: ShellPalette.text-primary; font-size: 28px; font-weight: 300; horizontal-alignment: center; }
-                Text { text: "轻量级跨平台任务管理工具"; color: ShellPalette.text-secondary; font-size: ShellDensity.body; horizontal-alignment: center; }
-                if root.build-id != "": Text {
-                    text: "版本 " + root.version + "（构建 " + root.build-id + "）";
-                    color: ShellPalette.text-secondary; font-size: ShellDensity.caption; horizontal-alignment: center; wrap: word-wrap;
+                    // 版本、更新与许可证共用一个分组，行间只用细分隔线。
+                    card-one := Rectangle {
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: ShellPalette.border;
+                        background: ShellPalette.surface;
+                        clip: true;
+                        VerticalLayout {
+                            spacing: 0;
+
+                            version-row := Rectangle {
+                                height: version-body.preferred-height;
+                                background: ShellPalette.surface;
+                                version-body := HorizontalLayout {
+                                    padding-top: 14px;
+                                    padding-bottom: 14px;
+                                    padding-left: 18px;
+                                    padding-right: 18px;
+                                    spacing: 12px;
+                                    cross-axis-alignment: center;
+                                    MetaIcon {
+                                        icon: root.update-icon;
+                                        tone: root.update-tone;
+                                        fill: root.update-fill;
+                                        rotation: root.update-busy ? root.spinner-angle : 0deg;
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 3px;
+                                        alignment: start;
+                                        HorizontalLayout {
+                                            spacing: 7px;
+                                            cross-axis-alignment: center;
+                                            Text {
+                                                text: "当前版本";
+                                                font-size: 13.5px;
+                                                font-weight: 600;
+                                                color: ShellPalette.text-primary;
+                                            }
+                                            VersionPill {
+                                                label: "v" + root.version;
+                                                enabled: root.enabled;
+                                                activated => { root.action("about:copy-version"); }
+                                            }
+                                            StatusPill {
+                                                label: root.update.status-label;
+                                                tone: root.update-tone;
+                                                fill: root.update-fill;
+                                                line: root.update-line;
+                                            }
+                                        }
+                                        Text {
+                                            text: root.update.summary;
+                                            font-size: 12px;
+                                            color: root.update.state == 4 ? root.update-tone : ShellPalette.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        cross-axis-alignment: center;
+                                        ActionButton {
+                                            label: root.update.state == 4 ? "重试"
+                                                : root.update.state == 3 ? "检查中…"
+                                                : root.update.state == 2 ? "重新检查"
+                                                : "检查更新";
+                                            text-size: 12.5px;
+                                            enabled: root.enabled && !root.update-busy && root.update.state != 0;
+                                            focus-key: "about:check";
+                                            activated => { root.action("about:check"); }
+                                        }
+                                        if root.update.state == 0: HelpTip {
+                                            label: "检查更新";
+                                            text: "自动更新检查服务尚未接入。接入后仅在你点击时连接更新服务器；不发送任务、笔记、日记或设备标识。";
+                                            available-width: 320px;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: ShellPalette.border; }
+
+                            // 发现新版本时在版本行下方展开，不另起遮挡内容的弹窗。
+                            if root.update.banner-open: Rectangle {
+                                height: banner-body.preferred-height;
+                                background: ShellPalette.accent-subtle;
+                                banner-body := VerticalLayout {
+                                    padding-top: 14px;
+                                    padding-bottom: 15px;
+                                    padding-left: 64px;
+                                    padding-right: 18px;
+                                    spacing: 6px;
+                                    alignment: start;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text {
+                                            text: "FastNote v" + root.update.latest-version + " 现已发布";
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            color: ShellPalette.accent;
+                                            horizontal-stretch: 1;
+                                            wrap: word-wrap;
+                                        }
+                                        Text {
+                                            text: root.update.release-date + " · " + root.update.release-size;
+                                            font-size: 11px;
+                                            font-family: "Cascadia Mono";
+                                            color: ShellPalette.text-secondary;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        alignment: start;
+                                        for note in root.update.notes: HorizontalLayout {
+                                            spacing: 6px;
+                                            cross-axis-alignment: start;
+                                            Text {
+                                                text: "•";
+                                                font-size: 12.5px;
+                                                font-weight: 700;
+                                                color: ShellPalette.accent;
+                                            }
+                                            Text {
+                                                text: note;
+                                                font-size: 12.5px;
+                                                color: ShellPalette.text-secondary;
+                                                horizontal-stretch: 1;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        padding-top: 4px;
+                                        spacing: 8px;
+                                        cross-axis-alignment: center;
+                                        ActionButton {
+                                            label: root.update.download-label;
+                                            primary: true;
+                                            with-icon: !root.update.download-ready;
+                                            icon: @image-url("../../../../ui/icons/download.svg");
+                                            text-size: 12.5px;
+                                            enabled: root.enabled && (root.update.progress == 0 || root.update.download_ready);
+                                            focus-key: "about:update-download";
+                                            activated => { root.action("about:update-download"); }
+                                        }
+                                        ActionButton {
+                                            label: "查看完整日志 ↗";
+                                            ghost: true;
+                                            accent-hover: true;
+                                            text-size: 12.5px;
+                                            text-color: ShellPalette.accent;
+                                            enabled: root.enabled;
+                                            focus-key: "about:releases";
+                                            activated => { root.action("about:releases"); }
+                                        }
+                                    }
+                                    if root.update.progress > 0 || root.update.download-ready: VerticalLayout {
+                                        padding-top: 4px;
+                                        spacing: 5px;
+                                        HorizontalLayout {
+                                            Text {
+                                                text: root.update.progress-label;
+                                                font-size: 11.5px;
+                                                font-family: "Cascadia Mono";
+                                                color: ShellPalette.text-secondary;
+                                                horizontal-stretch: 1;
+                                                wrap: word-wrap;
+                                            }
+                                            Text {
+                                                text: root.update.progress + "%";
+                                                font-size: 11.5px;
+                                                font-family: "Cascadia Mono";
+                                                color: ShellPalette.text-secondary;
+                                            }
+                                        }
+                                        Rectangle {
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: ShellPalette.accent-border;
+                                            Rectangle {
+                                                width: parent.width * root.update.progress * 0.01;
+                                                height: parent.height;
+                                                border-radius: 3px;
+                                                background: ShellPalette.accent;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if root.update.banner-open: Rectangle { height: 1px; background: ShellPalette.accent-border; }
+
+                            license-row := Rectangle {
+                                height: license-body.preferred-height;
+                                background: ShellPalette.surface;
+                                license-body := HorizontalLayout {
+                                    padding-top: 14px;
+                                    padding-bottom: 14px;
+                                    padding-left: 18px;
+                                    padding-right: 18px;
+                                    spacing: 12px;
+                                    cross-axis-alignment: center;
+                                    MetaIcon {
+                                        icon: @image-url("../../../../ui/icons/file-text.svg");
+                                        tone: ShellPalette.text-secondary;
+                                        fill: ShellPalette.subtle;
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 3px;
+                                        alignment: start;
+                                        Text {
+                                            text: "开源许可证";
+                                            font-size: 13.5px;
+                                            font-weight: 600;
+                                            color: ShellPalette.text-primary;
+                                        }
+                                        Text {
+                                            text: root.license;
+                                            font-size: 12px;
+                                            color: ShellPalette.text-secondary;
+                                        }
+                                    }
+                                    ActionButton {
+                                        label: "查看许可证内容";
+                                        text-size: 12.5px;
+                                        enabled: root.enabled;
+                                        focus-key: "about:license";
+                                        activated => { root.action("about:license"); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 资源与诊断入口：整行可点击，外链用右上箭头，文件夹用右箭头。
+                    card-two := Rectangle {
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: ShellPalette.border;
+                        background: ShellPalette.surface;
+                        clip: true;
+                        VerticalLayout {
+                            spacing: 0;
+                            LinkRow {
+                                title: "官方网站";
+                                subtitle: "查看产品介绍与使用文档";
+                                icon: @image-url("../../../../ui/icons/globe.svg");
+                                external: true;
+                                enabled: root.enabled;
+                                focus-key: "about:homepage";
+                                activated => { root.action("about:homepage"); }
+                            }
+                            Rectangle { height: 1px; background: ShellPalette.border; }
+                            LinkRow {
+                                title: "GitHub 仓库";
+                                subtitle: "浏览源码、提交 Issue 或参与贡献";
+                                icon: @image-url("../../../../ui/icons/github.svg");
+                                external: true;
+                                enabled: root.enabled;
+                                focus-key: "about:github";
+                                activated => { root.action("about:github"); }
+                            }
+                            Rectangle { height: 1px; background: ShellPalette.border; }
+                            LinkRow {
+                                title: "打开日志文件夹";
+                                subtitle: "用于排查运行异常或反馈诊断信息";
+                                icon: @image-url("../../../../ui/icons/folder.svg");
+                                external: false;
+                                enabled: root.enabled;
+                                focus-key: "about:logs";
+                                activated => { root.action("about:logs"); }
+                            }
+                        }
+                    }
+
                 }
             }
+        }
+        }
 
-            SettingCard {
-                title: "版本与更新";
+        // 页脚固定在页面下边框，不随上方卡片或更新横幅高度移动。
+        footer := Rectangle {
+            height: 48px;
+            background: transparent;
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
                 HorizontalLayout {
-                    spacing: 16px; cross-axis-alignment: center;
-                    SettingsHeading { title: "版本"; text-size: ShellDensity.body; text-weight: 500; horizontal-stretch: 0; min-width: 88px; }
-                    Text { text: root.version; color: ShellPalette.text-secondary; font-size: ShellDensity.body; }
-                    SettingsBadge { label: "待接入"; }
+                    alignment: center;
+                    spacing: 6px;
+                    TechPill { label: "Rust"; }
+                    TechPill { label: "Slint"; }
+                    TechPill { label: "SQLite"; }
                 }
-                HorizontalLayout {
-                    spacing: 16px; cross-axis-alignment: center;
-                    SettingsHeading { title: "更新"; help: "仅在你点击时连接 GitHub；不发送任务、笔记、日记或设备标识。GitHub 会获得你的 IP 地址和 FastNote 版本。"; text-size: ShellDensity.body; text-weight: 500; horizontal-stretch: 0; min-width: 88px; }
-                    SettingsBadge { label: "稳定版"; }
-                    ActionButton { label: "检查更新"; enabled: false; }
+                Text {
+                    text: "© 2026 FastNote Contributors";
+                    font-size: 12px;
+                    color: ShellPalette.text-tertiary;
+                    horizontal-alignment: center;
                 }
-            }
-
-            SettingCard {
-                title: "许可证";
-                description: root.license;
-                HorizontalLayout {
-                    alignment: start; spacing: SettingsStyle.content-gap;
-                    ActionButton { label: "查看许可证"; enabled: root.enabled; focus-key: "about:license"; activated => { root.action("about:license"); } }
-                    ActionButton { label: "查看第三方开源许可"; enabled: root.enabled && root.third-party-available; focus-key: "about:third-party"; activated => { root.action("about:third-party"); } }
-                }
-                if !root.third-party-available: Text {
-                    text: "许可清单尚未生成"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption;
-                }
-            }
-
-            SettingCard {
-                title: "诊断";
-                HorizontalLayout {
-                    alignment: start;
-                    ActionButton { label: "打开日志文件夹"; enabled: root.enabled; focus-key: "about:logs"; activated => { root.action("about:logs"); } }
-                }
-                Text { text: "Rust · Slint · SQLite · © 2026 FastNote Contributors"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; wrap: word-wrap; }
             }
         }
     }

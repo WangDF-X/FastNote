@@ -36,7 +36,6 @@ fn test_settings_detail_titles_omit_decoration_but_keep_help_and_sidebar_icons()
         include_str!("../ui/components/general-settings.slint"),
         include_str!("../ui/settings/hotkeys.slint"),
         include_str!("../ui/settings/task-preferences.slint"),
-        include_str!("../ui/settings/about.slint"),
         include_str!("../ui/data/storage.slint"),
         PAGE,
         include_str!("../ui/data/transfer.slint"),

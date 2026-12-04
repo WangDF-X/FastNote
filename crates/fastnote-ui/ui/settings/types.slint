@@ -26,6 +26,23 @@ export struct SettingsView {
     bindings-busy: bool,
 }
 
+/// SET-03：关于页更新区只消费视图数据；真实更新服务接入后替换数据源即可。
+/// state：0 未接入、1 已是最新、2 发现新版本、3 检查中、4 检查失败。
+export struct AboutUpdateView {
+    state: int,
+    status-label: string,
+    summary: string,
+    latest-version: string,
+    release-date: string,
+    release-size: string,
+    notes: [string],
+    progress: int,
+    progress-label: string,
+    download-label: string,
+    download-ready: bool,
+    banner-open: bool,
+}
+
 export struct ShortcutRow {
     key: string,
     label: string,

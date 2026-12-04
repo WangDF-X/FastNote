@@ -14,17 +14,18 @@ import { TaskPreferences } from "settings/task-preferences.slint";
 import { HotkeySettings } from "settings/hotkeys.slint";
 import { ShortcutDialog } from "settings/shortcut-dialog.slint";
 import { AboutPage } from "settings/about.slint";
+import { LicenseDialog } from "settings/license-dialog.slint";
 import { StoragePage } from "data/storage.slint";
 import { BackupPage } from "data/backup.slint";
 import { TransferPage } from "data/transfer.slint";
 import { DataProgressHost } from "data/progress.slint";
 import { DataView, BackupRowView } from "data/types.slint";
 export { DataView, BackupRowView }
-import { SettingField, SettingsView, ShortcutRow } from "settings/types.slint";
+import { SettingField, SettingsView, ShortcutRow, AboutUpdateView } from "settings/types.slint";
 import { ShellDensity } from "density.slint";
 import { QuickCaptureWindow } from "notes/quick-capture.slint";
 export { QuickCaptureWindow }
-export { SettingField, SettingsView, ShortcutRow, ShellDensity }
+export { SettingField, SettingsView, ShortcutRow, AboutUpdateView, ShellDensity }
 import { FloatingBall, BallMenuWindow } from "floating-ball.slint";
 import { TitleBar } from "components/title-bar.slint";
 import { WindowOutline } from "components/window-outline.slint";
@@ -241,7 +242,11 @@ export component MainWindow inherits Window {
     in property <string> about-version;
     in property <string> about-build;
     in property <string> about-license;
-    in property <bool> about-third-party-available;
+    /// SET-03：更新区只消费视图数据；当前由本地演示状态填充，接入服务后替换数据源。
+    in property <AboutUpdateView> about-update;
+    /// SET-03：许可证全文在程序内只读窗口展示，不调用系统记事本。
+    in property <bool> about-license-open: false;
+    in property <string> about-license-text;
     in property <DataView> data-view;
     in property <[BackupRowView]> backup-rows;
     in property <bool> data-busy;
@@ -434,7 +439,7 @@ export component MainWindow inherits Window {
 
     /// SHELL-02 §8.1 / D-SHELL-02：路由焦点落在内容区，不抢走模态焦点。
     public function focus-route-content() {
-        if (!root.dialog-visible && !root.shortcut-dialog-open) {
+        if (!root.dialog-visible && !root.shortcut-dialog-open && !root.about-license-open) {
             if (root.current-page == "设置") {
                 ShellFocus.anchor = root.desktop-state == 2 ? "settings-retry" : root.desktop-state == 0 ? "settings-back"
                     : root.settings-section == "general" ? (!root.settings-view.entry.busy ? "entry-ball" : !root.settings-view.close.busy ? "close-entry" : !root.settings-view.density.busy ? "settings:density:comfortable" : !root.settings-view.size.busy ? "settings:ball:size" : !root.settings-view.opacity.busy ? "settings:ball:opacity" : !root.settings-view.week.busy ? "week-monday" : !root.settings-view.appearance-defaults.busy ? "settings:defaults:appearance" : "settings-back")
@@ -473,6 +478,13 @@ export component MainWindow inherits Window {
     // 锚点为空说明打开前焦点就在外壳上，直接回到外壳。
     changed dialog-visible => {
         if (!root.dialog-visible) {
+            ShellFocus.restore();
+        }
+    }
+
+    // SET-03：许可证窗口关闭后把焦点还给「查看许可证内容」。
+    changed about-license-open => {
+        if (!root.about-license-open) {
             ShellFocus.restore();
         }
     }
@@ -555,8 +567,8 @@ export component MainWindow inherits Window {
         height: parent.height;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
-            // SHELL-02 §6.1：对话框打开期间应用级快捷键不得穿透。
-            if (root.dialog-visible || root.shortcut-dialog-open || root.ime-composing || root.data-blocking) { return reject; }
+            // SHELL-02 §6.1：对话框或许可证窗口打开期间应用级快捷键不得穿透。
+            if (root.dialog-visible || root.shortcut-dialog-open || root.about-license-open || root.ime-composing || root.data-blocking) { return reject; }
             if (root.move-open) {
                 if (event.text == Key.Return && !root.move-busy && !event.modifiers.alt && !event.modifiers.meta && !event.modifiers.shift) {
                     if (root.move-dependency-count > 0) { root.move-detach-confirmed(); }
@@ -810,8 +822,8 @@ export component MainWindow inherits Window {
                         }
                         if root.settings-section == "about": AboutPage {
                             version: root.about-version; build-id: root.about-build; license: root.about-license;
-                            third-party-available: root.about-third-party-available;
-                            enabled: root.desktop-state == 1 && !root.dialog-visible && !root.shortcut-dialog-open;
+                            update: root.about-update;
+                            enabled: root.desktop-state == 1 && !root.dialog-visible && !root.shortcut-dialog-open && !root.about-license-open;
                             scroll-y <=> root.settings-scroll-y;
                             action(value) => { root.route_action(value); }
                         }
@@ -1128,6 +1140,23 @@ export component MainWindow inherits Window {
             }
             cancelled => {
                 root.dialog_cancel();
+            }
+        }
+
+        // SET-03：许可证全文在应用内查看，关闭后由应用层复位状态。
+        LicenseDialog {
+            x: 0px;
+            y: root.caption-height;
+            width: parent.width;
+            height: parent.height - self.y;
+            open: root.about-license-open;
+            license: root.about-license;
+            text: root.about-license-text;
+            closed => {
+                root.route_action("about:license-close");
+            }
+            copy-requested => {
+                root.route_action("about:license-copy");
             }
         }
     }
