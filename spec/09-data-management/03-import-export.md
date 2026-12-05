@@ -1,6 +1,6 @@
 ﻿# DATA-03 完整数据导入导出
 
-> 文档编号：DATA-03 ｜ 模块：09 数据管理 ｜ 状态：In Progress（归档与页面已接入，待手工及发布验收） ｜ 更新日期：2026-11-24
+> 文档编号：DATA-03 ｜ 模块：09 数据管理 ｜ 状态：In Progress（归档与页面已接入，2026-12-05 用户手工/重启验收通过；发布门禁待完成） ｜ 更新日期：2026-12-05
 > 上游：[DATA-02](02-backup-and-restore.md)、[ARCH-04](../00-architecture/04-storage-and-data.md) ｜ 下游：[SHELL-02](../01-app-shell/02-interaction-and-feedback.md)、[NOTE-03](../05-notes/03-files-and-markdown.md)、[DIARY-01](../06-journal/01-overview-and-editor.md)
 
 ---
