@@ -123,7 +123,7 @@
 | §6.2 常规与待机设置 | [SET-02 §2](../08-settings/02-general-and-appearance.md) | AC-SET-* |
 | §6.2 快捷键查看/修改/冲突/恢复 | [SET-03 §2](../08-settings/03-hotkeys-task-prefs-and-about.md) | AC-SET-* |
 | §6.2 外观（主题/密度/球尺寸透明度） | [SET-02 §3](../08-settings/02-general-and-appearance.md) | AC-SET-*、AC-UI-* |
-| 2026-11-22 七套主题风格与独立明暗方向增补 | [THEME-01](../12-themes/theme_system_spec.md)、ARCH-04/05、SET-02 | AC-THEME-01～24；THEME-01 仍 Draft，完整规格确认/代码/十四套 UI 验收均未完成 |
+| 2026-12-05 七套主题风格与独立明暗确认 | [THEME-01](../12-themes/theme_system_spec.md)、ARCH-04/05、SET-02 | AC-THEME-01～12/19～22 已自动验证；AC-THEME-13～18 十四套 UI 与标准控件皮肤仍待用户验收 |
 | §6.2 任务与计划偏好 | [SET-03 §3](../08-settings/03-hotkeys-task-prefs-and-about.md) | AC-SET-* |
 | §6.2 数据位置、备份恢复、导入导出 | [DATA-01](../09-data-management/01-storage-location-and-lifecycle.md)、[DATA-02](../09-data-management/02-backup-and-restore.md)、[DATA-03](../09-data-management/03-import-export.md)、[DATA-04](../09-data-management/04-zip-dependency-review.md) | AC-DATA-* |
 | §6.2 手动检查更新 | [SET-04](../08-settings/04-update-check.md)、[SET-05](../08-settings/05-update-dependency-review.md) | AC-SET-38～49、AC-PLAT-13～15、AC-QA-17；规格与依赖评审已 Confirmed，功能与发布门禁尚未实现 |
@@ -168,7 +168,7 @@
 | 更丰富的筛选和排序 | 不做全局筛选/搜索；仅提供 `tasks.default_sort` 与今日分组显示开关。 |
 | 更方便的计划进度展示 | 提供计划/阶段进度条与计数；更丰富报表后续。 |
 | 日记与任务的关联体验 | 提供当日完成/到期回顾与插入摘要；不建硬关联。 |
-| 更完善的外观设置 | 既有明暗、密度、球尺寸/透明度；七套预置主题为 THEME-01 Draft 增补，待最终确认及实现。不含字体或任意 HEX/强调色自定义。 |
+| 更完善的外观设置 | 既有明暗、密度、球尺寸/透明度；七套预置主题由 THEME-01 确认并接入。不含字体或任意 HEX/强调色自定义。 |
 | 数据导入导出体验 | 设置中心使用 `.fnzip` 完整交换：结构数据 JSON，小记/日记正文为 Markdown，日记原图独立存放；功能页单独 Markdown 操作后续定义。 |
 | 更多平台驻留优化 | v1 仅 Windows x64；macOS/Linux 保留未来兼容契约，不计入当前验收。 |
 
@@ -186,7 +186,7 @@
 | **已确认变更（2026-10-25）**：v1 系统提醒 | 任务/小记单次/每天/每周；仅运行时，最近 24 小时错过项汇总补发。 | [REM-01](../11-reminders/01-reminders-and-notifications.md)、ARCH-04/06、SHELL-02 |
 | 悬浮球大小/透明度归入「常规与待机」 | 与入口模式强耦合；避免托盘模式下外观分组整组禁用（product §6.2 列在外观下）。 | SET-01 D-SET-03、QA-02 Q-24 |
 | **已确认变更（2026-11-04）D-RES-01**：分级加载/回收与最多两分钟热缓存 | 用户明确低内存优先；允许冷重开短暂加载，禁止预载/无限缓存，以Release分态预算与真实回收验收。 | product §1.6、ARCH-01/02/04、SHELL-01、ENTRY-02、各业务模块、QA-03 §8 |
-| **方向已确认、完整规格 Draft（2026-11-22）D-THEME-01～09**：七套双模式及公共控件换肤 | 用户确认保留现有焦点/入口/保存/任务特例，采用新经典蓝与六套新风格；标准 Palette 颜色只读，完整交付须覆盖等效输入/选区/滚动皮肤并保留原引擎。 | THEME-01 v1.1、ARCH-04/05、SET-02；Q-THEME-10 最终确认后才可开发 |
+| **已确认（2026-12-05）D-THEME-01～09**：七套双模式及公共控件换肤 | 用户确认保留现有焦点/入口/保存/任务特例，采用新经典蓝与六套新风格；标准 Palette 颜色只读，完整交付须覆盖等效输入/选区/滚动皮肤并保留原引擎。 | THEME-01 v1.1、ARCH-04/05、SET-02；`feature/themes` 实施中 |
 
 > 以上补充已写入各模块文档；若产品评审不同意，按变更流程调整对应文档与验收。
 
@@ -203,7 +203,7 @@
 
 | 要求 | 当前状态 / 后续验证 |
 | --- | --- |
-| 七主题风格、独立明暗、稳定 SQLite 键 | THEME-01 修订稿仍为 Draft；当前代码只有既有明暗主题，新增风格键/色板/选择器未实施，不因索引更新记为可用。 |
+| 七主题风格、独立明暗、稳定 SQLite 键 | 七套双模式色板、`appearance.theme_id`、设置色卡与预览/回滚已实现；标准控件等效皮肤及十四套 UI 验收未完成。 |
 | 全部自绘界面和公共输入/选区/滚动换肤 | Slint 1.18.1 Fluent 标准 Palette 的颜色只读，单纯更新 ShellPalette/color-scheme 不足；后续项目内等效皮肤必须保留原文本/滚动及保存契约，由用户真实验证。 |
 | 对比度与业务特例 | 本次仅审查/计算文档色值和配对，新增 primaryText 与独立 onX，记录16个基础色值微调。正式生产色板测试、状态派生、语义映射接线及十四套 UI 验收待实现；正文≥7、普通文字≥4.5、重要非文字≥3。 |
 | 即时预览/按键回滚/原子恢复/冷热第一帧 | 必须覆盖两个键独立请求代次、队列满、保存失败、离页、外观整体恢复和无主窗同步；保留任务三态/逾期优先、无焦点框和低资源门限，不能以重建所有页面强制换色。 |
@@ -231,7 +231,7 @@
 | 设置 | [SET-01](../08-settings/01-overview.md)–[05](../08-settings/05-update-dependency-review.md) | AC-SET-* |
 | 数据管理 | [DATA-01](../09-data-management/01-storage-location-and-lifecycle.md)、[DATA-02](../09-data-management/02-backup-and-restore.md)、[DATA-03](../09-data-management/03-import-export.md)、[DATA-04](../09-data-management/04-zip-dependency-review.md) | AC-DATA-* |
 | 提醒与系统通知 | [REM-01](../11-reminders/01-reminders-and-notifications.md) | AC-REM-* |
-| 七主题系统（Draft） | [THEME-01](../12-themes/theme_system_spec.md) | AC-THEME-01～24，最终确认/实施及十四套 UI 验收待完成 |
+| 七主题系统（Confirmed） | [THEME-01](../12-themes/theme_system_spec.md) | AC-THEME-01～24；自动化部分已通过，标准控件皮肤与十四套 UI 验收待完成 |
 | 质量 | [QA-02](02-risks-and-open-questions.md)、[QA-03](03-test-strategy.md) | AC-QA-01–17 |
 
 > `*` 表示该模块文档中定义的完整编号集合；具体条目见各文档末节。
@@ -252,5 +252,5 @@
 
 ## 10. 待确认问题
 
-> **原有验收范围无新增待确认项。** 七主题完整修订稿的最终确认门禁见 [THEME-01 Q-THEME-10](../12-themes/theme_system_spec.md)，当前 Draft 不作为功能开发/验收通过的依据。
+> **原有验收范围无新增待确认项。** 七主题完整修订稿已于 2026-12-05 确认，[THEME-01 Q-THEME-10](../12-themes/theme_system_spec.md) 已关闭；自动化通过不等于十四套 UI 验收通过。
 > 开发过程中如遇到未决问题，在此登记并注明「当前默认处理」。已关闭的问题归档至 [QA-02](../10-quality/02-risks-and-open-questions.md) §7。

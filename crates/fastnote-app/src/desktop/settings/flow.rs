@@ -123,7 +123,7 @@ impl SettingFlow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fastnote_core::{DisplayDensity, ThemeMode};
+    use fastnote_core::{DisplayDensity, ThemeId, ThemeMode};
 
     #[test]
     fn test_single_item_does_not_lock_unrelated_settings_and_keeps_confirmed_value() {
@@ -198,6 +198,30 @@ mod tests {
         assert!(flow.fail(3, "tasks.defaults", "batch failed".to_owned()));
         assert_eq!(flow.error("tasks.defaults"), "batch failed");
         assert!(!flow.pending());
+    }
+
+    #[test]
+    fn test_theme_style_and_appearance_mode_preview_and_rollback_independently() {
+        let mut flow = SettingFlow::default();
+        flow.begin(
+            1,
+            &[DesktopSetting::ThemeId(ThemeId::Mint)],
+            "appearance.theme_id",
+        );
+        flow.begin(
+            2,
+            &[DesktopSetting::Theme(ThemeMode::Dark)],
+            "appearance.theme",
+        );
+        assert!(flow.fail(1, "appearance.theme_id", "style failed".to_owned()));
+        let projected = flow.project(&DesktopSettings::default());
+        assert_eq!(projected.theme_id, ThemeId::ClassicBlue);
+        assert_eq!(projected.theme, ThemeMode::Dark);
+        assert_eq!(flow.error("appearance.theme"), "");
+        assert!(flow.fail(2, "appearance.theme", "mode failed".to_owned()));
+        let projected = flow.project(&DesktopSettings::default());
+        assert_eq!(projected.theme_id, ThemeId::ClassicBlue);
+        assert_eq!(projected.theme, ThemeMode::System);
     }
 
     #[test]

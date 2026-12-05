@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { ShellPalette } from "../palette.slint";
 import { ShellFocus } from "../shell-focus.slint";
 import { ActionButton } from "../components/action-button.slint";
@@ -122,7 +122,7 @@ export component LicenseDialog inherits Rectangle {
                         y: parent.height - 1px;
                         width: parent.width;
                         height: 1px;
-                        background: ShellPalette.border;
+                        background: ShellPalette.divider;
                     }
                 }
 
@@ -155,7 +155,7 @@ export component LicenseDialog inherits Rectangle {
                         y: 0px;
                         width: parent.width;
                         height: 1px;
-                        background: ShellPalette.border;
+                        background: ShellPalette.divider;
                     }
                     HorizontalLayout {
                         x: 20px;

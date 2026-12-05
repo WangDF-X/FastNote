@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { ShellDensity } from "../density.slint";
 import { ShellFocus } from "../shell-focus.slint";
 import { MarkdownEditor } from "../components/markdown-editor.slint";
@@ -488,6 +488,7 @@ export component JournalPage inherits Rectangle {
                             width: 15px;
                             height: 15px;
                             border-radius: 8px;
+                            // THEME-01 §6 例外：图片查看器在用户照片上使用固定深色遮罩和白色控件，不随主题染色。
                             background: #000000A6;
                             Text {
                                 text: "×";

@@ -284,6 +284,7 @@ fn test_reminders_and_shortcuts_validate_internal_rules_without_system_registrat
         ("shortcuts.save_current", "Primary+V"),
         ("appearance.ball_size", "048"),
         ("appearance.theme", "rainbow"),
+        ("appearance.theme_id", "rainbow"),
     ] {
         rejected(
             "data/settings.json",

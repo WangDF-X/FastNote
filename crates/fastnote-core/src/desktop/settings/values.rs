@@ -1,4 +1,4 @@
-use super::{DesktopSetting, DesktopSettings, ShortcutCommand, ThemeMode};
+use super::{DesktopSetting, DesktopSettings, ShortcutCommand, ThemeId, ThemeMode};
 
 impl DesktopSettings {
     /// 获取已确认绑定，不返回独立的 UI 或系统注册状态。
@@ -17,6 +17,7 @@ impl DesktopSettings {
         match change {
             DesktopSetting::EntryMode(_) => DesktopSetting::EntryMode(self.entry_mode),
             DesktopSetting::Theme(_) => DesktopSetting::Theme(self.theme),
+            DesktopSetting::ThemeId(_) => DesktopSetting::ThemeId(self.theme_id),
             DesktopSetting::WeekStart(_) => DesktopSetting::WeekStart(self.week_start),
             DesktopSetting::Density(_) => DesktopSetting::Density(self.density),
             DesktopSetting::BallSize(_) => DesktopSetting::BallSize(self.ball_size),
@@ -51,6 +52,7 @@ impl DesktopSettings {
         match change {
             DesktopSetting::EntryMode(value) => self.entry_mode = *value,
             DesktopSetting::Theme(value) => self.theme = *value,
+            DesktopSetting::ThemeId(value) => self.theme_id = *value,
             DesktopSetting::WeekStart(value) => self.week_start = *value,
             DesktopSetting::Density(value) => self.density = *value,
             DesktopSetting::BallSize(value) => self.ball_size = *value,
@@ -86,6 +88,7 @@ impl DesktopSettings {
     pub fn appearance_defaults() -> Vec<DesktopSetting> {
         vec![
             DesktopSetting::Theme(ThemeMode::System),
+            DesktopSetting::ThemeId(ThemeId::ClassicBlue),
             DesktopSetting::Density(Default::default()),
             DesktopSetting::BallSize(48),
             DesktopSetting::BallOpacity(90),
@@ -122,6 +125,7 @@ mod tests {
     fn test_value_reads_the_confirmed_snapshot_without_applying_the_incoming_request() {
         let mut confirmed = DesktopSettings::default();
         for change in [
+            DesktopSetting::ThemeId(ThemeId::Coral),
             DesktopSetting::TodaySort(TodaySort::CreatedDescending),
             DesktopSetting::TodayShowUnscheduled(false),
             DesktopSetting::TodayShowCompleted(false),
@@ -134,6 +138,10 @@ mod tests {
         }
         let before = confirmed.clone();
         for (request, expected) in [
+            (
+                DesktopSetting::ThemeId(ThemeId::Mint),
+                DesktopSetting::ThemeId(ThemeId::Coral),
+            ),
             (
                 DesktopSetting::TodaySort(TodaySort::Priority),
                 DesktopSetting::TodaySort(TodaySort::CreatedDescending),

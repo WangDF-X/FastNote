@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { ShellPalette } from "../palette.slint";
 import { ShellDensity } from "../density.slint";
@@ -57,7 +57,7 @@ export component CalendarDayPanel inherits Rectangle {
             }
             ActionButton { label: "关闭"; width: 56px; ghost: true; dismiss: true; activated => { root.close(); } }
         }
-        Rectangle { height: 1px; background: ShellPalette.border; }
+        Rectangle { height: 1px; background: ShellPalette.divider; }
         scroll := ScrollView {
             content-y <=> root.scroll-y;
             vertical-stretch: 1;

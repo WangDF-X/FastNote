@@ -1,0 +1,208 @@
+import { ShellPalette } from "../palette.slint";
+import { ScrollView } from "scroll-view.slint";
+
+/// THEME-01 §6 / D-THEME-09：项目内单行输入皮肤。
+///
+/// 保留 Slint `TextInput` 的 IME、光标、选区、撤销、剪贴板和键盘行为；
+/// 只替换背景、文字、占位和选区颜色。外层容器负责边框/错误态。
+export component LineEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder-text;
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <length> font-size: 14px;
+    in property <string> font-family: "";
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    callback key-pressed(event: KeyEvent) -> EventResult;
+    callback key-released(event: KeyEvent) -> EventResult;
+
+    public function focus-input() { input.focus(); }
+    public function select-all() { input.select-all(); }
+    public function clear-selection() { input.clear-selection(); }
+    public function cut() { input.cut(); }
+    public function copy() { input.copy(); }
+    public function paste() { input.paste(); }
+
+    background: transparent;
+    border-width: 0px;
+    clip: true;
+    forward-focus: input;
+    accessible-role: text-input;
+    accessible-value <=> root.text;
+    accessible-enabled: root.enabled;
+    accessible-read-only: root.read-only;
+    accessible-placeholder-text: root.placeholder-text;
+
+    if root.text.is-empty: Text {
+        x: 10px;
+        width: max(0px, parent.width - 20px);
+        height: parent.height;
+        text: root.placeholder-text;
+        color: ShellPalette.text-muted;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+
+    input := TextInput {
+        x: 10px; y: 0px;
+        width: max(0px, parent.width - 20px);
+        height: parent.height;
+        text <=> root.text;
+        enabled: root.enabled;
+        read-only: root.read-only;
+        single-line: true;
+        accessible-role: none;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        color: ShellPalette.text;
+        selection-background-color: ShellPalette.primary-container;
+        selection-foreground-color: ShellPalette.on-primary-container;
+        vertical-alignment: center;
+        edited => { root.edited(root.text); }
+        accepted => { root.accepted(root.text); }
+        key-pressed(event) => { root.key-pressed(event); }
+        key-released(event) => { root.key-released(event); }
+    }
+
+    ContextMenuArea {
+        enabled: root.enabled;
+        Menu {
+            MenuItem {
+                title: "剪切";
+                enabled: !root.read-only && root.enabled && !root.text.is-empty;
+                activated => { input.cut(); }
+            }
+            MenuItem {
+                title: "复制";
+                enabled: !root.text.is-empty;
+                activated => { input.copy(); }
+            }
+            MenuItem {
+                title: "粘贴";
+                enabled: !root.read-only && root.enabled;
+                activated => { input.paste(); }
+            }
+            MenuItem {
+                title: "全选";
+                enabled: !root.text.is-empty;
+                activated => { input.select-all(); }
+            }
+        }
+    }
+}
+
+/// THEME-01 §6 / D-THEME-09：项目内多行输入皮肤。
+///
+/// 使用公开 TextInput + 项目滚动皮肤；视口、换行、光标跟随、选区、
+/// IME、撤销与剪贴板仍由 Slint 文本引擎负责。
+export component TextEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder-text;
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <length> font-size: 14px;
+    in property <string> font-family: "";
+    in property <TextWrap> wrap: TextWrap.word-wrap;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback key-pressed(event: KeyEvent) -> EventResult;
+    callback key-released(event: KeyEvent) -> EventResult;
+
+    public function focus-input() { input.focus(); }
+    public function select-all() { input.select-all(); }
+    public function clear-selection() { input.clear-selection(); }
+    public function cut() { input.cut(); }
+    public function copy() { input.copy(); }
+    public function paste() { input.paste(); }
+
+    background: transparent;
+    border-width: 0px;
+    clip: true;
+    forward-focus: input;
+    accessible-role: text-input;
+    accessible-value <=> root.text;
+    accessible-enabled: root.enabled;
+    accessible-read-only: root.read-only;
+    accessible-placeholder-text: root.placeholder-text;
+
+    scroll := ScrollView {
+        width: parent.width;
+        height: parent.height;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, input.preferred-height + 12px);
+        vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+
+        if root.text.is-empty: Text {
+            x: 10px; y: 6px;
+            width: max(0px, scroll.visible-width - 20px);
+            height: max(20px, scroll.visible-height - 12px);
+            text: root.placeholder-text;
+            color: ShellPalette.text-muted;
+            font-size: root.font-size;
+            font-family: root.font-family;
+            wrap: root.wrap;
+            vertical-alignment: top;
+            accessible-role: none;
+        }
+
+        input := TextInput {
+            x: 10px; y: 6px;
+            width: max(0px, scroll.visible-width - 20px);
+            text <=> root.text;
+            enabled: root.enabled;
+            read-only: root.read-only;
+            single-line: false;
+            accessible-role: none;
+            wrap: root.wrap;
+            page-height: scroll.visible-height;
+            font-size: root.font-size;
+            font-family: root.font-family;
+            color: ShellPalette.text;
+            selection-background-color: ShellPalette.primary-container;
+            selection-foreground-color: ShellPalette.on-primary-container;
+            edited => { root.edited(root.text); }
+            key-pressed(event) => { root.key-pressed(event); }
+            key-released(event) => { root.key-released(event); }
+            cursor-position-changed(position) => {
+                if (position.y + scroll.content-y < 0px) {
+                    scroll.content-y = min(0px, max(scroll.visible-height - input.preferred-height, -position.y));
+                } else if (position.y + scroll.content-y > scroll.visible-height - 20px) {
+                    scroll.content-y = min(0px, max(scroll.visible-height - input.preferred-height, scroll.visible-height - position.y - 20px));
+                }
+            }
+        }
+
+    }
+
+    ContextMenuArea {
+        enabled: root.enabled;
+        Menu {
+            MenuItem {
+                title: "剪切";
+                enabled: !root.read-only && root.enabled && !root.text.is-empty;
+                activated => { input.cut(); }
+            }
+            MenuItem {
+                title: "复制";
+                enabled: !root.text.is-empty;
+                activated => { input.copy(); }
+            }
+            MenuItem {
+                title: "粘贴";
+                enabled: !root.read-only && root.enabled;
+                activated => { input.paste(); }
+            }
+            MenuItem {
+                title: "全选";
+                enabled: !root.text.is-empty;
+                activated => { input.select-all(); }
+            }
+        }
+    }
+}

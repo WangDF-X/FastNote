@@ -167,7 +167,7 @@ fn test_overdue_background_takes_priority_without_changing_status_text_or_adding
     ] {
         assert!(style.contains(expression));
     }
-    let overdue = style.find("overdue ? ShellPalette.danger-subtle").unwrap();
+    let overdue = style.find("overdue ? ShellPalette.task-overdue").unwrap();
     let status = style
         .find("status == 1 ? ShellPalette.task-progress")
         .unwrap();
@@ -251,7 +251,7 @@ fn test_section_headings_stay_neutral_and_task_information_uses_semantic_fragmen
     assert!(section.contains("icons/check-circle.svg") && section.contains("icons/refresh.svg"));
     assert!(!section.contains("icons/pause.svg"));
     let counter = include_str!("../../ui/tasks/task-counter.slint");
-    assert!(counter.contains("root.tone == 1 ? ShellPalette.danger-subtle"));
+    assert!(counter.contains("root.tone == 1 ? ShellPalette.task-overdue"));
     assert!(counter.contains("root.tone == 2 ? ShellPalette.task-done"));
     let row = include_str!("../../ui/tasks/task-row.slint");
     assert!(row.contains("parts: root.data.info;"));

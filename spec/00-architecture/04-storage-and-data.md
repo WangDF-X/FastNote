@@ -3,7 +3,7 @@
 > 文档编号：ARCH-04 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-24
 > 上游：[ARCH-01](01-tech-and-runtime.md)、[ARCH-03](03-domain-model.md) ｜ 下游：[09-data-management](../09-data-management/)、[08-settings](../08-settings/)
 
-> **主题扩展门禁（2026-11-22）：** [THEME-01](../12-themes/theme_system_spec.md) v1.1 仍为 Draft。用户已确认设计方向并授权文档对齐，下面新增的主题风格键/恢复规则只是待最终确认的规格增补；不得仅凭本文的 In Progress 状态开始七主题正式代码。已有配置键和功能状态不变，本次不修改数据库、schema 或实现。
+> **主题扩展状态（2026-12-05）：** [THEME-01](../12-themes/theme_system_spec.md) v1.1 已 Confirmed，下面新增的主题风格键/恢复规则进入 `feature/themes` 实施。仅新增稳定键 `appearance.theme_id`，不修改数据库 schema、不新增表或配置文件。
 
 ---
 
@@ -491,14 +491,14 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 | 键 | 类型 | 默认值 | 取值 | 归属 | 说明 |
 | --- | --- | --- | --- | --- | --- |
 | `appearance.theme` | enum | `system` | `system` / `light` / `dark` | SHELL | 既有明暗偏好（core `ThemeMode`），`system` 跟随系统；不改为主题身份。 |
-| `appearance.theme_id`（THEME-01 Draft 增补） | enum | `classic_blue` | `mint` / `navy` / `amber` / `coral` / `violet` / `graphite` / `classic_blue` | THEME | 七套内置主题风格（core `ThemeId`）；与明暗独立，只在主题规格确认并实施后接入。 |
+| `appearance.theme_id` | enum | `classic_blue` | `mint` / `navy` / `amber` / `coral` / `violet` / `graphite` / `classic_blue` | THEME | 七套内置主题风格（core `ThemeId`）；与明暗独立，THEME-01 已确认并接入。 |
 | `appearance.density` | enum | `comfortable` | `comfortable` / `compact` | SHELL | 全局信息密度；只调整行高、组件内间距和正文字号。 |
 | `appearance.ball_size` | int | `48` | 48–96（px），步长4 | ENTRY | 悬浮球直径；设置页示意预览，松开滑块后保存。 |
 | `appearance.ball_opacity` | int | `90` | 30–100（%），步长5 | ENTRY | 悬浮球闲置不透明度；交互立即 100%，闲置满 3s 后用 600ms 缓降至确认值；时长不新增存储键。 |
 | `appearance.ball_position` | json | 空 | `{x,y,monitor}` | ENTRY | 上次位置；恢复时按可见屏幕校正。 |
 | `appearance.week_starts_on` | enum | `monday` | `monday` / `sunday` | CAL | 日历周起始日。 |
 
-> **主题色占位与扩展（2026-11-22 更新）：** 设置页在 THEME-01 Confirmed 且功能实际接入前，继续显示「后续开放」的不可交互占位。新增键已在本表登记为 Draft 规格，当前不向数据库写入、不复用其它键作临时值。目标为七套独立 Light/Dark 风格，色板与扩展令牌唯一来源为 THEME-01；不持久化 RGB、最终颜色表或 `resolved_mode`，不新增 JSON 配置文件、表或 schema 版本。
+> **主题色扩展（2026-12-05 更新）：** 设置页已接入七张主题色卡，选择后写入 `appearance.theme_id`。七套独立 Light/Dark 风格，色板与扩展令牌唯一来源为 THEME-01；不持久化 RGB、最终颜色表或 `resolved_mode`，不新增 JSON 配置文件、表或 schema 版本。
 
 ### 7.4 任务与今日
 
@@ -531,7 +531,7 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 - 设置读取本身失败时返回错误，不构造默认快照；只有成功读取表后，缺失或非法的单个已知键才按本注册表默认值降级。设置写请求按键携带单调代次，同键旧回包不得覆盖较新意图；离页不取消已提交写入，结果更新全局确认快照并通过事件/Toast 反馈。
 - 悬浮球尺寸与不透明度拖动期间只更新设置页示意图，松开后各提交一次；写入失败恢复已确认值。设置页不提供鼠标穿透或重置球位置，`appearance.ball_position` 仍由拖拽和屏幕越界校正自动维护。
 - 全局快捷键先完成格式/重复校验与系统注册，再持久化；任一步失败恢复原绑定。应用内快捷键保存成功后才替换活动映射。全局与应用内分别恢复默认，均需确认并采用全有或全无；具体流程见 SET-03 §2。
-- 「恢复默认」按四组独立重置并先确认：外观恢复明暗/密度/球尺寸与闲置不透明度/周起始日；THEME-01 确认并接入后将风格 `appearance.theme_id=classic_blue` 纳入同一事务，不修改通用设置与球位置。任务偏好恢复排序、两个显示开关及稍后默认折叠，只为稍后生成一次性应用意图，不修改分页与其它折叠；全局快捷键与应用内快捷键分别恢复。每组均采用单事务或等价的全有或全无流程，具体见 SET-02/03；主题扩展 Draft/未接入阶段不写新增风格键。
+- 「恢复默认」按四组独立重置并先确认：外观恢复风格 `appearance.theme_id=classic_blue`、明暗/密度/球尺寸与闲置不透明度/周起始日；不修改通用设置与球位置。任务偏好恢复排序、两个显示开关及稍后默认折叠，只为稍后生成一次性应用意图，不修改分页与其它折叠；全局快捷键与应用内快捷键分别恢复。每组均采用单事务或等价的全有或全无流程，具体见 SET-02/03。
 
 ---
 

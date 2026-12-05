@@ -87,5 +87,5 @@ export component TitleBar inherits Rectangle {
         label: "关闭"; focus-key: "window-close"; close-button: true;
         activated => { root.close(); }
     }
-    Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: ShellPalette.border; }
+    Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: ShellPalette.divider; }
 }

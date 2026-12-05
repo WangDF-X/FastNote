@@ -146,10 +146,33 @@ fn test_data_risks_actual_results_previews_and_capacity_warnings_remain_visible(
     let general = include_str!("../ui/components/general-settings.slint");
     assert!(general.contains("description: root.entry-available ? \"\" : \"桌面入口暂不可用"));
     assert!(general.contains("title: \"开机启动\"; status: \"后续开放"));
-    assert!(general.contains("title: \"主题风格\"; status: \"后续开放"));
+    assert!(general.contains("title: \"主题风格\""));
+    assert!(!general.contains("title: \"主题风格\"; status: \"后续开放"));
     let hotkeys = include_str!("../ui/settings/hotkeys.slint");
     assert!(hotkeys.contains("if root.all-failed: SettingCard {"));
     assert!(hotkeys.contains("title: \"全局快捷键均不可用\"; description:"));
+}
+
+#[test]
+fn test_theme_cards_are_accessible_keyboard_choices_without_embedded_hex() {
+    let card = include_str!("../ui/settings/theme-card.slint");
+    assert!(card.contains("accessible-role: button;"));
+    assert!(card.contains("accessible-action-default => { root.activate(); }"));
+    assert!(card.contains("event.text == Key.Return || event.text == \" \""));
+    assert!(card.contains("root.chosen();"));
+    assert!(card.contains("mouse-cursor: pointer;"));
+    assert!(!card.contains('#'));
+    for token in [
+        "ShellPalette.primary",
+        "ShellPalette.primary-text",
+        "ShellPalette.surface-hover",
+        "ShellPalette.border",
+    ] {
+        assert!(card.contains(token), "{token}");
+    }
+    let general = include_str!("../ui/components/general-settings.slint");
+    assert!(general.contains("focus-key: \"settings:theme:\" + option.id"));
+    assert!(general.contains("enabled: root.enabled && !root.view.theme-id.busy"));
 }
 
 #[test]
@@ -284,7 +307,7 @@ fn test_general_settings_have_three_group_cards_dividers_and_unframed_control_ro
         }
         assert_eq!(
             block
-                .matches("Rectangle { height: 1px; background: ShellPalette.border; }")
+                .matches("Rectangle { height: 1px; background: ShellPalette.divider; }")
                 .count(),
             2
         );
@@ -295,7 +318,7 @@ fn test_general_settings_have_three_group_cards_dividers_and_unframed_control_ro
         .unwrap();
     assert_eq!(ball.matches("SettingSlider {").count(), 2);
     assert_eq!(
-        ball.matches("Rectangle { height: 1px; background: ShellPalette.border; }")
+        ball.matches("Rectangle { height: 1px; background: ShellPalette.divider; }")
             .count(),
         1
     );

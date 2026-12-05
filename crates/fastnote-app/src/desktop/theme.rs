@@ -1,5 +1,4 @@
-use fastnote_core::{DesktopSetting, ThemeMode};
-use slint::language::ColorScheme;
+use fastnote_core::{DesktopSetting, ThemeId, ThemeMode};
 use slint::winit_030::{winit::window::Theme, WinitWindowAccessor};
 use slint::ComponentHandle;
 
@@ -8,7 +7,8 @@ use super::window::native_handle;
 
 /// 只在 UI 线程持有的纯状态：已提交偏好留在 DesktopSettings，预览可独立回滚。
 pub(super) struct ThemeState {
-    preview: Option<ThemeMode>,
+    preview_mode: Option<ThemeMode>,
+    preview_id: Option<ThemeId>,
     system_dark: bool,
     system_available: bool,
 }
@@ -16,6 +16,7 @@ pub(super) struct ThemeState {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct ThemeSnapshot {
     mode: ThemeMode,
+    id: ThemeId,
     system_dark: bool,
     system_available: bool,
     dark: bool,
@@ -24,7 +25,8 @@ struct ThemeSnapshot {
 impl Default for ThemeState {
     fn default() -> Self {
         Self {
-            preview: None,
+            preview_mode: None,
+            preview_id: None,
             system_dark: false,
             system_available: true,
         }
@@ -32,21 +34,27 @@ impl Default for ThemeState {
 }
 
 impl ThemeState {
-    fn snapshot(&self, committed: ThemeMode) -> ThemeSnapshot {
+    fn snapshot(&self, committed_mode: ThemeMode, committed_id: ThemeId) -> ThemeSnapshot {
+        let mode = self.selected_mode(committed_mode);
         ThemeSnapshot {
-            mode: self.selected(committed),
+            mode,
+            id: self.selected_id(committed_id),
             system_dark: self.system_dark,
             system_available: self.system_available,
-            dark: self.dark(committed),
+            dark: mode.is_dark(self.system_dark),
         }
     }
 
-    fn selected(&self, committed: ThemeMode) -> ThemeMode {
-        self.preview.unwrap_or(committed)
+    fn selected_mode(&self, committed: ThemeMode) -> ThemeMode {
+        self.preview_mode.unwrap_or(committed)
     }
 
-    fn dark(&self, committed: ThemeMode) -> bool {
-        self.selected(committed).is_dark(self.system_dark)
+    fn selected_id(&self, committed: ThemeId) -> ThemeId {
+        self.preview_id.unwrap_or(committed)
+    }
+
+    pub(super) fn dark(&self, committed: ThemeMode) -> bool {
+        self.selected_mode(committed).is_dark(self.system_dark)
     }
 
     fn system_changed(&mut self, value: Option<bool>) {
@@ -55,11 +63,12 @@ impl ThemeState {
     }
 
     fn settle(&mut self, changes: &[DesktopSetting]) {
-        if changes
-            .iter()
-            .any(|change| matches!(change, DesktopSetting::Theme(_)))
-        {
-            self.preview = None;
+        for change in changes {
+            match change {
+                DesktopSetting::Theme(_) => self.preview_mode = None,
+                DesktopSetting::ThemeId(_) => self.preview_id = None,
+                _ => {}
+            }
         }
     }
 }
@@ -86,12 +95,20 @@ impl Runtime {
         self.sync_theme();
     }
 
-    pub(super) fn preview_theme(&self, mode: ThemeMode) {
-        if self.theme.borrow().preview == Some(mode) {
+    pub(super) fn preview_theme(&self, mode: ThemeMode, id: ThemeId) {
+        let unchanged = {
+            let state = self.theme.borrow();
+            state.preview_mode == Some(mode) && state.preview_id == Some(id)
+        };
+        if unchanged {
             self.sync_theme();
             return;
         }
-        self.theme.borrow_mut().preview = Some(mode);
+        {
+            let mut state = self.theme.borrow_mut();
+            state.preview_mode = Some(mode);
+            state.preview_id = Some(id);
+        }
         if mode == ThemeMode::System {
             // 手动模式期间也可能发生系统变化，回到 system 时不要沿用旧快照。
             self.refresh_system_theme();
@@ -105,14 +122,17 @@ impl Runtime {
     }
 
     pub(super) fn sync_theme(&self) {
-        let committed = self.settings.borrow().theme;
-        let snapshot = self.theme.borrow().snapshot(committed);
+        let (committed_mode, committed_id) = {
+            let settings = self.settings.borrow();
+            (settings.theme, settings.theme_id)
+        };
+        let snapshot = self.theme.borrow().snapshot(committed_mode, committed_id);
         let projected = self.with_ui(|ui| {
             let main = ui.shell.component();
             main.set_theme_mode(snapshot.mode.as_str().into());
             main.set_system_dark(snapshot.system_dark);
             main.set_system_theme_available(snapshot.system_available);
-            fastnote_ui::apply_theme(main, &self.ball, &self.menu, snapshot.dark);
+            fastnote_ui::apply_theme(main, &self.ball, &self.menu, snapshot.id, snapshot.dark);
             // 原生回退标题栏以及无边框阴影也尽量匹配；不保留底层 winit Arc。
             main.window().with_winit_window(|window| {
                 window.set_theme(Some(if snapshot.dark {
@@ -125,23 +145,7 @@ impl Runtime {
         });
         if projected.is_none() {
             // 入口是独立组件；不能为了同步主题构造主窗，也不新增 UI crate 的公开 API。
-            let scheme = if snapshot.dark {
-                ColorScheme::Dark
-            } else {
-                ColorScheme::Light
-            };
-            self.ball
-                .global::<fastnote_ui::ShellPalette>()
-                .set_dark(snapshot.dark);
-            self.menu
-                .global::<fastnote_ui::ShellPalette>()
-                .set_dark(snapshot.dark);
-            self.ball
-                .global::<fastnote_ui::Palette>()
-                .set_color_scheme(scheme);
-            self.menu
-                .global::<fastnote_ui::Palette>()
-                .set_color_scheme(scheme);
+            fastnote_ui::apply_entry_theme(&self.ball, &self.menu, snapshot.id, snapshot.dark);
         }
         self.sync_capture_settings();
     }
@@ -197,29 +201,35 @@ mod tests {
     #[test]
     fn test_preview_is_immediate_and_unrelated_saves_do_not_clear_it() {
         let mut state = ThemeState {
-            preview: Some(ThemeMode::Dark),
+            preview_mode: Some(ThemeMode::Dark),
+            preview_id: Some(ThemeId::Mint),
             ..Default::default()
         };
         assert!(state.dark(ThemeMode::Light));
-        assert_eq!(state.selected(ThemeMode::Light), ThemeMode::Dark);
+        assert_eq!(state.selected_mode(ThemeMode::Light), ThemeMode::Dark);
+        assert_eq!(state.selected_id(ThemeId::ClassicBlue), ThemeId::Mint);
         state.settle(&[DesktopSetting::FirstRunDone(true)]);
         assert!(state.dark(ThemeMode::Light));
+        assert_eq!(state.selected_id(ThemeId::ClassicBlue), ThemeId::Mint);
         state.settle(&[DesktopSetting::Theme(ThemeMode::Dark)]);
-        assert_eq!(state.selected(ThemeMode::Dark), ThemeMode::Dark);
-        assert_eq!(state.preview, None);
+        assert_eq!(state.selected_mode(ThemeMode::Dark), ThemeMode::Dark);
+        assert_eq!(state.preview_mode, None);
+        assert_eq!(state.selected_id(ThemeId::ClassicBlue), ThemeId::Mint);
+        state.settle(&[DesktopSetting::ThemeId(ThemeId::Mint)]);
+        assert_eq!(state.preview_id, None);
     }
 
     #[test]
     fn test_failed_preview_restores_committed_mode_with_current_system_state() {
         let mut state = ThemeState {
-            preview: Some(ThemeMode::Light),
+            preview_mode: Some(ThemeMode::Light),
             ..Default::default()
         };
         state.system_changed(Some(true));
         assert!(!state.dark(ThemeMode::System));
         state.settle(&[DesktopSetting::Theme(ThemeMode::Light)]);
         assert!(state.dark(ThemeMode::System));
-        assert_eq!(state.selected(ThemeMode::System), ThemeMode::System);
+        assert_eq!(state.selected_mode(ThemeMode::System), ThemeMode::System);
     }
 
     #[test]
@@ -233,5 +243,18 @@ mod tests {
         state.system_changed(Some(true));
         assert!(state.system_available);
         assert!(state.dark(ThemeMode::System));
+    }
+
+    #[test]
+    fn test_theme_snapshot_keeps_style_and_mode_independent() {
+        let mut state = ThemeState {
+            preview_mode: Some(ThemeMode::Dark),
+            ..Default::default()
+        };
+        state.system_changed(Some(false));
+        let snapshot = state.snapshot(ThemeMode::Light, ThemeId::Coral);
+        assert!(snapshot.dark);
+        assert_eq!(snapshot.mode, ThemeMode::Dark);
+        assert_eq!(snapshot.id, ThemeId::Coral);
     }
 }

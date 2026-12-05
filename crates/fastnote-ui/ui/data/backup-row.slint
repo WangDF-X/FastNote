@@ -16,7 +16,7 @@ export component ManualBackupRow inherits Rectangle {
     background: transparent;
     body := VerticalLayout {
         alignment: start; padding: 0px; spacing: SettingsStyle.content-gap;
-        if root.show-divider: Rectangle { height: 1px; background: ShellPalette.border; }
+        if root.show-divider: Rectangle { height: 1px; background: ShellPalette.divider; }
         HorizontalLayout {
             spacing: 8px; cross-axis-alignment: center;
             Text {

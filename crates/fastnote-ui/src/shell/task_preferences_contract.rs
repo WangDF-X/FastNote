@@ -44,7 +44,7 @@ fn test_three_sort_choices_and_two_visibility_controls_are_confirmed_value_bindi
     assert!(card.contains("if root.busy: Text { text: \"正在保存…\""));
     assert!(!panel.contains("label: \"保存\""));
     // 两个独立显示开关与稍后默认折叠分离，卡片按实际内容增长。
-    assert!(panel.contains("Rectangle { height: 1px; background: ShellPalette.border; }"));
+    assert!(panel.contains("Rectangle { height: 1px; background: ShellPalette.divider; }"));
     assert!(card.contains("preferred-height: body.preferred-height;"));
     assert!(card.contains("padding: SettingsStyle.card-inset;"));
 }

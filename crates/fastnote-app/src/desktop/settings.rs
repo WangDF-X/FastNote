@@ -86,6 +86,7 @@ impl SettingsSession {
             let _ = id;
             match request.changes.first() {
                 Some(DesktopSetting::Theme(_)) => result.theme = projected.theme,
+                Some(DesktopSetting::ThemeId(_)) => result.theme_id = projected.theme_id,
                 Some(DesktopSetting::Density(_)) => result.density = projected.density,
                 _ => {}
             }

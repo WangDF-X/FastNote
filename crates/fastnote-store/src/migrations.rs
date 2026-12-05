@@ -35,6 +35,7 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("shortcuts.close_main_window", "Primary+W"),
     ("shortcuts.toggle_edit_preview", "Primary+Slash"),
     ("appearance.theme", "system"),
+    ("appearance.theme_id", "classic_blue"),
     ("appearance.density", "comfortable"),
     ("appearance.ball_size", "48"),
     ("appearance.ball_opacity", "90"),

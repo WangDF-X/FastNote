@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use fastnote_core::{
     derive::calendar::WeekStart, BallPosition, CloseBehavior, DesktopSetting, DesktopSettings,
-    DisplayDensity, EntryMode, ShortcutCommand, ThemeMode, WindowGeometry,
+    DisplayDensity, EntryMode, ShortcutCommand, ThemeId, ThemeMode, WindowGeometry,
 };
 use rusqlite::Connection;
 
@@ -20,7 +20,7 @@ pub(super) fn settings(connection: &Connection) -> Result<DesktopSettings, Store
         'shortcuts.open_today','shortcuts.open_calendar','shortcuts.open_notes',
         'shortcuts.open_journal','shortcuts.open_plans','shortcuts.open_settings',
         'shortcuts.new_current','shortcuts.save_current','shortcuts.close_main_window','shortcuts.toggle_edit_preview',
-        'window.main_geometry','appearance.ball_position','appearance.theme','appearance.week_starts_on',
+        'window.main_geometry','appearance.ball_position','appearance.theme','appearance.theme_id','appearance.week_starts_on',
         'appearance.density','appearance.ball_size','appearance.ball_opacity',
         'tasks.default_sort','today.show_unscheduled','today.show_completed','today.later_collapsed')",
     )?;
@@ -35,6 +35,12 @@ pub(super) fn settings(connection: &Connection) -> Result<DesktopSettings, Store
         EntryMode::parse,
     );
     result.theme = read(&values, "appearance.theme", result.theme, ThemeMode::parse);
+    result.theme_id = read(
+        &values,
+        "appearance.theme_id",
+        result.theme_id,
+        ThemeId::parse,
+    );
     result.week_start = read(
         &values,
         "appearance.week_starts_on",

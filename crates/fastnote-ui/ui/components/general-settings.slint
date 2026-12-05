@@ -7,7 +7,8 @@ import { SettingsHeading } from "../settings/help.slint";
 import { BinarySetting } from "../settings/binary.slint";
 import { SettingsStyle, SettingsInfoRow } from "../settings/style.slint";
 import { SettingsView } from "../settings/types.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ThemeCard } from "../settings/theme-card.slint";
+import { ScrollView } from "scroll-view.slint";
 
 /// SET-02：明暗仍只在侧栏切换；本页接入通用设置和已确认的外观参数。
 export component GeneralSettings inherits Rectangle {
@@ -40,7 +41,7 @@ export component GeneralSettings inherits Rectangle {
                     second-label: "系统托盘"; second-value: "tray"; second-focus-key: "entry-tray";
                     selected(value) => { root.action("desktop:entry:" + value); }
                 }
-                Rectangle { height: 1px; background: ShellPalette.border; }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
                 BinarySetting {
                     grouped: true; title: "关闭窗口行为";
                     help: "关闭按钮" + (root.close-shortcut != "" ? " / " + root.close-shortcut : "") + "：隐藏到入口会继续驻留；退出应用会结束运行。";
@@ -50,7 +51,7 @@ export component GeneralSettings inherits Rectangle {
                     second-label: "退出应用"; second-value: "quit"; second-focus-key: "close-quit";
                     selected(value) => { root.action("desktop:close-behavior:" + value); }
                 }
-                Rectangle { height: 1px; background: ShellPalette.border; }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
                 SettingsInfoRow { title: "开机启动"; status: "后续开放"; help: "安装后可用。正式安装与自启能力将在独立开发阶段接入。"; }
             }
             SettingCard {
@@ -63,9 +64,28 @@ export component GeneralSettings inherits Rectangle {
                     second-label: "紧凑"; second-value: "compact"; second-focus-key: "settings:density:compact";
                     selected(value) => { root.action("settings:appearance:density:" + value); }
                 }
-                Rectangle { height: 1px; background: ShellPalette.border; }
-                SettingsInfoRow { title: "主题风格"; status: "后续开放"; help: "七主题完整规格尚待最终确认。现有明暗切换仍位于侧栏设置图标右侧。"; error: root.view.theme.error == "" ? "" : "明暗模式：" + root.view.theme.error; }
-                Rectangle { height: 1px; background: ShellPalette.border; }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
+                VerticalLayout {
+                    spacing: SettingsStyle.content-gap;
+                    SettingsHeading { title: "主题风格"; help: "选择后立即预览并保存；明暗模式仍由侧栏设置图标右侧的按钮切换。"; text-size: ShellDensity.body; text-weight: 500; }
+                    if root.view.theme-id.busy: Text { text: "正在保存主题…"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
+                    if root.view.theme-id.error != "": Text { text: root.view.theme-id.error; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.danger; }
+                    GridLayout {
+                        spacing: 8px;
+                        for option[index] in root.view.theme-options: ThemeCard {
+                            row: index / 2; col: Math.mod(index, 2);
+                            horizontal-stretch: 1;
+                            theme-id: option.id; name: option.name;
+                            palette-primary: option.primary; palette-container: option.container;
+                            palette-background: option.background; palette-surface: option.surface;
+                            selected: option.selected;
+                            enabled: root.enabled && !root.view.theme-id.busy;
+                            focus-key: "settings:theme:" + option.id;
+                            chosen => { root.action("settings:appearance:theme:" + option.id); }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
                 BinarySetting {
                     grouped: true; title: "周起始日"; help: "修改后立即刷新日历，不跟随操作系统自动改变。";
                     error: root.view.week.error; busy: root.view.week.busy;
@@ -94,7 +114,7 @@ export component GeneralSettings inherits Rectangle {
                         size-slider := SettingSlider { label: "尺寸"; unit: "px"; minimum: 48; maximum: 96; step: 4; value: root.view.size.number; enabled: root.enabled && !root.view.size.busy; focus-key: "settings:ball:size"; committed(value) => { root.action("settings:appearance:ball-size:" + value); } }
                         if root.view.size.error != "": Text { text: root.view.size.error; wrap: word-wrap; color: ShellPalette.danger; font-size: ShellDensity.caption; }
                         if root.view.size.busy: Text { text: "正在保存尺寸…"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
-                        Rectangle { height: 1px; background: ShellPalette.border; }
+                        Rectangle { height: 1px; background: ShellPalette.divider; }
                         opacity-slider := SettingSlider { label: "闲置不透明度"; unit: "%"; minimum: 30; maximum: 100; step: 5; value: root.view.opacity.number; enabled: root.enabled && !root.view.opacity.busy; focus-key: "settings:ball:opacity"; committed(value) => { root.action("settings:appearance:ball-opacity:" + value); } }
                         if root.view.opacity.error != "": Text { text: root.view.opacity.error; wrap: word-wrap; color: ShellPalette.danger; font-size: ShellDensity.caption; }
                         if root.view.opacity.busy: Text { text: "正在保存不透明度…"; color: ShellPalette.text-secondary; font-size: ShellDensity.caption; }
@@ -105,7 +125,7 @@ export component GeneralSettings inherits Rectangle {
                 spacing: SettingsStyle.content-gap;
                 HorizontalLayout {
                     cross-axis-alignment: center;
-                    SettingsHeading { title: "恢复外观默认"; help: "恢复明暗、密度、球尺寸、不透明度和周起始日；不修改入口、关闭行为、球位置或业务数据。"; text-size: ShellDensity.body; text-weight: 500; }
+                    SettingsHeading { title: "恢复外观默认"; help: "恢复主题风格、明暗、密度、球尺寸、不透明度和周起始日；不修改入口、关闭行为、球位置或业务数据。"; text-size: ShellDensity.body; text-weight: 500; }
                     ActionButton { label: "恢复默认"; enabled: root.enabled && !root.view.appearance-defaults.busy; focus-key: "settings:defaults:appearance"; activated => { root.action("settings:defaults:appearance"); } }
                 }
                 if root.view.appearance-defaults.error != "": Text { text: root.view.appearance-defaults.error; wrap: word-wrap; font-size: ShellDensity.caption; color: ShellPalette.danger; }

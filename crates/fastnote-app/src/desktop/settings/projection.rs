@@ -1,4 +1,6 @@
-use fastnote_core::{DesktopSetting, DesktopSettings, DisplayDensity, ShortcutCommand, TodaySort};
+use fastnote_core::{
+    DesktopSetting, DesktopSettings, DisplayDensity, ShortcutCommand, ThemeId, TodaySort,
+};
 use fastnote_ui::{SettingField, SettingsView, ShortcutRow};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -22,6 +24,7 @@ fn field(
     match value {
         DesktopSetting::EntryMode(v) => field.text = v.as_str().into(),
         DesktopSetting::Theme(v) => field.text = v.as_str().into(),
+        DesktopSetting::ThemeId(v) => field.text = v.as_str().into(),
         DesktopSetting::Density(v) => field.text = v.as_str().into(),
         DesktopSetting::CloseBehavior(v) => field.text = v.as_str().into(),
         DesktopSetting::WeekStart(v) => field.text = v.as_str().into(),
@@ -69,18 +72,20 @@ impl Runtime {
                 session.preview(&confirmed),
                 session.requests.values().any(|request| {
                     !request.reset
-                        && request
-                            .changes
-                            .iter()
-                            .any(|c| matches!(c, DesktopSetting::Theme(_)))
+                        && request.changes.iter().any(|c| {
+                            matches!(c, DesktopSetting::Theme(_) | DesktopSetting::ThemeId(_))
+                        })
                 }),
                 confirmed.ball_opacity,
             )
         };
         if theme_pending {
-            self.preview_theme(preview.theme);
+            self.preview_theme(preview.theme, preview.theme_id);
         } else {
-            self.settle_theme(&[DesktopSetting::Theme(preview.theme)]);
+            self.settle_theme(&[
+                DesktopSetting::Theme(preview.theme),
+                DesktopSetting::ThemeId(preview.theme_id),
+            ]);
             self.sync_theme();
         }
         let compact = preview.density == DisplayDensity::Compact;
@@ -116,6 +121,15 @@ impl Runtime {
                     &settings,
                     DesktopSetting::Theme(Default::default()),
                 ),
+                theme_id: field(
+                    &session,
+                    &settings,
+                    DesktopSetting::ThemeId(ThemeId::ClassicBlue),
+                ),
+                theme_options: ModelRc::new(VecModel::from(fastnote_ui::theme_options(
+                    settings.theme_id,
+                    self.theme.borrow().dark(settings.theme),
+                ))),
                 density: field(
                     &session,
                     &settings,

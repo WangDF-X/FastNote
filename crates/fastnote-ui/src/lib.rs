@@ -30,6 +30,8 @@ mod settings_ui_contract;
 mod size_contract;
 #[cfg(test)]
 mod task_visual_contract;
+#[cfg(test)]
+mod theme_skin_contract;
 
 pub use calendar::{cell_preview, day_sections, CellPreview};
 pub use data::{
@@ -49,7 +51,7 @@ pub use feedback::toast::{
 pub use info::{info_danger, info_success, info_text, info_warning};
 pub use shell::{run, NavigationIssue, RetainedFeedback, ShellHandle, ShellUpdate, ShellView};
 pub use shortcuts::shortcut_key;
-pub use theme::apply_theme;
+pub use theme::{apply_entry_theme, apply_theme, theme_options};
 pub use today::{
     task_context_label, task_datetime_seed, task_error_message, task_row_data, task_status_index,
     TaskDateTimeSeed, TodayPresenter,

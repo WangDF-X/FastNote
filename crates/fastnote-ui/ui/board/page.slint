@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { ShellPalette } from "../palette.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { BoardRow, BoardChoice } from "types.slint";
@@ -217,7 +217,7 @@ export component BoardPage inherits Rectangle {
         if root.drag-id != "": Text { text: root.drag-target == root.rows.length ? "移动到计划根末尾" : root.drag-target < 0 || root.drag-target > root.rows.length ? "无效位置 · 松开取消" : (root.drag-child ? "移入：" : "插入到前面：") + root.rows[root.drag-target].title; color: ShellPalette.accent; }
     }
     if root.confirm-kind != "": Rectangle {
-        background: #00000055;
+        background: ShellPalette.overlay;
         TouchArea { }
         Rectangle {
             width: 480px; height: 220px; x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
@@ -238,7 +238,7 @@ export component BoardPage inherits Rectangle {
     }
     if root.form-open: Rectangle {
         visible: root.confirm-kind == "";
-        background: #00000055;
+        background: ShellPalette.overlay;
         TouchArea { }
         form-keys := FocusScope {
             width: parent.width; height: parent.height;
