@@ -20,6 +20,7 @@ fn test_complete_roundtrip_preserves_records_markdown_originals_and_portable_set
         )
         .unwrap();
     device_setting(&source_connection, "appearance.theme", "dark");
+    device_setting(&source_connection, "appearance.theme_id", "violet");
     let info = export(&mut source);
     assert_eq!(info.format_version, 1);
     assert!(info.archive_bytes.unwrap() > 0);
@@ -60,6 +61,10 @@ fn test_complete_roundtrip_preserves_records_markdown_originals_and_portable_set
     let reopened = SqliteSettings::open(&target.path, now()).unwrap();
     assert!(reopened.data_replaced_on_open() && reopened.imported_on_open());
     assert!(reopened.load_desktop().unwrap().theme.is_dark(false));
+    assert_eq!(
+        reopened.load_desktop().unwrap().theme_id,
+        fastnote_core::ThemeId::Violet
+    );
     let connection = rusqlite::Connection::open(&target.path).unwrap();
     for name in [
         "plans",

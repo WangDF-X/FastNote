@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { TodaySectionData, TaskRowData } from "types.slint";
 import { TaskField } from "task-field.slint";
 import { TaskTreeRow } from "tree-row.slint";
@@ -74,7 +74,7 @@ export component TodayPage inherits Rectangle {
         Rectangle {
             height: TaskStyle.input-height + 24px;
             background: ShellPalette.surface;
-            border-width: 1px; border-color: ShellPalette.border;
+            border-width: 1px; border-color: ShellPalette.divider;
             border-radius: TaskStyle.card-radius;
             HorizontalLayout {
                 padding: 12px; spacing: 12px;
@@ -146,7 +146,7 @@ export component TodayPage inherits Rectangle {
                     height: section-content.preferred-height;
                     background: ShellPalette.surface;
                     border-radius: TaskStyle.card-radius;
-                    border-width: 1px; border-color: ShellPalette.border;
+                    border-width: 1px; border-color: ShellPalette.divider;
                     section-content := VerticalLayout {
                         padding: 8px; spacing: 4px;
                         SectionHeader {

@@ -1,4 +1,5 @@
 use super::*;
+use fastnote_core::ThemeMode;
 
 #[test]
 fn test_sort_indices_keep_the_existing_visual_order_and_do_not_use_requested_values() {
@@ -20,6 +21,52 @@ fn test_sort_indices_keep_the_existing_visual_order_and_do_not_use_requested_val
             expected
         );
     }
+}
+
+#[test]
+fn test_theme_style_field_reads_projected_identity_and_keeps_mode_independent() {
+    let mut session = SettingsSession::default();
+    let mut settings = DesktopSettings::default();
+    assert_eq!(
+        field(
+            &session,
+            &settings,
+            DesktopSetting::ThemeId(ThemeId::ClassicBlue)
+        )
+        .text
+        .as_str(),
+        "classic_blue"
+    );
+    settings.apply(&DesktopSetting::ThemeId(ThemeId::Amber));
+    settings.apply(&DesktopSetting::Theme(ThemeMode::Dark));
+    let theme_id = field(
+        &session,
+        &settings,
+        DesktopSetting::ThemeId(ThemeId::ClassicBlue),
+    );
+    assert_eq!(theme_id.text.as_str(), "amber");
+    assert!(!theme_id.busy);
+    session.flow.begin(
+        1,
+        &[DesktopSetting::ThemeId(ThemeId::Mint)],
+        "appearance.theme_id",
+    );
+    assert!(
+        field(
+            &session,
+            &settings,
+            DesktopSetting::ThemeId(ThemeId::ClassicBlue)
+        )
+        .busy
+    );
+    assert!(
+        !field(
+            &session,
+            &settings,
+            DesktopSetting::Theme(ThemeMode::System)
+        )
+        .busy
+    );
 }
 
 #[test]

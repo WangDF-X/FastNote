@@ -18,7 +18,7 @@ pub use desktop::{
     is_valid_shortcut, resolve_shortcut, restore_ball, restore_main, shortcut_label, snap_ball,
     validate_shortcut, BallPosition, CloseBehavior, DesktopSetting, DesktopSettings,
     DisplayDensity, EntryMode, LogicalRect, Monitor, ResolvedGeometry, ShortcutCommand,
-    ShortcutError, ThemeMode, WindowGeometry,
+    ShortcutError, ThemeId, ThemeMode, WindowGeometry,
 };
 pub use domain::{
     journal_excerpt, note_excerpt, parse_task_date, parse_task_time, validate_attachment,

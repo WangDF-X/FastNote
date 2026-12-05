@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { ShellPalette } from "../palette.slint";
 import { ShellFocus } from "../shell-focus.slint";
 import { ActionButton } from "../components/action-button.slint";
@@ -446,6 +446,7 @@ export component AboutPage inherits Rectangle {
                                 spacing: 4px;
                                 cross-axis-alignment: center;
                                 Text { text: "Made with"; color: ShellPalette.text-secondary; font-size: 12px; horizontal-stretch: 0; }
+                                // 品牌装饰固定色：爱心不随主题变化，保持关于页品牌识别。
                                 Text { text: "♥"; color: #E11D48; font-size: 12px; horizontal-stretch: 0; }
                                 Text { text: "by"; color: ShellPalette.text-secondary; font-size: 12px; horizontal-stretch: 0; }
                                 author-link := AuthorLink {
@@ -557,7 +558,7 @@ export component AboutPage inherits Rectangle {
                                 }
                             }
 
-                            Rectangle { height: 1px; background: ShellPalette.border; }
+                            Rectangle { height: 1px; background: ShellPalette.divider; }
 
                             // 发现新版本时在版本行下方展开，不另起遮挡内容的弹窗。
                             if root.update.banner-open: Rectangle {
@@ -730,7 +731,7 @@ export component AboutPage inherits Rectangle {
                                 focus-key: "about:homepage";
                                 activated => { root.action("about:homepage"); }
                             }
-                            Rectangle { height: 1px; background: ShellPalette.border; }
+                            Rectangle { height: 1px; background: ShellPalette.divider; }
                             LinkRow {
                                 title: "GitHub 仓库";
                                 subtitle: "浏览源码、提交 Issue 或参与贡献";
@@ -740,7 +741,7 @@ export component AboutPage inherits Rectangle {
                                 focus-key: "about:github";
                                 activated => { root.action("about:github"); }
                             }
-                            Rectangle { height: 1px; background: ShellPalette.border; }
+                            Rectangle { height: 1px; background: ShellPalette.divider; }
                             LinkRow {
                                 title: "打开日志文件夹";
                                 subtitle: "用于排查运行异常或反馈诊断信息";

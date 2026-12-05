@@ -1,3 +1,5 @@
+// THEME-01 §3：唯一主题令牌入口。色值由 fastnote-ui/src/theme 从正式色板写入，
+// 组件只引用语义角色；旧属性保留为绑定别名，不保存第二份颜色。
 export global ShellPalette {
     in-out property <bool> dark: false;
 
@@ -5,35 +7,61 @@ export global ShellPalette {
     out property <image> brand-icon: dark ? @image-url("../../../ui/branding/fastnote-app-icon-reversed.svg") : @image-url("../../../ui/branding/fastnote-app-icon.svg");
     out property <image> brand-icon-small: dark ? @image-url("../../../ui/branding/fastnote-app-icon-reversed.svg") : @image-url("../../../ui/branding/fastnote-app-icon-small.svg");
 
-    out property <color> canvas: dark ? #101215 : #F6F7F9;
-    out property <color> surface: dark ? #171A1E : #FFFFFF;
-    out property <color> subtle: dark ? #1F2328 : #EEF0F3;
-    out property <color> hover: dark ? #23282E : #F2F4F7;
-    out property <color> selected: dark ? #1D2A45 : #E8EFFD;
-    out property <color> border: dark ? #2A2F36 : #E1E5EA;
-    out property <color> border-strong: dark ? #3A414A : #C9CFD6;
-    out property <color> text-primary: dark ? #E7EAF0 : #1B1F24;
-    out property <color> text-secondary: dark ? #A3ACB8 : #59616C;
-    out property <color> text-tertiary: dark ? #75808C : #87909B;
-    out property <color> accent: dark ? #6E9BFF : #2E6BE6;
-    out property <color> danger: dark ? #E46A61 : #C93B32;
-    out property <color> danger-subtle: dark ? #3A211F : #FFF1F0;
-    out property <color> success: dark ? #52B98A : #23835B;
-    out property <color> warning: dark ? #D9A03C : #A86400;
-    // SET-03：关于页状态图标与更新提示使用低饱和底色，文字仍用语义色。
-    out property <color> accent-subtle: dark ? #1B2942 : #EFF6FF;
-    out property <color> accent-border: dark ? #2F4C7A : #BFDBFE;
-    out property <color> success-subtle: dark ? #16281F : #ECFDF5;
-    out property <color> success-border: dark ? #24543D : #A7F3D0;
-    out property <color> warning-subtle: dark ? #2A2318 : #FFFBEB;
-    out property <color> warning-border: dark ? #5A4620 : #FDE68A;
-    out property <color> overlay: dark ? #0000008C : #0F121659;
-    out property <color> shadow: dark ? #00000066 : #1418201F;
-    out property <color> on-accent: dark ? #101215 : #FFFFFF;
+    // ---- 基础 16 角色（THEME-01 §3）----
+    in-out property <color> primary: #2E6BE6;
+    in-out property <color> on-primary: #FFFFFF;
+    in-out property <color> primary-hover: #245ACB;
+    in-out property <color> primary-container: #E5EEFF;
+    in-out property <color> on-primary-container: #173E89;
+    in-out property <color> secondary: #526B91;
+    in-out property <color> secondary-container: #E9EFF8;
+    in-out property <color> on-secondary-container: #344C70;
+    in-out property <color> background: #F5F8FF;
+    in-out property <color> surface: #FFFFFF;
+    in-out property <color> surface-alt: #EAF1FF;
+    in-out property <color> surface-hover: #E0EAFE;
+    in-out property <color> text: #1F3152;
+    in-out property <color> text-muted: #546989;
+    in-out property <color> border: #6E84AC;
+    in-out property <color> divider: #D7E2F5;
 
-    // D-TODAY-04/07：四态使用轻量背景色，选中不覆盖真实状态色或额外描边。
-    out property <color> task-todo: dark ? #1D2026 : #F4F5F7;
-    out property <color> task-progress: dark ? #1B2535 : #EEF4FF;
-    out property <color> task-waiting: dark ? #2C261C : #FFF6E8;
-    out property <color> task-done: dark ? #1B2B23 : #EDF7F1;
+    // ---- 全局业务语义色（THEME-01 §5）----
+    in-out property <color> success: #176B3A;
+    in-out property <color> on-success: #FFFFFF;
+    in-out property <color> success-container: #E6F4EA;
+    in-out property <color> warning: #8A4B08;
+    in-out property <color> on-warning: #FFFFFF;
+    in-out property <color> warning-container: #FFF1D6;
+    in-out property <color> danger: #B3261E;
+    in-out property <color> on-danger: #FFFFFF;
+    in-out property <color> danger-container: #FCE8E7;
+
+    // ---- 固定扩展令牌（THEME-01 §3.2）----
+    in-out property <color> primary-text: #245ACB;
+    in-out property <color> window-border: #C9CFD6;
+    in-out property <color> overlay: #0F121659;
+    in-out property <color> shadow: #1418201F;
+    in-out property <color> task-todo: #F4F5F7;
+    in-out property <color> task-progress: #EEF4FF;
+    in-out property <color> task-done: #EDF7F1;
+    in-out property <color> task-overdue: #FFF1F0;
+
+    // ---- 存量属性绑定别名（THEME-01 §10）----
+    out property <color> canvas: background;
+    out property <color> subtle: surface-alt;
+    out property <color> hover: surface-hover;
+    out property <color> selected: primary-container;
+    out property <color> border-strong: window-border;
+    out property <color> text-primary: text;
+    out property <color> text-secondary: text-muted;
+    out property <color> text-tertiary: text-muted;
+    out property <color> accent: primary;
+    out property <color> on-accent: on-primary;
+    out property <color> danger-subtle: danger-container;
+    out property <color> accent-subtle: primary-container;
+    out property <color> accent-border: primary;
+    out property <color> success-subtle: success-container;
+    out property <color> success-border: success;
+    out property <color> warning-subtle: warning-container;
+    out property <color> warning-border: warning;
 }

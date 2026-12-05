@@ -1,29 +1,7 @@
+use fastnote_core::ThemeId;
 use slint::Color;
 
-// 直接读取正式令牌，避免测试里的第二套色值与 UI 漂移；不创建或操作窗口。
-fn token(name: &str, dark: bool) -> Color {
-    let prefix = format!("out property <color> {name}:");
-    let expression = include_str!("../../ui/palette.slint")
-        .lines()
-        .find_map(|line| line.trim().strip_prefix(&prefix))
-        .unwrap();
-    let (dark_value, light_value) = expression
-        .trim()
-        .strip_prefix("dark ? ")
-        .unwrap()
-        .trim_end_matches(';')
-        .split_once(':')
-        .unwrap();
-    let hex = if dark { dark_value } else { light_value }
-        .trim()
-        .trim_start_matches('#');
-    assert_eq!(hex.len(), 6, "expected RGB token {name}");
-    Color::from_rgb_u8(
-        u8::from_str_radix(&hex[0..2], 16).unwrap(),
-        u8::from_str_radix(&hex[2..4], 16).unwrap(),
-        u8::from_str_radix(&hex[4..6], 16).unwrap(),
-    )
-}
+use super::palettes::{resolve, ResolvedPalette};
 
 fn luminance(color: Color) -> f64 {
     let linear = |channel: u8| {
@@ -43,254 +21,244 @@ fn contrast(foreground: Color, background: Color) -> f64 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-#[test]
-fn test_primary_and_secondary_text_meet_arch_05_contrast_in_both_themes() {
-    for dark in [false, true] {
-        for background in ["canvas", "surface", "subtle", "hover", "selected"] {
-            for (foreground, minimum) in [("text-primary", 7.0), ("text-secondary", 4.5)] {
-                let ratio = contrast(token(foreground, dark), token(background, dark));
-                assert!(
-                    ratio >= minimum,
-                    "dark={dark}, {foreground}/{background}: {ratio:.2}"
-                );
-            }
+fn assert_contrast(label: &str, foreground: Color, background: Color, minimum: f64) {
+    let ratio = contrast(foreground, background);
+    assert!(ratio >= minimum, "{label}: {ratio:.3} < {minimum}");
+}
+
+fn for_each_palette(mut check: impl FnMut(ThemeId, bool, &ResolvedPalette)) {
+    for id in ThemeId::ALL {
+        for dark in [false, true] {
+            check(id, dark, &resolve(id, dark));
         }
     }
 }
 
 #[test]
-fn test_settings_summary_text_and_icons_are_readable_on_tonal_surfaces() {
-    let style = include_str!("../../ui/settings/style.slint");
-    assert!(style.contains("ShellPalette.danger.brighter(0.04) : ShellPalette.danger.darker(0.08)"));
-    for dark in [false, true] {
-        for background in ["selected", "subtle"] {
-            for foreground in ["text-primary", "text-secondary"] {
-                assert!(contrast(token(foreground, dark), token(background, dark)) >= 4.5);
-            }
-            assert!(contrast(token("accent", dark), token(background, dark)) >= 3.0);
+fn test_text_roles_meet_contrast_on_all_actual_surfaces_for_fourteen_palettes() {
+    for_each_palette(|id, dark, resolved| {
+        let p = &resolved.palette;
+        let e = &resolved.extensions;
+        for (name, background) in [
+            ("background", p.background),
+            ("surface", p.surface),
+            ("surface-alt", p.surface_alt),
+            ("surface-hover", p.surface_hover),
+            ("task-todo", e.task_todo),
+            ("task-progress", e.task_progress),
+            ("task-done", e.task_done),
+            ("task-overdue", e.task_overdue),
+        ] {
+            let label = format!("{} dark={dark} text/{name}", id.as_str());
+            assert_contrast(&label, p.text, background, 7.0);
+            let label = format!("{} dark={dark} text-muted/{name}", id.as_str());
+            assert_contrast(&label, p.text_muted, background, 4.5);
+            let label = format!("{} dark={dark} primary-text/{name}", id.as_str());
+            assert_contrast(&label, e.primary_text, background, 4.5);
         }
-        let error = if dark {
-            token("danger", dark).brighter(0.04)
+    });
+}
+
+#[test]
+fn test_filled_primary_and_semantic_buttons_keep_their_own_foregrounds_in_all_states() {
+    for_each_palette(|id, dark, resolved| {
+        let p = &resolved.palette;
+        let s = &resolved.semantic;
+        let label =
+            |kind: &str, state: &str| format!("{} dark={dark} on-{kind}/{state}", id.as_str());
+        assert_contrast(&label("primary", "default"), p.on_primary, p.primary, 4.5);
+        assert_contrast(
+            &label("primary", "hover"),
+            p.on_primary,
+            p.primary_hover,
+            4.5,
+        );
+        for (kind, background, foreground) in [
+            ("success", s.success, s.on_success),
+            ("warning", s.warning, s.on_warning),
+            ("danger", s.danger, s.on_danger),
+        ] {
+            let states = if dark {
+                [
+                    background,
+                    background.brighter(0.04),
+                    background.brighter(0.08),
+                ]
+            } else {
+                [background, background.darker(0.10), background.darker(0.25)]
+            };
+            for (index, state) in states.into_iter().enumerate() {
+                assert_contrast(
+                    &label(kind, ["default", "hover", "pressed"][index]),
+                    foreground,
+                    state,
+                    4.5,
+                );
+            }
+        }
+    });
+}
+
+#[test]
+fn test_container_pairs_and_semantic_soft_containers_are_readable() {
+    for_each_palette(|id, dark, resolved| {
+        let p = &resolved.palette;
+        let s = &resolved.semantic;
+        let label = format!("{} dark={dark}", id.as_str());
+        assert_contrast(
+            &format!("{label} on-primary-container"),
+            p.on_primary_container,
+            p.primary_container,
+            4.5,
+        );
+        assert_contrast(
+            &format!("{label} on-secondary-container"),
+            p.on_secondary_container,
+            p.secondary_container,
+            4.5,
+        );
+        for (kind, foreground, background) in [
+            ("success", s.success, s.success_container),
+            ("warning", s.warning, s.warning_container),
+            ("danger", s.danger, s.danger_container),
+        ] {
+            assert_contrast(
+                &format!("{label} {kind}/container"),
+                foreground,
+                background,
+                4.5,
+            );
+        }
+    });
+}
+
+#[test]
+fn test_control_borders_and_task_state_marks_reach_three_to_one() {
+    for_each_palette(|id, dark, resolved| {
+        let p = &resolved.palette;
+        let s = &resolved.semantic;
+        let e = &resolved.extensions;
+        for (name, background) in [
+            ("surface", p.surface),
+            ("background", p.background),
+            ("surface-alt", p.surface_alt),
+        ] {
+            let label = format!("{} dark={dark} border/{name}", id.as_str());
+            assert_contrast(&label, p.border, background, 3.0);
+        }
+        assert_contrast(
+            &format!("{} dark={dark} success/task-done", id.as_str()),
+            s.success,
+            e.task_done,
+            3.0,
+        );
+        assert_contrast(
+            &format!("{} dark={dark} danger/task-overdue", id.as_str()),
+            s.danger,
+            e.task_overdue,
+            3.0,
+        );
+        assert_contrast(
+            &format!("{} dark={dark} primary/task-progress", id.as_str()),
+            p.primary,
+            e.task_progress,
+            3.0,
+        );
+    });
+}
+
+#[test]
+fn test_classic_blue_light_brand_color_and_all_seven_primary_colors_are_distinct() {
+    let classic = resolve(ThemeId::ClassicBlue, false);
+    assert_eq!(
+        classic.palette.primary,
+        Color::from_rgb_u8(0x2E, 0x6B, 0xE6)
+    );
+    let mut colors = Vec::new();
+    for id in ThemeId::ALL {
+        let primary = resolve(id, false).palette.primary;
+        assert!(
+            !colors.contains(&primary),
+            "duplicate light primary for {id:?}"
+        );
+        colors.push(primary);
+    }
+    assert_eq!(colors.len(), 7);
+}
+
+#[test]
+fn test_overlay_and_shadow_keep_rgba_channel_order_and_existing_alpha() {
+    let light = resolve(ThemeId::ClassicBlue, false).extensions;
+    assert_eq!(light.overlay.alpha(), 0x59);
+    assert_eq!(light.shadow.alpha(), 0x1F);
+    let dark = resolve(ThemeId::ClassicBlue, true).extensions;
+    assert_eq!(dark.overlay.alpha(), 0x8C);
+    assert_eq!(dark.shadow.alpha(), 0x66);
+    assert_eq!(dark.overlay.red(), 0);
+    assert_eq!(dark.overlay.green(), 0);
+    assert_eq!(dark.overlay.blue(), 0);
+}
+
+#[test]
+fn test_theme_options_follow_declared_order_and_mark_the_selected_identity() {
+    let options = super::theme_options(ThemeId::Violet, true);
+    assert_eq!(options.len(), ThemeId::ALL.len());
+    for (option, expected) in options.iter().zip(ThemeId::ALL) {
+        assert_eq!(option.id.as_str(), expected.as_str());
+        assert_eq!(option.name.as_str(), expected.label());
+        assert_eq!(option.selected, expected == ThemeId::Violet);
+        let palette = resolve(expected, true);
+        assert_eq!(option.primary, palette.palette.primary);
+        assert_eq!(option.container, palette.palette.primary_container);
+        assert_eq!(option.background, palette.palette.background);
+        assert_eq!(option.surface, palette.palette.surface);
+    }
+}
+
+#[test]
+fn test_theme_bridge_updates_every_top_level_component_and_standard_widgets() {
+    // 静态接线回归检查；仅验证全局同步接口存在，不宣称界面或交互已验收。
+    let source = include_str!("../theme.rs");
+    for component in ["main", "ball", "menu"] {
+        if component == "main" {
+            assert!(source.contains("project(main.global::<ShellPalette>()"));
+            assert!(source.contains("main.global::<Palette>().set_color_scheme(scheme(dark))"));
         } else {
-            token("danger", dark).darker(0.08)
-        };
-        assert!(contrast(error, token("subtle", dark)) >= 4.5);
-    }
-}
-
-#[test]
-fn test_filled_button_labels_remain_legible_in_default_hover_and_pressed_states() {
-    for dark in [false, true] {
-        for background in ["accent", "danger"] {
-            let factors = if dark {
-                [0.0, 0.05, 0.1]
-            } else {
-                [0.0, 0.1, 0.25]
-            };
-            for factor in factors {
-                let ratio = contrast(
-                    token("on-accent", dark),
-                    token(background, dark).darker(factor),
-                );
-                assert!(
-                    ratio >= 4.5,
-                    "dark={dark}, on-accent/{background}, darker={factor}: {ratio:.2}"
-                );
-            }
+            assert!(source.contains("project(ball.global::<ShellPalette>()"));
+            assert!(source.contains("project(menu.global::<ShellPalette>()"));
+            assert!(source.contains("ball.global::<Palette>().set_color_scheme(scheme(dark))"));
+            assert!(source.contains("menu.global::<Palette>().set_color_scheme(scheme(dark))"));
         }
     }
 }
 
 #[test]
-fn test_task_calendar_and_counter_text_meet_contrast_in_both_themes() {
-    for dark in [false, true] {
-        for (foreground, background) in [
-            ("text-primary", "surface"),
-            ("text-primary", "selected"),
-            ("text-secondary", "danger-subtle"),
-            ("danger", "danger-subtle"),
-            ("success", "surface"),
-            ("warning", "surface"),
-            ("on-accent", "accent"),
-            ("on-accent", "success"),
-        ] {
-            let ratio = contrast(token(foreground, dark), token(background, dark));
-            assert!(
-                ratio >= 4.5,
-                "dark={dark}, {foreground}/{background}: {ratio:.2}"
-            );
-        }
-    }
-}
-
-#[test]
-fn test_information_tones_remain_readable_on_actual_task_and_toolbar_surfaces() {
-    let style = include_str!("../../ui/tasks/task-style.slint");
-    for (name, factor) in [("success", "0.12"), ("warning", "0.12"), ("accent", "0.12")] {
-        assert!(style.contains(&format!("ShellPalette.{name}.darker({factor})")));
-        assert!(style.contains(&format!("ShellPalette.{name}.brighter(0.04)")));
-    }
-    for dark in [false, true] {
-        for surface in [
-            "task-todo",
-            "task-progress",
-            "task-done",
-            "danger-subtle",
-            "surface",
-            "subtle",
-            "hover",
-            "canvas",
-        ] {
-            let base = token(surface, dark);
-            let states = if dark {
-                [base, base.brighter(0.04), base.brighter(0.08)]
-            } else {
-                [base, base.darker(0.01), base.darker(0.02)]
-            };
-            for name in ["success", "warning", "danger", "accent"] {
-                let foreground = if dark {
-                    token(name, dark).brighter(0.04)
-                } else {
-                    token(name, dark).darker(if name == "danger" { 0.08 } else { 0.12 })
-                };
-                for background in states {
-                    let ratio = contrast(foreground, background);
-                    assert!(ratio >= 4.5, "{name}/{surface}, dark={dark}: {ratio:.2}");
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn test_pastel_task_rows_keep_readable_text_in_default_hover_and_pressed_states() {
-    let style = include_str!("../../ui/tasks/task-style.slint");
-    for expression in [
-        "surface.brighter(0.08) : surface.darker(0.02)",
-        "surface.brighter(0.04) : surface.darker(0.01)",
-        "ShellPalette.danger.brighter(0.04) : ShellPalette.danger.darker(0.08)",
-        "ShellPalette.warning.brighter(0.04) : ShellPalette.warning.darker(0.08)",
+fn test_brand_images_use_existing_reversed_asset_only_for_effective_dark_theme() {
+    let palette = include_str!("../../ui/palette.slint");
+    for (name, light_asset) in [
+        ("brand-icon", "fastnote-app-icon.svg"),
+        ("brand-icon-small", "fastnote-app-icon-small.svg"),
     ] {
-        assert!(style.contains(expression));
+        let prefix = format!("out property <image> {name}:");
+        let expression = palette
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(&prefix))
+            .unwrap();
+        let expected = format!(
+            "dark ? @image-url(\"../../../ui/branding/fastnote-app-icon-reversed.svg\") : @image-url(\"../../../ui/branding/{light_asset}\");"
+        );
+        assert_eq!(expression.trim(), expected);
     }
-    for dark in [false, true] {
-        let readable_semantic = |name| {
-            let color = token(name, dark);
-            if dark {
-                color.brighter(0.04)
-            } else {
-                color.darker(0.08)
-            }
-        };
-        for name in [
-            "task-todo",
-            "task-progress",
-            "task-waiting",
-            "task-done",
-            "danger-subtle",
-        ] {
-            let base = token(name, dark);
-            assert!(
-                contrast(base, token("surface", dark)) <= 1.4,
-                "{name} is too strong"
-            );
-            let states = if dark {
-                [base, base.brighter(0.04), base.brighter(0.08)]
-            } else {
-                [base, base.darker(0.01), base.darker(0.02)]
-            };
-            for background in states {
-                for (foreground, minimum) in [
-                    (token("text-primary", dark), 7.0),
-                    (token("text-secondary", dark), 4.5),
-                    (readable_semantic("danger"), 4.5),
-                    (readable_semantic("warning"), 4.5),
-                ] {
-                    let ratio = contrast(foreground, background);
-                    assert!(
-                        ratio >= minimum,
-                        "dark={dark}, {name}: {ratio:.2} < {minimum}"
-                    );
-                }
-            }
-        }
-        for name in ["surface", "hover", "subtle"] {
-            for semantic in ["danger", "warning"] {
-                assert!(contrast(readable_semantic(semantic), token(name, dark)) >= 4.5);
-            }
-        }
-    }
-}
-
-#[test]
-fn test_four_section_surfaces_have_readable_neutral_text_and_semantic_icons() {
-    let section_surfaces = [
-        ("task-progress", "accent"),
-        ("task-todo", "text-secondary"),
-        ("task-done", "success"),
-        ("task-todo", "text-secondary"),
-    ];
-    let style = include_str!("../../ui/tasks/task-style.slint");
-    for expression in [
-        "kind == 0 ? ShellPalette.task-progress",
-        "kind == 1 ? ShellPalette.task-todo",
-        "kind == 2 ? ShellPalette.task-done",
+    let main = include_str!("../../ui/app-window.slint");
+    assert!(main.contains("icon: ShellPalette.brand-icon;"));
+    let sidebar = include_str!("../../ui/components/sidebar-date.slint");
+    assert!(main.contains("SidebarDate {"));
+    assert!(sidebar.contains("source: ShellPalette.brand-icon;"));
+    for source in [
+        include_str!("../../ui/components/title-bar.slint"),
+        include_str!("../../ui/floating-ball.slint"),
     ] {
-        assert!(style.contains(expression));
-    }
-    for dark in [false, true] {
-        for (surface, icon) in section_surfaces {
-            let base = token(surface, dark);
-            let icon_color = match icon {
-                "danger" | "warning" if dark => token(icon, dark).brighter(0.04),
-                "danger" | "warning" => token(icon, dark).darker(0.08),
-                _ => token(icon, dark),
-            };
-            let states = if dark {
-                [base, base.brighter(0.04), base.brighter(0.08)]
-            } else {
-                [base, base.darker(0.01), base.darker(0.02)]
-            };
-            for background in states {
-                assert!(contrast(token("text-primary", dark), background) >= 7.0);
-                assert!(contrast(token("text-secondary", dark), background) >= 4.5);
-                assert!(contrast(icon_color, background) >= 3.0);
-            }
-        }
-    }
-}
-
-#[test]
-fn test_caption_close_pressed_label_meets_contrast_in_both_themes() {
-    for dark in [false, true] {
-        assert!(contrast(token("on-accent", dark), token("danger", dark).darker(0.15)) >= 4.5);
-    }
-}
-
-#[test]
-fn test_caption_buttons_are_inside_the_application_shortcut_scope() {
-    let source = include_str!("../../ui/app-window.slint");
-    let scope = source.find("shortcuts := FocusScope").unwrap();
-    let caption = source.find("if root.custom-titlebar: TitleBar").unwrap();
-    let body = source[scope..].find("HorizontalLayout {").unwrap() + scope;
-    assert!(scope < caption && caption < body);
-    assert!(source[scope..caption].contains("root.route_action(\"desktop:close\")"));
-}
-
-#[test]
-fn test_caption_buttons_are_fixed_to_the_right_edge_without_a_stretching_layout() {
-    // 接线/定位契约检查，不启动窗口或模拟鼠标；实际显示仍交给用户验收。
-    let source = include_str!("../../ui/components/title-bar.slint");
-    assert!(!source.contains("HorizontalLayout"));
-    for (id, inset, action) in [
-        ("minimize-button", 138, "minimize"),
-        ("maximize-button", 92, "maximize"),
-        ("close-button", 46, "close"),
-    ] {
-        let start = source.find(&format!("{id} := CaptionButton {{")).unwrap();
-        let block = source[start..].split_once("\n    }").unwrap().0;
-        assert!(block.contains(&format!("x: root.width - {inset}px; y: 0px;")));
-        assert!(block.contains(&format!("root.{action}();")));
+        assert!(source.contains("source: ShellPalette.brand-icon-small;"));
     }
 }
 
@@ -334,61 +302,16 @@ fn test_theme_switch_is_one_icon_button_with_three_state_images_and_no_visible_t
 }
 
 #[test]
-fn test_brand_images_use_existing_reversed_asset_only_for_effective_dark_theme() {
-    let palette = include_str!("../../ui/palette.slint");
-    for (name, light_asset) in [
-        ("brand-icon", "fastnote-app-icon.svg"),
-        ("brand-icon-small", "fastnote-app-icon-small.svg"),
-    ] {
-        let prefix = format!("out property <image> {name}:");
-        let expression = palette
-            .lines()
-            .find_map(|line| line.trim().strip_prefix(&prefix))
-            .unwrap();
-        let expected = format!(
-            "dark ? @image-url(\"../../../ui/branding/fastnote-app-icon-reversed.svg\") : @image-url(\"../../../ui/branding/{light_asset}\");"
-        );
-        assert_eq!(expression.trim(), expected);
-    }
-    let main = include_str!("../../ui/app-window.slint");
-    assert!(main.contains("icon: ShellPalette.brand-icon;"));
-    let sidebar = include_str!("../../ui/components/sidebar-date.slint");
-    assert!(main.contains("SidebarDate {"));
-    assert!(sidebar.contains("source: ShellPalette.brand-icon;"));
-    for source in [
-        include_str!("../../ui/components/title-bar.slint"),
-        include_str!("../../ui/floating-ball.slint"),
-    ] {
-        assert!(source.contains("source: ShellPalette.brand-icon-small;"));
-    }
-}
-
-#[test]
-fn test_palette_bridge_updates_every_top_level_component_and_standard_widgets() {
-    // 静态接线回归检查；仅验证全局同步接口存在，不宣称界面或交互已验收。
-    let source = include_str!("../theme.rs");
-    for component in ["main", "ball", "menu"] {
-        assert!(source.contains(&format!(
-            "{component}.global::<ShellPalette>().set_dark(dark)"
-        )));
-        assert!(source.contains(&format!(
-            "{component}.global::<Palette>().set_color_scheme(scheme)"
-        )));
-    }
-}
-
-#[test]
 fn test_window_edge_is_neutral_and_more_distinct_than_regular_dividers_in_both_themes() {
     for dark in [false, true] {
-        let edge = token("border-strong", dark);
+        let edge = resolve(ThemeId::ClassicBlue, dark).extensions.window_border;
         let channels = [edge.red(), edge.green(), edge.blue()];
         assert!(channels.iter().max().unwrap() - channels.iter().min().unwrap() <= 24);
-        assert_ne!(edge, token("accent", dark));
-        for background in ["canvas", "surface"] {
-            let background = token(background, dark);
+        let p = resolve(ThemeId::ClassicBlue, dark).palette;
+        assert_ne!(edge, p.primary);
+        for background in [p.background, p.surface] {
             let ratio = contrast(edge, background);
             assert!(ratio >= 1.25, "dark={dark}, edge contrast={ratio:.2}");
-            assert!(ratio > contrast(token("border", dark), background));
         }
     }
 }

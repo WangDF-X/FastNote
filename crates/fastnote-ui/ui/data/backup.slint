@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { ShellPalette } from "../palette.slint";
 import { ShellDensity } from "../density.slint";
 import { SettingCard } from "../settings/card.slint";
@@ -67,7 +67,7 @@ export component BackupPage inherits Rectangle {
                     ActionButton { label: "打开文件夹"; enabled: root.enabled; activated => { root.action("data:open-manual-directory"); } }
                     Rectangle { horizontal-stretch: 1; }
                 }
-                Rectangle { height: 1px; background: ShellPalette.border; }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
                 HorizontalLayout {
                     spacing: 8px; cross-axis-alignment: center;
                     VerticalLayout {
@@ -77,7 +77,7 @@ export component BackupPage inherits Rectangle {
                     }
                     ActionButton { label: "创建手动备份"; primary: true; enabled: root.enabled && !root.busy; focus-key: "data:manual-backup"; activated => { root.action("data:manual-backup"); } }
                 }
-                Rectangle { height: 1px; background: ShellPalette.border; }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
                 HorizontalLayout {
                     cross-axis-alignment: center;
                     SettingsHeading { title: "已有备份"; text-size: ShellDensity.body; text-weight: 500; }
@@ -110,7 +110,7 @@ export component BackupPage inherits Rectangle {
                 if !root.view.has-prepared: Text { text: "尚无已通过检查的备份。"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
                 if root.view.has-prepared: VerticalLayout {
                     spacing: SettingsStyle.content-gap;
-                    Rectangle { height: 1px; background: ShellPalette.border; }
+                    Rectangle { height: 1px; background: ShellPalette.divider; }
                     SettingsHeading { title: "所选备份已通过检查"; text-size: ShellDensity.body; text-weight: 500; }
                     ReadonlySummary { text: root.view.prepared-summary; tonal: true; }
                     HorizontalLayout {
@@ -121,7 +121,7 @@ export component BackupPage inherits Rectangle {
             }
             if root.view.last-result != "" || root.view.last-error != "" || root.view.operation-error != "": VerticalLayout {
                 spacing: SettingsStyle.content-gap;
-                Rectangle { height: 1px; background: ShellPalette.border; }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
                 HorizontalLayout {
                     cross-axis-alignment: center;
                     SettingsHeading { title: "最近操作"; text-size: ShellDensity.body; text-weight: 500; }

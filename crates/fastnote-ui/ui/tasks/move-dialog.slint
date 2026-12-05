@@ -1,4 +1,3 @@
-import { LineEdit } from "std-widgets.slint";
 import { ShellPalette } from "../palette.slint";
 import { ActionButton } from "../components/action-button.slint";
 import { TaskSelect } from "task-select.slint";
@@ -87,7 +86,7 @@ export component MoveTaskDialog inherits Rectangle {
                     enabled: !root.busy && root.parent-enabled && root.dependency-count == 0; focus-key: "move:parent";
                     selected(index) => { root.parent-chosen(index); }
                 }
-                Rectangle { height: 1px; background: ShellPalette.border; }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
                 Text { text: "将移动到：" + root.preview; color: ShellPalette.text-primary; font-size: TaskStyle.body; font-family: TaskStyle.font-family; wrap: word-wrap; }
                 if root.dependency-count > 0: Text {
                     text: "移动后将解除 " + root.dependency-count + " 条前置任务关系（前置任务只在同一计划内有效）。确认后才会执行。";

@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { ShellControl } from "../components/shell-control.slint";
 import { ShellPalette } from "../palette.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
@@ -53,7 +53,7 @@ export component SettingsWorkspace inherits Rectangle {
                 Rectangle { vertical-stretch: 1; }
             }
         }
-        Rectangle { width: 1px; background: ShellPalette.border; }
+        Rectangle { width: 1px; background: ShellPalette.divider; }
         Rectangle {
             horizontal-stretch: 1;
             VerticalLayout {

@@ -154,7 +154,7 @@ export component TaskDateTimePopup inherits PopupWindow {
                     }
                 }
             }
-            Rectangle { height: 1px; background: ShellPalette.border; }
+            Rectangle { height: 1px; background: ShellPalette.divider; }
             if !root.date-only: HorizontalLayout {
                 height: TaskStyle.control-height; spacing: 8px;
                 cross-axis-alignment: center;
@@ -182,7 +182,7 @@ export component TaskDateTimePopup inherits PopupWindow {
                 font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary;
                 vertical-alignment: center;
             }
-            Rectangle { height: 1px; background: ShellPalette.border; }
+            Rectangle { height: 1px; background: ShellPalette.divider; }
             HorizontalLayout {
                 height: TaskStyle.control-height; spacing: 8px;
                 ActionButton {

@@ -1,0 +1,88 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellFocus } from "../shell-focus.slint";
+import { ShellDensity } from "../density.slint";
+
+/// THEME-01 §11.1：单个主题色卡，只发出选择意图；保存与预览由应用层统一处理。
+export component ThemeCard inherits Rectangle {
+    in property <string> theme-id;
+    in property <string> name;
+    in property <color> palette-primary;
+    in property <color> palette-container;
+    in property <color> palette-background;
+    in property <color> palette-surface;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    in property <string> focus-key;
+    callback chosen();
+
+    height: 88px;
+    min-width: 150px;
+    border-radius: 8px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? ShellPalette.primary : ShellPalette.divider;
+    background: mouse.has-hover && root.enabled ? ShellPalette.surface-hover : ShellPalette.surface;
+    animate background { duration: 120ms; }
+    opacity: root.enabled ? 1 : 0.45;
+    forward-focus: keyboard;
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-label: root.name + (root.selected ? "，当前主题" : "");
+    accessible-action-default => { root.activate(); }
+
+    private property <bool> focused: keyboard.has-focus;
+    private property <int> focus-tick: ShellFocus.restore-tick;
+    changed focused => { if (focused) { ShellFocus.claim(root.focus-key); } }
+    changed focus-tick => {
+        if (root.enabled && ShellFocus.anchor == root.focus-key) { keyboard.focus(); }
+    }
+    public function focus-card() { if (root.enabled) { keyboard.focus(); } }
+
+    function activate() {
+        if (root.enabled) {
+            keyboard.focus();
+            ShellFocus.claim(root.focus-key);
+            root.chosen();
+        }
+    }
+
+    Text {
+        x: 12px; y: 10px;
+        width: max(0px, parent.width - 46px); height: 20px;
+        text: root.name; font-size: ShellDensity.body; font-weight: 500;
+        color: ShellPalette.text; vertical-alignment: center; overflow: elide;
+        accessible-role: none;
+    }
+    if root.selected: Image {
+        x: parent.width - 28px; y: 12px; width: 16px; height: 16px;
+        source: @image-url("../../../../ui/icons/check.svg");
+        colorize: ShellPalette.primary-text;
+        accessible-role: none;
+    }
+    // 主色 / 主色容器 / 背景 / 表面：只展示色块，外侧仍由当前主题控件承载。
+    HorizontalLayout {
+        x: 12px; y: 44px;
+        width: parent.width - 24px; height: 24px;
+        spacing: 8px;
+        Rectangle { width: 24px; height: 24px; border-radius: 5px; background: root.palette-primary; border-width: 1px; border-color: ShellPalette.border; }
+        Rectangle { width: 24px; height: 24px; border-radius: 5px; background: root.palette-container; border-width: 1px; border-color: ShellPalette.border; }
+        Rectangle { width: 24px; height: 24px; border-radius: 5px; background: root.palette-background; border-width: 1px; border-color: ShellPalette.border; }
+        Rectangle { width: 24px; height: 24px; border-radius: 5px; background: root.palette-surface; border-width: 1px; border-color: ShellPalette.border; }
+    }
+
+    // D-TODAY-07：保留实际键盘焦点，不绘制额外焦点框。
+    keyboard := FocusScope {
+        width: parent.width; height: parent.height;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (!ShellFocus.allows-fixed(event.modifiers.control, event.modifiers.alt, event.modifiers.meta)) { return reject; }
+            if (!event.modifiers.control && !event.modifiers.alt && (event.text == Key.Return || event.text == " ")) {
+                root.activate(); return accept;
+            }
+            return reject;
+        }
+        mouse := TouchArea {
+            enabled: root.enabled; mouse-cursor: pointer;
+            clicked => { root.activate(); }
+        }
+    }
+}

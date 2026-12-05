@@ -6,10 +6,23 @@ export struct SettingField {
     error: string,
 }
 
+/// THEME-01 §11.1：主题色卡；颜色来自正式色板，不在设置页复制 HEX。
+export struct ThemeOption {
+    id: string,
+    name: string,
+    primary: color,
+    container: color,
+    background: color,
+    surface: color,
+    selected: bool,
+}
+
 export struct SettingsView {
     entry: SettingField,
     close: SettingField,
     theme: SettingField,
+    theme-id: SettingField,
+    theme-options: [ThemeOption],
     density: SettingField,
     size: SettingField,
     opacity: SettingField,

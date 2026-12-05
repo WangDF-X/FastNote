@@ -1,4 +1,5 @@
-import { ScrollView, Date } from "std-widgets.slint";
+import { Date } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { TaskField } from "task-field.slint";
 import { TaskDateTimeField } from "datetime-field.slint";
 import { TaskIconButton } from "icon-button.slint";
@@ -98,7 +99,7 @@ export component TaskDrawer inherits Rectangle {
                     }
                 }
             }
-            Rectangle { height: 1px; background: ShellPalette.border; }
+            Rectangle { height: 1px; background: ShellPalette.divider; }
             if root.loading: PageSkeleton { vertical-stretch: 1; }
             if !root.loading: scroll := ScrollView {
                 vertical-stretch: 1;
@@ -174,7 +175,7 @@ export component TaskDrawer inherits Rectangle {
                         select-month(date, year, month) => { return root.calendar-select-month(date, year, month); }
                         date-label(date, year) => { return root.date-label(date, year); }
                     }
-                    Rectangle { height: 1px; background: ShellPalette.border; }
+                    Rectangle { height: 1px; background: ShellPalette.divider; }
                     Text { text: root.context-label; color: ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; wrap: word-wrap; }
                     ActionButton { label: "调整所属计划…"; enabled: root.enabled && !root.read-only; activated => { root.plan-move(); } }
                     HorizontalLayout {

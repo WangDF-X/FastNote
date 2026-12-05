@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { ShellDensity } from "../density.slint";
 import { MarkdownEditor } from "../components/markdown-editor.slint";
 import { ShellPalette } from "../palette.slint";
@@ -149,7 +149,7 @@ export component NotesPage inherits Rectangle {
             }
             Rectangle {
                 horizontal-stretch: 1; background: ShellPalette.surface;
-                border-width: 1px; border-color: ShellPalette.border; border-radius: 10px;
+                border-width: 1px; border-color: ShellPalette.divider; border-radius: 10px;
                 VerticalLayout {
                     padding: ShellDensity.card-inset; spacing: 6px;
                     if root.error != "": HorizontalLayout {

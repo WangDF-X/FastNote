@@ -29,7 +29,7 @@ export component ManagedBackupSummary inherits Rectangle {
             Text { text: "备份时间"; font-size: ShellDensity.caption; color: ShellPalette.text-secondary; }
             Text { text: root.detail.created-label; font-size: ShellDensity.body; color: ShellPalette.text-primary; horizontal-stretch: 1; }
         }
-        Rectangle { height: 1px; background: ShellPalette.border; }
+        Rectangle { height: 1px; background: ShellPalette.divider; }
         Text { text: "备份内容"; font-size: ShellDensity.caption; font-weight: 500; color: ShellPalette.text-secondary; }
         Rectangle {
             height: ceil(root.detail.counts.length / 3) * 40px;

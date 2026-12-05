@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { ShellPalette } from "../palette.slint";
 import { ShellDensity } from "../density.slint";
 import { ActionButton } from "../components/action-button.slint";
@@ -42,7 +42,7 @@ export component NoteTree inherits Rectangle {
     private property <length> context-y;
     private property <bool> interactive: !root.busy && root.rename-id == "";
     width: 280px; background: ShellPalette.surface;
-    border-width: 1px; border-color: ShellPalette.border; border-radius: 10px;
+    border-width: 1px; border-color: ShellPalette.divider; border-radius: 10px;
 
     changed reveal-tick => { root.ensure-visible(); }
     function ensure-visible() {
@@ -82,14 +82,14 @@ export component NoteTree inherits Rectangle {
             Text { text: "共"; font-size: ShellDensity.body; color: ShellPalette.text-secondary; vertical-alignment: center; }
             Rectangle {
                 width: max(24px, count.preferred-width + 12px); height: 22px; border-radius: 6px;
-                background: ShellPalette.dark ? #1B2B23 : #EDF7F1;
+                background: ShellPalette.task-done;
                 count := Text { text: root.total; font-size: ShellDensity.body; font-weight: 600; color: ShellPalette.success; horizontal-alignment: center; vertical-alignment: center; }
             }
             Text { text: "条"; font-size: ShellDensity.body; color: ShellPalette.text-secondary; vertical-alignment: center; }
         }
         Rectangle {
             height: ShellDensity.control-height; border-radius: 6px;
-            background: ShellPalette.dark ? #252D3A : #EAF0F5;
+            background: ShellPalette.surface-alt;
             accessible-role: text; accessible-label: "所选路径：小记 " + root.path;
             Image {
                 x: 10px; y: (parent.height - 16px) / 2; width: 16px; height: 16px;

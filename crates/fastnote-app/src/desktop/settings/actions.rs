@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use fastnote_core::{
     derive::calendar::WeekStart, CloseBehavior, DesktopSetting, DesktopSettings, DisplayDensity,
-    EntryMode, ShortcutCommand, ThemeMode, TodaySort,
+    EntryMode, ShortcutCommand, ThemeId, ThemeMode, TodaySort,
 };
 use fastnote_ui::{DialogKind, DialogOutcome, DialogRequest, ToastKind};
 
@@ -27,6 +27,7 @@ fn parse_change(action: &str, settings: &DesktopSettings) -> Option<DesktopSetti
     Some(match prefix {
         "desktop:entry" => DesktopSetting::EntryMode(EntryMode::parse(value)?),
         "desktop:theme" => DesktopSetting::Theme(ThemeMode::parse(value)?),
+        "settings:appearance:theme" => DesktopSetting::ThemeId(ThemeId::parse(value)?),
         "desktop:close-behavior" => DesktopSetting::CloseBehavior(CloseBehavior::parse(value)?),
         "desktop:week-start" => DesktopSetting::WeekStart(WeekStart::parse(value)?),
         "settings:appearance:density" => DesktopSetting::Density(DisplayDensity::parse(value)?),
@@ -290,17 +291,51 @@ mod tests {
         }
     }
     #[test]
-    fn test_group_defaults_do_not_include_unconfirmed_theme_style_or_device_keys() {
+    fn test_appearance_defaults_include_theme_style_but_not_entry_or_device_keys() {
+        let (_, _, appearance) = defaults("appearance").unwrap();
+        assert!(appearance
+            .iter()
+            .any(|change| matches!(change, DesktopSetting::ThemeId(ThemeId::ClassicBlue))));
+        for group in ["tasks", "global", "local"] {
+            let (_, _, changes) = defaults(group).unwrap();
+            assert!(!changes
+                .iter()
+                .any(|change| change.key() == "appearance.theme_id"));
+        }
         for group in ["appearance", "tasks", "global", "local"] {
             let (_, _, changes) = defaults(group).unwrap();
             assert!(!changes.iter().any(|change| matches!(
                 change.key(),
-                "general.autostart"
-                    | "general.entry_mode"
-                    | "appearance.theme_id"
-                    | "appearance.ball_position"
+                "general.autostart" | "general.entry_mode" | "appearance.ball_position"
             )));
         }
         assert!(defaults("all").is_none());
+    }
+
+    #[test]
+    fn test_theme_style_action_is_strict_and_independent_from_appearance_mode() {
+        let settings = DesktopSettings::default();
+        for id in ThemeId::ALL {
+            assert_eq!(
+                parse_change(
+                    &format!("settings:appearance:theme:{}", id.as_str()),
+                    &settings
+                ),
+                Some(DesktopSetting::ThemeId(id))
+            );
+        }
+        for invalid in [
+            "settings:appearance:theme:",
+            "settings:appearance:theme:Mint",
+            "settings:appearance:theme:classic-blue",
+            "settings:appearance:theme:#2E6BE6",
+            "settings:theme-id:mint",
+        ] {
+            assert_eq!(parse_change(invalid, &settings), None, "{invalid}");
+        }
+        assert_eq!(
+            parse_change("desktop:theme:dark", &settings),
+            Some(DesktopSetting::Theme(ThemeMode::Dark))
+        );
     }
 }

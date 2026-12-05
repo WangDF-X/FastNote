@@ -45,7 +45,7 @@
 | [09-data-management](09-data-management/) | 数据管理（存储位置、备份恢复、导入导出、ZIP 技术评审） | 4 | §6.2 数据管理 |
 | [10-quality](10-quality/) | 验收追溯、风险与开放问题、测试策略 | 3 | §8、§9 |
 | [11-reminders](11-reminders/01-reminders-and-notifications.md) | 任务/小记定时提醒与系统通知 | 1 | 2026-10-25 用户确认增补 |
-| [12-themes](12-themes/theme_system_spec.md) | 七套内置主题 × 独立明暗、公共控件换肤（THEME-01 Draft） | 1 | §6.2；2026-11-22 方向确认，待完整修订稿最终确认 |
+| [12-themes](12-themes/theme_system_spec.md) | 七套内置主题 × 独立明暗、公共控件换肤（THEME-01 Confirmed） | 1 | §6.2；2026-12-05 完整规格确认，`feature/themes` 实施中 |
 
 **模块划分原则**
 
@@ -69,7 +69,7 @@
 3. [ARCH-02 系统架构与数据流](00-architecture/02-architecture.md)
 4. [ARCH-03 领域模型与业务规则](00-architecture/03-domain-model.md) ← **开发必读，全产品唯一事实来源**
 5. [ARCH-04 数据存储与配置项](00-architecture/04-storage-and-data.md)
-6. [ARCH-05 UI 设计系统](00-architecture/05-ui-design-system.md)、[THEME-01 七主题规范](12-themes/theme_system_spec.md)（Draft：先审阅，未 Confirmed 不开发新增主题功能）
+6. [ARCH-05 UI 设计系统](00-architecture/05-ui-design-system.md)、[THEME-01 七主题规范](12-themes/theme_system_spec.md)（Confirmed：2026-12-05 起在 `feature/themes` 实施）
 7. [ARCH-06 平台集成](00-architecture/06-platform-integration.md)
 8. [SHELL-01 应用外壳](01-app-shell/01-overview.md)、[SHELL-02 交互与反馈](01-app-shell/02-interaction-and-feedback.md)、[SHELL-03 按需加载与资源回收执行计划](01-app-shell/03-resource-lifecycle-plan.md)
 9. 按开发顺序阅读功能模块：今日任务 → 计划板 → 日历 → 小记 → [定时提醒与系统通知](11-reminders/01-reminders-and-notifications.md) → 日记 → 设置 → 数据管理。
@@ -192,7 +192,7 @@
 | D-TODAY-02 | 日期时间选择与行编辑 | 用户 2026-11-03 确认：开始/到期用选择组件设置分钟精度时间，按具体时分逾期；状态下拉与优先级在任务行，点击详情外部保存后关闭。schema v3 保留旧全天任务。 |
 | D-RES-01 | 低内存常驻优先与两分钟热缓存 | 用户 2026-11-04 确认：按需创建主窗/页面，常用低成本资源有界保留，重资源优先回收；主窗热缓存最多 120 秒，可超预算提前结束。冷驻留 ≤80MB、热驻留/主窗活动态 ≤130MB，Release 实测；保护草稿与必要后台提醒。规格已确认，实现/资源验收待完成。 |
 
-**主题扩展方向（2026-11-22）：** D-THEME-01～09 已通过 question 记录于 [THEME-01 §16](12-themes/theme_system_spec.md)：保留无焦点框、侧栏唯一明暗入口、即时保存、任务业务底色/语义及悬浮球既有 Logo；球体圆形底色同日后续明确修订为跟随当前主色。采用新经典蓝，新增六套风格，复用 ThemeMode/SQLite 并纳入外观原子恢复；允许保留 Slint 文本/滚动引擎的项目内等效控件皮肤，修正少量低对比组合。**THEME-01 v1.1 仍为 Draft，Q-THEME-10 为完整修订稿最终确认门禁**；ARCH-04/05、SET-02 的主题增补同受该门禁，不因这些关联文件原有 Confirmed/In Progress 状态自动授权实现。七主题修订只改文档，不代表功能/界面通过；[SET-02 §3.3](08-settings/02-general-and-appearance.md) 的主色球体底色和 600ms 闲置缓降是另行明确确认的小步实现范围，不提前接入七主题。
+**主题扩展方向（2026-11-22）：** D-THEME-01～09 已通过 question 记录于 [THEME-01 §16](12-themes/theme_system_spec.md)：保留无焦点框、侧栏唯一明暗入口、即时保存、任务业务底色/语义及悬浮球既有 Logo；球体圆形底色同日后续明确修订为跟随当前主色。采用新经典蓝，新增六套风格，复用 ThemeMode/SQLite 并纳入外观原子恢复；允许保留 Slint 文本/滚动引擎的项目内等效控件皮肤，修正少量低对比组合。**THEME-01 v1.1 已于 2026-12-05 Confirmed，Q-THEME-10 关闭**；ARCH-04/05、SET-02 的主题增补同步进入实现。七主题实现与自动测试不代表十四套界面已通过，UI 仍由用户手工验收；[SET-02 §3.3](08-settings/02-general-and-appearance.md) 的主色球体底色和 600ms 闲置缓降是另行明确确认的小步实现范围。
 
 ---
 
@@ -212,7 +212,7 @@
 | §5 全局任务体验 | [ARCH-03](00-architecture/03-domain-model.md) + [03-today-tasks](03-today-tasks/) |
 | §6.1 快捷操作 | [02-desktop-entry/03](02-desktop-entry/03-global-hotkeys.md) + [SHELL-02](01-app-shell/02-interaction-and-feedback.md) |
 | §6.2 设置中心 | [08-settings](08-settings/) + [09-data-management](09-data-management/) |
-| §6.2 外观与 2026-11-22 七主题方向增补 | [THEME-01](12-themes/theme_system_spec.md)（Draft）、ARCH-04/05、SET-02；最终确认后才可实施 |
+| §6.2 外观与 2026-12-05 七主题确认 | [THEME-01](12-themes/theme_system_spec.md)（Confirmed）、ARCH-04/05、SET-02；已在 `feature/themes` 实施 |
 | §7 AI Agent 扩展 | [ARCH-02 §9](00-architecture/02-architecture.md)（只留边界，不实现） |
 | §8 第一版范围 | [QA-01 追溯表](10-quality/01-acceptance-traceability.md) |
 | §9 产品验收标准 | [QA-01](10-quality/01-acceptance-traceability.md) + 各模块 AC |
@@ -247,7 +247,8 @@
 | v0.9 | 2026-11-21 | 完整数据交换改为 `.fnzip format_version=1`；确认 `rawzip` + `flate2/rust_backend`、流式安全校验及 1 GiB/2 GiB/120 万条资源边界。 |
 | v0.10 | 2026-11-21 | SET-04：GitHub Releases 手动稳定版更新；WinHTTP 严格下载边界；HTTPS + SHA-256 + Ed25519；固定版本/资产；私钥离线人工签名；一次性 helper 启动可见 MSI。 |
 | v0.11 | 2026-11-21 | 关闭 Q-SET-17 并确认 SET-04/05：运行时采用 `ed25519-dalek 3.0.0` + `sha2 0.11.1`；私钥采用经 Sigsum 验证的 age 1.3.2/scrypt 容器；固定纯 per-user MSI 身份、受限继承句柄、staging 防替换及恶意样例/发布门禁。仅规格评审，不新增正式依赖或实现。 |
-| v0.12 | 2026-11-22 | 审阅并修订 THEME-01 v1.1（Draft）：七套双模式、原交互/业务特例、新经典蓝、SQLite 稳定键/恢复、标准控件只读 Palette 与等效换肤、对比度映射及16个基础色值微调；同步架构、设置与质量索引。仅方向确认和文档更新，最终修订稿确认/实现/UI验收待完成。 |
+| v0.12 | 2026-11-22 | 审阅并修订 THEME-01 v1.1：七套双模式、原交互/业务特例、新经典蓝、SQLite 稳定键/恢复、标准控件只读 Palette 与等效换肤、对比度映射及16个基础色值微调；同步架构、设置与质量索引。 |
+| v0.13 | 2026-12-05 | 用户确认 THEME-01 v1.1，Q-THEME-10 关闭；在 `feature/themes` 接入七套双模式色板、`appearance.theme_id`、主题色卡、预览/回滚与自动测试。UI 十四套外观仍待用户手工验收。 |
 | v0.13 | 2026-11-24 | 用户取消完整导入导出 256 MB 活动峰值及目录元数据有界内存门槛，接受任务期间正常元数据增长，不采用磁盘后备中央目录；关闭 Q-DATA-25。保留归档安全上限、逐条 payload 处理、任务结束释放和普通常驻目标；仅规格修订，不新增正式依赖或归档实现。 |
 
 **变更规则**

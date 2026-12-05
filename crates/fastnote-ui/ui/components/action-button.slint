@@ -35,7 +35,14 @@ export component ActionButton inherits Rectangle {
     callback activated();
 
     private property <bool> filled: primary || danger;
-    private property <color> fill-color: danger ? ShellPalette.danger : ShellPalette.accent;
+    private property <color> fill-color: danger ? ShellPalette.danger : ShellPalette.primary;
+    private property <color> fill-hover: danger
+        ? (ShellPalette.dark ? ShellPalette.danger.brighter(0.04) : ShellPalette.danger.darker(0.10))
+        : ShellPalette.primary-hover;
+    private property <color> fill-pressed: danger
+        ? (ShellPalette.dark ? ShellPalette.danger.brighter(0.08) : ShellPalette.danger.darker(0.25))
+        : ShellPalette.primary-hover;
+    private property <color> fill-foreground: danger ? ShellPalette.on-danger : ShellPalette.on-primary;
     private property <int> focus-tick: ShellFocus.restore-tick;
     private property <bool> keyboard-focused: keyboard.has-focus;
     private property <length> icon-space: root.with-icon ? 22px : 0px;
@@ -65,7 +72,7 @@ export component ActionButton inherits Rectangle {
     border-radius: 6px;
     border-width: filled || root.ghost ? 0px : 1px;
     border-color: ShellPalette.border;
-    background: filled ? (mouse-area.pressed ? fill-color.darker(ShellPalette.dark ? 0.1 : 0.25) : mouse-area.has-hover ? fill-color.darker(ShellPalette.dark ? 0.05 : 0.1) : fill-color) : root.enabled && root.dismiss && (mouse-area.has-hover || mouse-area.pressed) ? ShellPalette.danger-subtle : (mouse-area.pressed ? ShellPalette.subtle : mouse-area.has-hover ? (root.accent-hover ? ShellPalette.selected : ShellPalette.hover) : root.ghost ? transparent : ShellPalette.surface);
+    background: filled ? (mouse-area.pressed ? fill-pressed : mouse-area.has-hover ? fill-hover : fill-color) : root.enabled && root.dismiss && (mouse-area.has-hover || mouse-area.pressed) ? ShellPalette.danger-subtle : (mouse-area.pressed ? ShellPalette.subtle : mouse-area.has-hover ? (root.accent-hover ? ShellPalette.selected : ShellPalette.hover) : root.ghost ? transparent : ShellPalette.surface);
     animate background { duration: 120ms; }
     opacity: enabled ? 1 : 0.45;
     forward-focus: keyboard;
@@ -84,7 +91,7 @@ export component ActionButton inherits Rectangle {
         source: root.icon;
         transform-rotation: root.icon-rotation;
         transform-origin: { x: self.width / 2, y: self.height / 2 };
-        colorize: root.filled ? ShellPalette.on-accent : root.enabled && root.dismiss && (mouse-area.has-hover || mouse-area.pressed) ? ShellPalette.danger : root.icon-color;
+        colorize: root.filled ? root.fill-foreground : root.enabled && root.dismiss && (mouse-area.has-hover || mouse-area.pressed) ? ShellPalette.danger : root.icon-color;
         accessible-role: none;
     }
     label-text := Text {
@@ -96,7 +103,7 @@ export component ActionButton inherits Rectangle {
         font-size: root.text-size;
         font-family: root.text-family;
         font-weight: 500;
-        color: root.filled ? ShellPalette.on-accent : root.enabled && root.dismiss && (mouse-area.has-hover || mouse-area.pressed) ? ShellPalette.danger : root.text-color;
+        color: root.filled ? root.fill-foreground : root.enabled && root.dismiss && (mouse-area.has-hover || mouse-area.pressed) ? ShellPalette.danger : root.text-color;
         vertical-alignment: center;
         overflow: elide;
         accessible-role: none;

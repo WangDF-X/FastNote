@@ -63,6 +63,80 @@ impl CloseBehavior {
     }
 }
 
+/// THEME-01 §9.1：七套内置主题身份；中文名称只用于界面。
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeId {
+    /// 清新薄荷。
+    Mint,
+    /// 商务深蓝。
+    Navy,
+    /// 活力琥珀。
+    Amber,
+    /// 醒目珊瑚。
+    Coral,
+    /// 灵感紫罗兰。
+    Violet,
+    /// 极简石墨。
+    Graphite,
+    /// 经典亮蓝（默认，保留现有浅色品牌主色）。
+    #[default]
+    ClassicBlue,
+}
+
+impl ThemeId {
+    /// 界面展示顺序。
+    pub const ALL: [Self; 7] = [
+        Self::Mint,
+        Self::Navy,
+        Self::Amber,
+        Self::Coral,
+        Self::Violet,
+        Self::Graphite,
+        Self::ClassicBlue,
+    ];
+
+    /// 稳定配置值。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mint => "mint",
+            Self::Navy => "navy",
+            Self::Amber => "amber",
+            Self::Coral => "coral",
+            Self::Violet => "violet",
+            Self::Graphite => "graphite",
+            Self::ClassicBlue => "classic_blue",
+        }
+    }
+
+    /// 仅用于界面的中文名称，不参与持久化。
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mint => "清新薄荷",
+            Self::Navy => "商务深蓝",
+            Self::Amber => "活力琥珀",
+            Self::Coral => "醒目珊瑚",
+            Self::Violet => "灵感紫罗兰",
+            Self::Graphite => "极简石墨",
+            Self::ClassicBlue => "经典亮蓝",
+        }
+    }
+
+    /// 严格解析配置值，不接受中文名称、RGB 或未知别名。
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "mint" => Some(Self::Mint),
+            "navy" => Some(Self::Navy),
+            "amber" => Some(Self::Amber),
+            "coral" => Some(Self::Coral),
+            "violet" => Some(Self::Violet),
+            "graphite" => Some(Self::Graphite),
+            "classic_blue" => Some(Self::ClassicBlue),
+            _ => None,
+        }
+    }
+}
+
 /// ARCH-05 §7：主题三态；`system` 跟随 Windows 应用主题设置。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -118,8 +192,10 @@ impl ThemeMode {
 pub struct DesktopSettings {
     /// 用户选择的入口模式。
     pub entry_mode: EntryMode,
-    /// 主题选择。
+    /// 明暗偏好。
     pub theme: ThemeMode,
+    /// 主题风格身份。
+    pub theme_id: ThemeId,
     /// 日历每周的起始日。
     pub week_start: WeekStart,
     /// 关闭窗口策略。
@@ -157,6 +233,7 @@ impl Default for DesktopSettings {
         Self {
             entry_mode: EntryMode::Ball,
             theme: ThemeMode::System,
+            theme_id: ThemeId::ClassicBlue,
             week_start: WeekStart::default(),
             close_behavior: CloseBehavior::Entry,
             hotkeys_enabled: true,
@@ -185,8 +262,10 @@ impl Default for DesktopSettings {
 pub enum DesktopSetting {
     /// 入口形态。
     EntryMode(EntryMode),
-    /// 主题三态。
+    /// 明暗偏好三态。
     Theme(ThemeMode),
+    /// 主题风格身份。
+    ThemeId(ThemeId),
     /// 日历每周的起始日。
     WeekStart(WeekStart),
     /// 舒适或紧凑密度。
@@ -223,6 +302,7 @@ impl DesktopSetting {
         match self {
             Self::EntryMode(_) => "general.entry_mode",
             Self::Theme(_) => "appearance.theme",
+            Self::ThemeId(_) => "appearance.theme_id",
             Self::WeekStart(_) => "appearance.week_starts_on",
             Self::Density(_) => "appearance.density",
             Self::BallSize(_) => "appearance.ball_size",
@@ -253,6 +333,7 @@ mod tests {
         let settings = DesktopSettings::default();
         assert_eq!(settings.entry_mode, EntryMode::Ball);
         assert_eq!(settings.theme, ThemeMode::System);
+        assert_eq!(settings.theme_id, ThemeId::ClassicBlue);
         assert_eq!(settings.close_behavior, CloseBehavior::Entry);
         assert_eq!(settings.show_hotkey, "Ctrl+Alt+Space");
         assert!(!settings.first_run_done);
@@ -269,6 +350,25 @@ mod tests {
         assert_eq!(EntryMode::parse("none"), None);
         assert_eq!(CloseBehavior::parse("invalid"), None);
     }
+    #[test]
+    fn test_theme_id_round_trips_with_stable_values_and_labels() {
+        for value in ThemeId::ALL {
+            assert_eq!(ThemeId::parse(value.as_str()), Some(value));
+            assert!(!value.label().is_empty());
+        }
+        assert_eq!(ThemeId::default(), ThemeId::ClassicBlue);
+        for invalid in [
+            "",
+            "Mint",
+            "classic-blue",
+            "classicBlue",
+            "#2E6BE6",
+            "清新薄荷",
+        ] {
+            assert_eq!(ThemeId::parse(invalid), None, "{invalid}");
+        }
+    }
+
     #[test]
     fn test_theme_mode_round_trips_and_resolves_system_state() {
         for value in [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark] {
@@ -307,10 +407,12 @@ mod tests {
         let mut settings = DesktopSettings::default();
         settings.apply(&DesktopSetting::EntryMode(EntryMode::Tray));
         settings.apply(&DesktopSetting::Theme(ThemeMode::Dark));
+        settings.apply(&DesktopSetting::ThemeId(ThemeId::Mint));
         settings.apply(&DesktopSetting::CloseBehavior(CloseBehavior::Quit));
         settings.apply(&DesktopSetting::FirstRunDone(true));
         assert_eq!(settings.entry_mode, EntryMode::Tray);
         assert_eq!(settings.theme, ThemeMode::Dark);
+        assert_eq!(settings.theme_id, ThemeId::Mint);
         assert_eq!(settings.close_behavior, CloseBehavior::Quit);
         assert!(settings.first_run_done);
         assert_eq!(settings.geometry, None);

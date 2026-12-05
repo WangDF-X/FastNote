@@ -16,11 +16,12 @@ pub(super) const DEVICE_KEYS: [&str; 7] = [
     "data.full_export_notice_ack",
     "window.main_geometry",
 ];
-pub(super) const PORTABLE_KEYS: [&str; 12] = [
+pub(super) const PORTABLE_KEYS: [&str; 13] = [
     "general.entry_mode",
     "general.close_behavior",
     "hotkeys.enabled",
     "appearance.theme",
+    "appearance.theme_id",
     "appearance.density",
     "appearance.ball_size",
     "appearance.ball_opacity",
@@ -37,7 +38,7 @@ pub(super) fn portable(key: &str) -> bool {
 
 fn change(setting: &Setting) -> Result<DesktopSetting, DataError> {
     use fastnote_core::derive::calendar::WeekStart;
-    use fastnote_core::{CloseBehavior, DisplayDensity, EntryMode, ThemeMode, TodaySort};
+    use fastnote_core::{CloseBehavior, DisplayDensity, EntryMode, ThemeId, ThemeMode, TodaySort};
     let value = &setting.value;
     let boolean = || crate::settings::parse_bool(value).ok_or_else(invalid);
     let number = || {
@@ -56,6 +57,9 @@ fn change(setting: &Setting) -> Result<DesktopSetting, DataError> {
         }
         "hotkeys.enabled" => DesktopSetting::HotkeysEnabled(boolean()?),
         "appearance.theme" => DesktopSetting::Theme(ThemeMode::parse(value).ok_or_else(invalid)?),
+        "appearance.theme_id" => {
+            DesktopSetting::ThemeId(ThemeId::parse(value).ok_or_else(invalid)?)
+        }
         "appearance.density" => {
             DesktopSetting::Density(DisplayDensity::parse(value).ok_or_else(invalid)?)
         }

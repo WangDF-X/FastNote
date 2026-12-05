@@ -135,6 +135,7 @@ fn encode(change: &DesktopSetting) -> Result<String, StoreError> {
     let value = match change {
         DesktopSetting::EntryMode(value) => value.as_str().to_owned(),
         DesktopSetting::Theme(value) => value.as_str().to_owned(),
+        DesktopSetting::ThemeId(value) => value.as_str().to_owned(),
         DesktopSetting::WeekStart(value) => value.as_str().to_owned(),
         DesktopSetting::Density(value) => value.as_str().to_owned(),
         DesktopSetting::BallSize(value) => {

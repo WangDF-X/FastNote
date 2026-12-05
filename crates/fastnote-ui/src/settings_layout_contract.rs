@@ -92,7 +92,7 @@ fn test_backup_page_has_three_unnested_groups_with_confirmed_control_ownership()
     }
     assert_eq!(
         manual
-            .matches("Rectangle { height: 1px; background: ShellPalette.border; }")
+            .matches("Rectangle { height: 1px; background: ShellPalette.divider; }")
             .count(),
         2
     );
@@ -121,7 +121,7 @@ fn test_manual_backup_rows_keep_global_indices_complete_paths_errors_and_availab
             && !ROW.contains("border-radius:")
     );
     assert!(ROW.contains(
-        "if root.show-divider: Rectangle { height: 1px; background: ShellPalette.border; }"
+        "if root.show-divider: Rectangle { height: 1px; background: ShellPalette.divider; }"
     ));
     assert!(ROW.contains("ReadonlyPath { value: root.item.path; }"));
     assert!(ROW.contains(

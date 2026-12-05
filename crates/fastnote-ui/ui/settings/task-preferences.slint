@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../components/scroll-view.slint";
 import { TaskSelect } from "../tasks/task-select.slint";
 import { TaskStyle } from "../tasks/task-style.slint";
 import { ShellPalette } from "../palette.slint";
@@ -55,7 +55,7 @@ export component TaskPreferences inherits Rectangle {
                         toggled(shown) => { root.action("settings:tasks:unscheduled:" + (shown ? "true" : "false")); }
                     }
                     if root.view.unscheduled.error != "": Text { text: root.view.unscheduled.error; wrap: word-wrap; font-size: TaskStyle.caption; color: ShellPalette.danger; }
-                    Rectangle { height: 1px; background: ShellPalette.border; }
+                    Rectangle { height: 1px; background: ShellPalette.divider; }
                     VisibilitySwitch {
                         label: "今日完成"; description: "本地今天完成的任务";
                         checked: root.view.completed.checked; enabled: root.enabled && !root.view.completed.busy;

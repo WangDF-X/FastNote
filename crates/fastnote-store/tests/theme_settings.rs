@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use fastnote_core::{CloseBehavior, DateTime, DesktopSetting, SettingsRepository, ThemeMode, Utc};
+use fastnote_core::{
+    CloseBehavior, DateTime, DesktopSetting, SettingsRepository, ThemeId, ThemeMode, Utc,
+};
 use fastnote_store::SqliteSettings;
 use rusqlite::{params, Connection};
 use tempfile::TempDir;
@@ -57,6 +59,95 @@ fn test_every_theme_mode_round_trips_after_database_reopen_without_schema_change
             .unwrap();
         assert_eq!(version, 6);
     }
+}
+
+#[test]
+fn test_every_theme_style_round_trips_independently_from_appearance_mode() {
+    let (_directory, path, mut store) = database();
+    for theme_id in ThemeId::ALL {
+        for mode in [ThemeMode::Dark, ThemeMode::Light, ThemeMode::System] {
+            store
+                .save_desktop(
+                    &[
+                        DesktopSetting::ThemeId(theme_id),
+                        DesktopSetting::Theme(mode),
+                    ],
+                    now(),
+                )
+                .unwrap();
+            store.checkpoint().unwrap();
+            drop(store);
+            store = SqliteSettings::open(&path, now()).unwrap();
+            let settings = store.load_desktop().unwrap();
+            assert_eq!(settings.theme_id, theme_id);
+            assert_eq!(settings.theme, mode);
+            assert_eq!(value(&path, "appearance.theme_id"), theme_id.as_str());
+            assert_eq!(value(&path, "appearance.theme"), mode.as_str());
+        }
+    }
+    let version: i64 = Connection::open(&path)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 6);
+}
+
+#[test]
+fn test_missing_or_invalid_theme_style_falls_back_without_rewriting_unknown_rows() {
+    let (_directory, path, mut store) = database();
+    Connection::open(&path)
+        .unwrap()
+        .execute(
+            "DELETE FROM app_settings WHERE key='appearance.theme_id'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(store.load_desktop().unwrap().theme_id, ThemeId::ClassicBlue);
+    for invalid in ["", "Mint", "classic-blue", "#2E6BE6", "清新薄荷"] {
+        set(&path, "appearance.theme_id", invalid);
+        assert_eq!(store.load_desktop().unwrap().theme_id, ThemeId::ClassicBlue);
+        assert_eq!(value(&path, "appearance.theme_id"), invalid);
+    }
+    store
+        .save_desktop(&[DesktopSetting::ThemeId(ThemeId::Coral)], now())
+        .unwrap();
+    assert_eq!(store.load_desktop().unwrap().theme_id, ThemeId::Coral);
+    assert_eq!(value(&path, "appearance.theme_id"), "coral");
+}
+
+#[test]
+fn test_theme_style_batches_are_atomic_and_duplicate_keys_are_rejected() {
+    let (_directory, path, mut store) = database();
+    let before = store.load_desktop().unwrap();
+    assert!(store
+        .save_desktop(
+            &[
+                DesktopSetting::ThemeId(ThemeId::Mint),
+                DesktopSetting::ThemeId(ThemeId::Coral),
+            ],
+            now(),
+        )
+        .is_err());
+    assert_eq!(store.load_desktop().unwrap(), before);
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER reject_fake_theme_id_batch BEFORE UPDATE ON app_settings
+         WHEN NEW.key='general.close_behavior'
+         BEGIN SELECT RAISE(ABORT, 'fake test constraint'); END;",
+        )
+        .unwrap();
+    assert!(store
+        .save_desktop(
+            &[
+                DesktopSetting::ThemeId(ThemeId::Mint),
+                DesktopSetting::CloseBehavior(CloseBehavior::Quit),
+            ],
+            now(),
+        )
+        .is_err());
+    assert_eq!(store.load_desktop().unwrap(), before);
+    assert_eq!(value(&path, "appearance.theme_id"), "classic_blue");
 }
 
 #[test]

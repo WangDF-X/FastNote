@@ -1,0 +1,127 @@
+import { ScrollView as StdScrollView } from "std-widgets.slint";
+import { ShellPalette } from "../palette.slint";
+
+/// THEME-01 §6 / D-THEME-09：项目内滚动皮肤。
+///
+/// 复用 Slint 的 Flickable/滚轮/视口与内容尺寸契约，只替换滚动条颜色和形状；
+/// 标准 ScrollView 的滚轮、拖动、键盘和虚拟列表行为保持不变。
+component ThemedScrollBar inherits Rectangle {
+    in property <bool> horizontal: false;
+    in property <length> maximum;
+    in property <length> page-size;
+    in property <ScrollBarPolicy> policy: ScrollBarPolicy.as-needed;
+    in property <bool> enabled: true;
+    in-out property <length> value;
+
+    private property <length> inset: 4px;
+    private property <length> track: root.horizontal ? max(0px, root.width - 2 * inset) : max(0px, root.height - 2 * inset);
+    private property <length> thumb-size: root.maximum <= 0px ? 0px : max(24px, root.track * root.page-size / (root.maximum + root.page-size));
+    private property <length> travel: max(1px, root.track - root.thumb-size);
+    private property <length> position: root.maximum <= 0px ? 0px : clamp(-root.value / root.maximum, 0, 1) * root.travel;
+    private property <bool> show: root.policy == ScrollBarPolicy.always-on || (root.policy == ScrollBarPolicy.as-needed && root.maximum > 0px);
+
+    visible: root.show;
+    background: transparent;
+    clip: true;
+
+    thumb := Rectangle {
+        x: root.horizontal ? root.inset + root.position : root.width - 7px;
+        y: root.horizontal ? root.height - 7px : root.inset + root.position;
+        width: root.horizontal ? root.thumb-size : (touch.has-hover || touch.pressed ? 6px : 4px);
+        height: root.horizontal ? (touch.has-hover || touch.pressed ? 6px : 4px) : root.thumb-size;
+        border-radius: 3px;
+        background: touch.has-hover || touch.pressed ? ShellPalette.secondary : ShellPalette.border;
+        animate width, height { duration: 120ms; }
+    }
+
+    touch := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+
+        private property <length> saved-value;
+        private property <length> saved-mouse;
+
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                self.saved-value = root.value;
+                self.saved-mouse = root.horizontal ? self.mouse-x : self.mouse-y;
+            }
+        }
+        moved => {
+            if (self.pressed && root.maximum > 0px) {
+                let delta = (root.horizontal ? self.mouse-x : self.mouse-y) - self.saved-mouse;
+                root.value = -clamp(-self.saved-value + delta * root.maximum / root.travel, 0px, root.maximum);
+            }
+        }
+        scroll-event(event) => {
+            if (root.horizontal && event.delta-x != 0) {
+                root.value = clamp(root.value + event.delta-x, -root.maximum, 0px);
+                return accept;
+            }
+            if (!root.horizontal && event.delta-y != 0) {
+                root.value = clamp(root.value + event.delta-y, -root.maximum, 0px);
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+/// 与标准 ScrollView 同名、同属性的项目内版本，供页面无感替换。
+export component ScrollView inherits Rectangle {
+    in property <bool> enabled: true;
+    out property <length> visible-width: scroll.visible-width;
+    out property <length> visible-height: scroll.visible-height;
+    in-out property <length> content-width <=> scroll.content-width;
+    in-out property <length> content-height <=> scroll.content-height;
+    in-out property <length> content-x <=> scroll.content-x;
+    in-out property <length> content-y <=> scroll.content-y;
+    in property <ScrollBarPolicy> vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+    in property <ScrollBarPolicy> horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+    in property <bool> mouse-drag-pan-enabled <=> scroll.mouse-drag-pan-enabled;
+    in-out property <bool> has-focus <=> scroll.has-focus;
+    callback scrolled <=> scroll.scrolled;
+
+    min-height: 50px;
+    min-width: 50px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    preferred-height: 100%;
+    preferred-width: 100%;
+
+    scroll := StdScrollView {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.enabled;
+        vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        @children
+    }
+
+    vertical := ThemedScrollBar {
+        x: parent.width - 10px;
+        width: 10px;
+        height: horizontal.visible ? parent.height - 10px : parent.height;
+        horizontal: false;
+        policy: root.vertical-scrollbar-policy;
+        enabled: root.enabled && scroll.enabled;
+        maximum: max(0px, scroll.content-height - scroll.visible-height);
+        page-size: scroll.visible-height;
+        value <=> scroll.content-y;
+    }
+
+    horizontal := ThemedScrollBar {
+        x: 0px;
+        width: vertical.visible ? parent.width - 10px : parent.width;
+        y: parent.height - 10px;
+        height: 10px;
+        horizontal: true;
+        policy: root.horizontal-scrollbar-policy;
+        enabled: root.enabled && scroll.enabled;
+        maximum: max(0px, scroll.content-width - scroll.visible-width);
+        page-size: scroll.visible-width;
+        value <=> scroll.content-x;
+    }
+}

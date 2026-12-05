@@ -123,30 +123,22 @@ fn test_selection_menu_and_theme_do_not_leave_ungated_blue_focus_decoration() {
 }
 
 #[test]
-fn test_native_text_focus_underline_is_only_visually_covered_and_errors_stay_on_top() {
+fn test_custom_text_skin_keeps_engine_focus_and_errors_without_underline_decoration() {
     let field = include_str!("../../ui/tasks/task-field.slint");
+    let skin = include_str!("../../ui/components/text-field.slint");
     let single = field.find("single := LineEdit {").unwrap();
     let multi = field.find("multi := TextEdit {").unwrap();
-    let cover = field.find("native-underline-cover := Rectangle {").unwrap();
     let frame = field.find("neutral-frame := Rectangle {").unwrap();
     let error = field.find("if root.invalid: Rectangle {").unwrap();
-    assert!(single < multi && multi < cover && cover < frame && frame < error);
-    let cover_source = &field[cover..frame];
-    for expected in [
-        "x: 4px; y: parent.height - 2px;",
-        "width: parent.width - 8px; height: 2px;",
-        "background: ShellPalette.surface;",
-        "visible: !ShellFocus.show-indicators;",
-        "accessible-role: none;",
-    ] {
-        assert!(cover_source.contains(expected));
-    }
+    assert!(single < multi && multi < frame && frame < error);
+    // 自定义皮肤不再需要遮盖 Fluent 焦点底线。
+    assert!(!field.contains("native-underline-cover"));
     let frame_source = &field[frame..error];
     assert!(frame_source.contains("width: parent.width; height: parent.height;"));
     assert!(frame_source.contains("border-color: ShellPalette.border; background: transparent;"));
     assert!(frame_source.contains("border-width: 1px;"));
     assert!(frame_source.contains("visible: !ShellFocus.show-indicators;"));
-    for overlay in [cover_source, frame_source] {
+    for overlay in [frame_source] {
         for input_handler in [
             "TouchArea",
             "FocusScope",
@@ -167,11 +159,31 @@ fn test_native_text_focus_underline_is_only_visually_covered_and_errors_stay_on_
     let focus_handlers = focus_handlers.split_once("single := LineEdit {").unwrap().0;
     assert!(focus_handlers.contains("else { root.commit(); }"));
     assert!(
-        focus_handlers.contains("multi.focus();") && focus_handlers.contains("single.focus();")
+        focus_handlers.contains("multi.focus-input();")
+            && focus_handlers.contains("single.focus-input();")
     );
     assert!(!focus_handlers.contains("ShellFocus.show-indicators"));
     assert!(field
         .contains("accepted(value) => { if (!ShellFocus.ime-composing) { root.accepted(); } }"));
+
+    // 皮肤只改颜色，不重做文本引擎：IME、选区、撤销菜单和滚动仍使用公开能力。
+    for expected in [
+        "input := TextInput {",
+        "selection-background-color: ShellPalette.primary-container;",
+        "selection-foreground-color: ShellPalette.on-primary-container;",
+        "cut()",
+        "copy()",
+        "paste()",
+        "select-all()",
+        "single-line: false;",
+        "cursor-position-changed(position)",
+        "vertical-scrollbar-policy: ScrollBarPolicy.as-needed;",
+        "ContextMenuArea {",
+    ] {
+        assert!(skin.contains(expected), "{expected}");
+    }
+    assert!(!skin.contains("native-underline-cover"));
+    assert!(!skin.contains("border-color: ShellPalette.accent"));
 }
 
 #[test]
