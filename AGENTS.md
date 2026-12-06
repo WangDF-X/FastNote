@@ -420,7 +420,7 @@ cargo test --workspace --all-features
 - 内层循环按 §3.15 只检查受影响的 crate，不要每改一个文件就跑全 workspace。
 - 每次提交前跑一遍 `cargo fmt` 和对受影响 crate 的目标 `cargo clippy -p <crate> --all-targets -- -D warnings`。
 - 禁止提交带有 `clippy` 警告的代码。
-- 不要交替运行 `cargo check` 与 `cargo clippy`；内层用 check，提交前用一次 clippy。
+- 同一轮只选一种验证命令：`cargo check` / `cargo clippy` / `cargo test` / `cargo build` 不要连续交替执行；内层用 check，提交前用一次 clippy。
 - `Cargo.lock` 纳入版本控制，禁止手动编辑。
 - `target/` 是本地增量编译缓存，由 `.gitignore` 忽略、不纳入版本控制；开发过程中默认保留，不得为了清理工作区或结束一次开发而运行 `cargo clean` 或手动删除。
 - 只有用户明确要求清理，或确认构建缓存损坏且已告知用户影响后，才可清理 `target/`。清理会导致依赖和项目重新编译，可能占用数 GB 并显著延长后续构建。
@@ -498,7 +498,7 @@ crossbeam-channel = "0.5"
 
 **执行规则：**
 - **测试按 crate/测试文件过滤**：例如 `cargo test -p fastnote-core reminder`、`cargo test -p fastnote-store --test reminders`；不要默认跑 `--workspace`。
-- **不要交替运行 `cargo check` 与 `cargo clippy`**：内层用 `cargo check`，提交前用一次目标 Clippy。
+- **同一轮只选一种验证命令**：`cargo check` / `cargo clippy` / `cargo test` / `cargo build` 不要连续交替执行；内层用 `cargo check`，提交前用一次目标 Clippy。
 - **Slint 改动集中批量完成**：不要每改一个 `.slint` 就构建一次；全部改完后跑一次 `cargo check -p fastnote-ui`。
 - **保持增量编译与 `target/`**：不要在开发过程中运行 `cargo clean`、手动删除 `target/` 或设置 `CARGO_INCREMENTAL=0`。
 - **不要随意切换构建指纹**：feature、profile、`RUSTFLAGS`、`CARGO_TARGET_DIR` 的变化会触发全量重编译。
