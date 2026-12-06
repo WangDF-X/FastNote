@@ -187,6 +187,7 @@ impl Runtime {
                 if self.note_protected() {
                     return;
                 }
+                self.request_reminder_label(fastnote_core::ReminderOwner::Note(detail.note.id));
                 self.notes.borrow_mut().editor = Some(NoteEditor::new(*detail));
                 self.notes.borrow_mut().preview = false;
                 let _ = self.with_ui(|ui| ui.shell.component().set_note_preview_mode(false));

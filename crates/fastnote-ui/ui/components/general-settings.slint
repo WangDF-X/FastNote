@@ -16,8 +16,13 @@ export component GeneralSettings inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> entry-available;
     in property <string> close-shortcut;
+    in property <string> notification-status: "未请求";
+    in property <string> notification-help: "首次设置提醒时按系统能力申请授权。";
+    in property <bool> notification-enabled: true;
     in-out property <length> scroll-y;
     callback action(string);
+    callback notification-test();
+    callback notification-feed();
     background: transparent;
     scroll := ScrollView {
         content-y <=> root.scroll-y;
@@ -53,6 +58,33 @@ export component GeneralSettings inherits Rectangle {
                 }
                 Rectangle { height: 1px; background: ShellPalette.divider; }
                 SettingsInfoRow { title: "开机启动"; status: "后续开放"; help: "安装后可用。正式安装与自启能力将在独立开发阶段接入。"; }
+            }
+            SettingCard {
+                title: "系统通知";
+                SettingsInfoRow {
+                    title: "通知状态";
+                    status: root.notification-status;
+                    help: root.notification-help;
+                }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "仅 FastNote 运行时提醒；完全退出后暂停，下次运行汇总最近 24 小时错过项。";
+                        font-size: ShellDensity.caption; color: ShellPalette.text-secondary;
+                        wrap: word-wrap; horizontal-stretch: 1;
+                    }
+                    ActionButton {
+                        label: "查看提醒记录"; enabled: root.notification-enabled;
+                        text-size: ShellDensity.caption;
+                        activated => { root.notification-feed(); }
+                    }
+                    ActionButton {
+                        label: "发送测试通知"; enabled: root.notification-enabled;
+                        text-size: ShellDensity.caption;
+                        activated => { root.notification-test(); }
+                    }
+                }
             }
             SettingCard {
                 title: "显示与日期";

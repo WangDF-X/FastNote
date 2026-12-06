@@ -1,0 +1,424 @@
+//! REM-01 §5.2：运行期提醒调度、平台投递与结果落库。
+//!
+//! 计时器只触发内部 DB 命令；平台调用不在数据库事务内，失败记 failed。
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use fastnote_core::{
+    DeliveryOutcome, DispatchResult, NotificationKind, NotificationOutcome, NotificationPort,
+    NotificationRequest, Query, QueryResult, ReminderFeedEntry, ReminderOwner, TaskClock,
+};
+use fastnote_store::TaskStoreError;
+use fastnote_ui::{ReminderFeedRow, ToastAction, ToastKind, ToastRequest};
+use slint::TimerMode;
+
+use crate::clock::SystemClock;
+use crate::desktop::effects::UiEffect;
+use crate::desktop::runtime::Runtime;
+
+/// 不读取全表轮询：最近游标 + 最多 30 秒的时钟/唤醒兜底。
+const MAX_CHECK: Duration = Duration::from_secs(30);
+
+impl Runtime {
+    /// 内核装配完成后启动；无主窗也继续调度。
+    pub(super) fn start_reminder_scheduler(self: &Rc<Self>) {
+        self.schedule_reminder_wakeup();
+    }
+
+    /// 查询最近游标并重新设置单次计时器。
+    pub(super) fn schedule_reminder_wakeup(self: &Rc<Self>) {
+        if self.finished.get() || self.closing.get() {
+            return;
+        }
+        let id = self.next_id.get();
+        self.next_id.set(id.saturating_add(1));
+        if self.worker.reminder_next_due(id).is_err() {
+            self.arm_reminder_timer(MAX_CHECK);
+        }
+    }
+
+    fn arm_reminder_timer(self: &Rc<Self>, delay: Duration) {
+        let weak = Rc::downgrade(self);
+        let delay = delay.max(Duration::from_millis(50));
+        self.reminder_timer
+            .start(TimerMode::SingleShot, delay, move || {
+                if let Some(runtime) = weak.upgrade() {
+                    runtime.request_reminder_dispatch();
+                }
+            });
+    }
+
+    /// 时钟/时区变化：先修正未来游标，再重新设置计时器。
+    pub(super) fn resync_reminders(self: &Rc<Self>) {
+        if self.finished.get() || self.closing.get() {
+            return;
+        }
+        let id = self.next_id.get();
+        self.next_id.set(id.saturating_add(1));
+        if let Err(error) = self.worker.resync_reminders(id, SystemClock.now()) {
+            tracing::warn!(error_kind = ?error, "reminder resync queue unavailable");
+        }
+    }
+
+    fn request_reminder_dispatch(self: &Rc<Self>) {
+        if self.finished.get() || self.closing.get() || self.reminder_dispatch_pending.get() {
+            return;
+        }
+        let id = self.next_id.get();
+        self.next_id.set(id.saturating_add(1));
+        if self
+            .worker
+            .dispatch_reminders(id, SystemClock.now())
+            .is_err()
+        {
+            self.arm_reminder_timer(MAX_CHECK);
+            return;
+        }
+        self.reminder_dispatch_pending.set(true);
+    }
+
+    pub(super) fn reminder_next_due_reply(
+        self: &Rc<Self>,
+        result: Result<Option<fastnote_core::DateTime<fastnote_core::Utc>>, TaskStoreError>,
+    ) {
+        let delay = match result {
+            Ok(Some(at)) => {
+                let remaining = at - SystemClock.now();
+                remaining.to_std().unwrap_or(Duration::ZERO)
+            }
+            Ok(None) => MAX_CHECK,
+            Err(error) => {
+                crate::reminders::diagnose(None, "reminder_next_due", &error);
+                MAX_CHECK
+            }
+        }
+        .min(MAX_CHECK);
+        self.arm_reminder_timer(delay);
+    }
+
+    pub(super) fn reminder_dispatched(
+        self: &Rc<Self>,
+        result: Result<DispatchResult, TaskStoreError>,
+    ) {
+        self.reminder_dispatch_pending.set(false);
+        if self.finished.get() || self.closing.get() {
+            return;
+        }
+        match result {
+            Ok(dispatch) => self.deliver_reminders(dispatch),
+            Err(error) => {
+                crate::reminders::diagnose(None, "reminder_dispatch", &error);
+            }
+        }
+        self.schedule_reminder_wakeup();
+    }
+
+    fn deliver_reminders(self: &Rc<Self>, dispatch: DispatchResult) {
+        let startup = self.reminder_startup_pending.replace(false);
+        if dispatch.intents.is_empty() {
+            if !dispatch.changed.is_empty() {
+                self.invalidate_reminders(&dispatch.changed);
+            }
+            return;
+        }
+        let status = {
+            let mut notifier = self.reminder_notifier.borrow_mut();
+            if notifier.status().state == fastnote_core::NotificationState::Unknown {
+                notifier.request_permission();
+            }
+            notifier.status()
+        };
+        let now = SystemClock.now();
+        if !status.authorized() {
+            for intent in dispatch.intents {
+                self.settle(intent.delivery_id, DeliveryOutcome::Failed, now);
+            }
+            self.reminder_fallback_toast("系统通知不可用；提醒已记录，可查看。");
+            self.sync_notification_status();
+            return;
+        }
+        // 启动/唤醒补发以及超过 3 项时统一一条汇总，避免同时轰炸。
+        let late = dispatch
+            .intents
+            .iter()
+            .any(|intent| intent.scheduled_for < now - chrono::Duration::minutes(1));
+        let mut failed = false;
+        if startup || late || dispatch.intents.len() > 3 {
+            let count = distinct_owners(&dispatch.intents) as u32;
+            let request = NotificationRequest {
+                id: uuid::Uuid::now_v7().to_string(),
+                kind: NotificationKind::Summary { count },
+                target: None,
+            };
+            let outcome = self.reminder_notifier.borrow_mut().submit(&request);
+            failed |= !outcome.submitted();
+            let settled = outcome_outcome(outcome);
+            for intent in dispatch.intents {
+                self.settle(intent.delivery_id, settled, now);
+            }
+        } else {
+            for intent in dispatch.intents {
+                let kind = if intent.owner.task_id().is_some() {
+                    NotificationKind::Task
+                } else {
+                    NotificationKind::Note
+                };
+                {
+                    let mut targets = self.reminder_targets.borrow_mut();
+                    targets.insert(intent.delivery_id.clone(), intent.owner);
+                    if targets.len() > 128 {
+                        targets.clear();
+                        targets.insert(intent.delivery_id.clone(), intent.owner);
+                    }
+                }
+                let request = NotificationRequest {
+                    id: intent.delivery_id.clone(),
+                    kind,
+                    target: Some(intent.owner),
+                };
+                let outcome = self.reminder_notifier.borrow_mut().submit(&request);
+                failed |= !outcome.submitted();
+                self.settle(intent.delivery_id, outcome_outcome(outcome), now);
+            }
+        }
+        if failed {
+            self.reminder_fallback_toast("系统通知提交失败；提醒已记录，可查看。");
+        }
+        if !dispatch.changed.is_empty() {
+            self.invalidate_reminders(&dispatch.changed);
+        }
+        self.sync_notification_status();
+    }
+
+    /// 系统通知失败时的应用内降级；可一键打开到时/错过列表。
+    fn reminder_fallback_toast(self: &Rc<Self>, message: &str) {
+        self.emit_ui(UiEffect::Toast(ToastRequest {
+            kind: ToastKind::Info,
+            message: message.to_owned(),
+            action: Some(ToastAction {
+                label: "查看提醒".to_owned(),
+                command: "reminder:feed".to_owned(),
+            }),
+        }));
+    }
+
+    fn settle(
+        &self,
+        delivery_id: String,
+        outcome: DeliveryOutcome,
+        now: fastnote_core::DateTime<fastnote_core::Utc>,
+    ) {
+        let id = self.next_id.get();
+        self.next_id.set(id.saturating_add(1));
+        let _ = self.worker.settle_reminder(id, delivery_id, outcome, now);
+    }
+
+    /// 提醒变化只刷新对应 owner 的铃铛/详情，不重建正文编辑器。
+    pub(super) fn invalidate_reminders(&self, owners: &[ReminderOwner]) {
+        for owner in owners {
+            if owner.task_id().is_some() {
+                self.detail_dirty.set(true);
+                self.sync_task_editor();
+            }
+        }
+    }
+
+    /// 打开应用内到时/错过列表；不是第六个导航页面。
+    pub(super) fn open_reminder_feed(self: &Rc<Self>) {
+        self.reminder_feed_open.set(true);
+        let _ = self.with_ui(|ui| {
+            ui.shell.component().set_reminder_feed_open(true);
+        });
+        let id = self.next_id.get();
+        self.next_id.set(id.saturating_add(1));
+        if self.worker.query(id, Query::ReminderFeed).is_err() {
+            self.notice(
+                fastnote_ui::ToastKind::Error,
+                "提醒列表读取失败，请稍后重试。",
+            );
+        }
+        self.reminder_feed_request.set(id);
+    }
+
+    pub(super) fn reminder_feed_reply(&self, result: QueryResult) {
+        let QueryResult::ReminderFeed(entries) = result else {
+            return;
+        };
+        self.reminder_feed.borrow_mut().clone_from(&entries);
+        let rows: Vec<ReminderFeedRow> = entries.iter().map(feed_row).collect();
+        let _ = self.with_ui(|ui| {
+            ui.shell
+                .component()
+                .set_reminder_feed_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+        });
+    }
+
+    pub(super) fn close_reminder_feed(&self) {
+        self.reminder_feed_open.set(false);
+        let _ = self.with_ui(|ui| {
+            ui.shell.component().set_reminder_feed_open(false);
+        });
+    }
+
+    /// 点击通知/列表后的统一跳转；对象已删除时安全提示。
+    pub(super) fn open_reminder_owner(self: &Rc<Self>, owner: ReminderOwner) {
+        self.close_reminder_feed();
+        self.show_main();
+        match owner {
+            ReminderOwner::Task(id) => {
+                self.dispatch_action("navigate:今日任务".to_owned());
+                self.ensure_current_page_resources();
+                self.task_transition(crate::tasks::Transition::Open(id));
+            }
+            ReminderOwner::Note(id) => {
+                self.dispatch_action(format!("navigate:小记?selected={id}"));
+            }
+        }
+    }
+
+    pub(super) fn open_reminder_feed_owner(self: &Rc<Self>, value: &str) {
+        let owner = match value.split_once(':') {
+            Some(("task", id)) => id.parse().ok().map(ReminderOwner::Task),
+            Some(("note", id)) => id.parse().ok().map(ReminderOwner::Note),
+            _ => None,
+        };
+        match owner {
+            Some(owner) => self.open_reminder_owner(owner),
+            None => self.notice(fastnote_ui::ToastKind::Info, "内容已不存在。"),
+        }
+    }
+
+    /// 平台点击回传；单条通知直达任务/小记，汇总通知打开列表。
+    pub(super) fn poll_notification_click(self: &Rc<Self>) {
+        let Some(id) = self.reminder_notifier.borrow_mut().poll_activation() else {
+            return;
+        };
+        let owner = self.reminder_targets.borrow_mut().remove(&id);
+        match owner {
+            Some(owner) => self.open_reminder_owner(owner),
+            None => {
+                self.show_main();
+                self.open_reminder_feed();
+            }
+        }
+    }
+
+    /// 设置/编辑器读取的系统通知状态。
+    pub(super) fn notification_status(&self) -> fastnote_core::NotificationStatus {
+        self.reminder_notifier.borrow().status()
+    }
+
+    /// 设置「系统通知」卡片只展示系统事实，不持久化授权布尔。
+    pub(super) fn sync_notification_status(&self) {
+        let status = self.notification_status();
+        let (label, help) = match status.state {
+            fastnote_core::NotificationState::Authorized => (
+                "已允许",
+                "系统已接受通知。专注/勿扰可能让通知稍后显示；应用不能判断是否已读。".to_owned(),
+            ),
+            fastnote_core::NotificationState::Denied => (
+                "已拒绝",
+                status.reason.unwrap_or_else(|| {
+                    "请在 Windows 设置中允许 FastNote 通知，或从应用内列表查看提醒。".to_owned()
+                }),
+            ),
+            fastnote_core::NotificationState::Unavailable => (
+                "不可用",
+                status.reason.unwrap_or_else(|| {
+                    "系统通知服务不可用；提醒仍会保存，可在应用内查看。".to_owned()
+                }),
+            ),
+            fastnote_core::NotificationState::Unknown => (
+                "未请求",
+                "首次主动设置提醒时按系统能力申请；冷启动不会弹权限框。".to_owned(),
+            ),
+        };
+        let _ = self.with_ui(|ui| {
+            let w = ui.shell.component();
+            w.set_notification_status(label.into());
+            w.set_notification_help(help.into());
+        });
+    }
+
+    /// 测试通知不创建持久规则，也不消耗 occurrence。
+    pub(super) fn test_notification(self: &Rc<Self>) {
+        self.poll_notification_click();
+        let status = {
+            let mut notifier = self.reminder_notifier.borrow_mut();
+            notifier.request_permission()
+        };
+        if !status.authorized() {
+            self.notice(
+                fastnote_ui::ToastKind::Error,
+                status
+                    .reason
+                    .unwrap_or_else(|| "系统通知不可用。".to_owned()),
+            );
+            return;
+        }
+        let request = NotificationRequest {
+            id: uuid::Uuid::now_v7().to_string(),
+            kind: NotificationKind::Task,
+            target: None,
+        };
+        match self.reminder_notifier.borrow_mut().submit(&request) {
+            NotificationOutcome::Submitted => {
+                self.notice(fastnote_ui::ToastKind::Info, "测试通知已提交");
+            }
+            _ => self.notice(
+                fastnote_ui::ToastKind::Error,
+                "系统通知提交失败，请检查系统通知设置。",
+            ),
+        }
+        self.sync_notification_status();
+    }
+}
+
+fn feed_row(entry: &ReminderFeedEntry) -> ReminderFeedRow {
+    let local = SystemClock.local_datetime(entry.scheduled_for);
+    let kind = if entry.owner.is_some_and(|owner| owner.task_id().is_some()) {
+        "任务"
+    } else {
+        "小记"
+    };
+    let status = match entry.outcome {
+        DeliveryOutcome::Claimed => "领取中",
+        DeliveryOutcome::Submitted => "已提交系统通知",
+        DeliveryOutcome::Failed => "投递失败",
+        DeliveryOutcome::Missed => "错过的提醒",
+        DeliveryOutcome::Suppressed => "目标已失效",
+    };
+    let owner = entry
+        .owner
+        .map(|owner| match owner {
+            ReminderOwner::Task(id) => format!("task:{id}"),
+            ReminderOwner::Note(id) => format!("note:{id}"),
+        })
+        .unwrap_or_default();
+    ReminderFeedRow {
+        kind: kind.into(),
+        time: format!("{} {}", local.date(), local.time().format("%H:%M")).into(),
+        status: status.into(),
+        owner: owner.into(),
+    }
+}
+
+fn distinct_owners(intents: &[fastnote_core::ReminderIntent]) -> usize {
+    let mut owners: Vec<ReminderOwner> = intents.iter().map(|intent| intent.owner).collect();
+    owners.sort_by_key(|owner| match owner {
+        ReminderOwner::Task(id) => (0u8, id.to_string()),
+        ReminderOwner::Note(id) => (1u8, id.to_string()),
+    });
+    owners.dedup();
+    owners.len()
+}
+
+fn outcome_outcome(outcome: NotificationOutcome) -> DeliveryOutcome {
+    match outcome {
+        NotificationOutcome::Submitted => DeliveryOutcome::Submitted,
+        NotificationOutcome::Denied
+        | NotificationOutcome::Unavailable
+        | NotificationOutcome::Failed => DeliveryOutcome::Failed,
+    }
+}

@@ -43,6 +43,10 @@ struct RelocateRequest {
 }
 
 impl NoteSession {
+    pub(super) fn current_note_id(&self) -> Option<NoteId> {
+        self.editor.as_ref().map(|editor| editor.detail.note.id)
+    }
+
     fn tree_busy(&self) -> bool {
         self.create_request.is_some()
             || self.relocate_request.is_some()

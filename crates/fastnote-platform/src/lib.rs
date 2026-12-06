@@ -13,6 +13,6 @@ pub use windows::{
     pick_backup_directory, pick_backup_file, pick_fnzip_file, pick_image_file, process_resources,
     save_fnzip_file, set_window_big_icon, system_theme_is_dark, uptime_milliseconds,
     wait_for_parent_exit, wait_for_restore_parent, window_belongs_to_process, NativeWindowHandle,
-    PlatformError, ProcessResources, RestoreReadiness, WindowsHotkey, WindowsThemeMonitor,
-    WindowsTray,
+    PlatformError, ProcessResources, RestoreReadiness, WindowsHotkey, WindowsNotifier,
+    WindowsThemeMonitor, WindowsTray,
 };

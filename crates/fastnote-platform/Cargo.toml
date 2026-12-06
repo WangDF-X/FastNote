@@ -14,5 +14,13 @@ tracing.workspace = true
 [target.'cfg(windows)'.dependencies]
 tray-icon.workspace = true
 global-hotkey.workspace = true
-windows = { workspace = true, features = ["Win32_System_DataExchange", "Win32_System_Memory", "Win32_Security"] }
+windows = { workspace = true, features = [
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_Security",
+    "Win32_System_Registry",
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
+] }
 png.workspace = true

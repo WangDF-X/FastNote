@@ -19,6 +19,8 @@ export component TaskDateTimePopup inherits PopupWindow {
     in property <int> open-version;
     /// 计划和阶段只需要日期；任务详情继续使用日期时间。
     in property <bool> date-only: false;
+    /// 每天/每周提醒只需要时分，隐藏月历和日期。
+    in property <bool> time-only: false;
     in property <[string]> years;
     in property <[string]> hours;
     in property <[string]> minutes;
@@ -36,9 +38,9 @@ export component TaskDateTimePopup inherits PopupWindow {
     private property <[CalendarDayData]> days: root.month-days(root.view-year, root.view-month, root.today);
 
     width: TaskStyle.popup-width;
-    height: root.date-only ? TaskStyle.popup-height - TaskStyle.control-height - 8px : TaskStyle.popup-height;
+    height: root.time-only ? 172px : root.date-only ? TaskStyle.popup-height - TaskStyle.control-height - 8px : TaskStyle.popup-height;
     close-policy: close-on-click-outside;
-    forward-focus: year-choice;
+    forward-focus: popup-keys;
 
     changed open-version => {
         if (root.open-version > 0) {
@@ -47,7 +49,7 @@ export component TaskDateTimePopup inherits PopupWindow {
             root.view-month = root.initial-date.month;
             root.chosen-hour = root.initial-hour;
             root.chosen-minute = root.initial-minute;
-            year-choice.focus();
+            popup-keys.focus();
         }
     }
 
@@ -99,7 +101,7 @@ export component TaskDateTimePopup inherits PopupWindow {
         }
         VerticalLayout {
             padding: 16px; spacing: 8px;
-            HorizontalLayout {
+            if !root.time-only: HorizontalLayout {
                 height: TaskStyle.control-height; spacing: 8px;
                 cross-axis-alignment: center;
                 year-choice := TaskSelect {
@@ -129,7 +131,7 @@ export component TaskDateTimePopup inherits PopupWindow {
                     activated => { root.show-month(1); }
                 }
             }
-            VerticalLayout {
+            if !root.time-only: VerticalLayout {
                 spacing: 2px;
                 HorizontalLayout {
                     height: 18px; spacing: 2px;
@@ -164,7 +166,7 @@ export component TaskDateTimePopup inherits PopupWindow {
                     accessible-role: none;
                 }
                 Text { text: "时间"; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary; }
-                TaskSelect {
+                hour-choice := TaskSelect {
                     model: root.hours; current-index: root.chosen-hour;
                     label: root.label + "小时"; focus-key: root.focus-key + ":hour";
                     selected(index) => { root.chosen-hour = index; }
@@ -178,14 +180,16 @@ export component TaskDateTimePopup inherits PopupWindow {
             }
             Text {
                 height: 20px;
-                text: root.date-label(root.chosen-date.year + "-" + root.two-digits(root.chosen-date.month) + "-" + root.two-digits(root.chosen-date.day), root.today.year) + "  " + (root.date-only ? "" : root.two-digits(root.chosen-hour) + ":" + root.two-digits(root.chosen-minute));
+                text: root.time-only
+                    ? root.two-digits(root.chosen-hour) + ":" + root.two-digits(root.chosen-minute)
+                    : root.date-label(root.chosen-date.year + "-" + root.two-digits(root.chosen-date.month) + "-" + root.two-digits(root.chosen-date.day), root.today.year) + "  " + (root.date-only ? "" : root.two-digits(root.chosen-hour) + ":" + root.two-digits(root.chosen-minute));
                 font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary;
                 vertical-alignment: center;
             }
             Rectangle { height: 1px; background: ShellPalette.divider; }
             HorizontalLayout {
                 height: TaskStyle.control-height; spacing: 8px;
-                ActionButton {
+                if !root.time-only: ActionButton {
                     label: "今天"; icon: @image-url("../../../../ui/icons/calendar.svg"); with-icon: true; ghost: true;
                     text-size: TaskStyle.body; text-family: TaskStyle.font-family;
                     enabled: root.today.year >= TaskStyle.picker-first-year && root.today.year <= TaskStyle.picker-last-year;

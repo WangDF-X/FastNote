@@ -19,6 +19,8 @@ export component TaskDateTimeField inherits Rectangle {
     in property <[string]> minutes;
     in property <[string]> years;
     in property <bool> enabled: true;
+    /// 每天/每周提醒只需要时分，隐藏日期与月历。
+    in property <bool> time-only: false;
     out property <bool> picker-open: picker.is-open;
     callback selected(Date, int, int);
     callback cleared();
@@ -53,8 +55,12 @@ export component TaskDateTimeField inherits Rectangle {
             height: TaskStyle.input-height;
             icon: @image-url("../../../../ui/icons/calendar.svg"); with-icon: true;
             text-size: TaskStyle.body; text-family: TaskStyle.font-family; left-aligned: true;
-            label: root.date-text == "" ? "选择日期" : root.date-label(root.date-text, root.today.year) + (root.time-text == "" ? " · 全天" : "  " + root.time-text);
-            accessible-label: root.label + "日期和时间，" + (root.date-text == "" ? "未设置" : root.date-text + (root.time-text == "" ? "，全天" : " " + root.time-text));
+            label: root.time-only
+                ? (root.time-text == "" ? "选择时间" : root.time-text)
+                : root.date-text == "" ? "选择日期" : root.date-label(root.date-text, root.today.year) + (root.time-text == "" ? " · 全天" : "  " + root.time-text);
+            accessible-label: root.label + (root.time-only ? "时间，" : "日期和时间，") + (root.time-only
+                ? (root.time-text == "" ? "未设置" : root.time-text)
+                : (root.date-text == "" ? "未设置" : root.date-text + (root.time-text == "" ? "，全天" : " " + root.time-text)));
             enabled: root.enabled;
             focus-key: root.focus-key;
             activated => {
@@ -70,7 +76,7 @@ export component TaskDateTimeField inherits Rectangle {
             dismiss: true;
             label: "清除" + root.label + "日期和时间";
             focus-key: root.focus-key + ":clear";
-            enabled: root.enabled && root.date-text != "";
+            enabled: root.enabled && (root.time-only ? root.time-text != "" : root.date-text != "");
             activated => { root.cleared(); }
         }
     }
@@ -79,6 +85,7 @@ export component TaskDateTimeField inherits Rectangle {
         x: 0px;
         y: root.height + 8px;
         label: root.label; focus-key: root.focus-key;
+        time-only: root.time-only;
         initial-date: root.snapshot-date; today: root.today;
         initial-hour: root.snapshot-hour; initial-minute: root.snapshot-minute;
         open-version: root.open-version;

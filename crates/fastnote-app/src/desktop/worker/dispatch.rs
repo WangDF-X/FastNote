@@ -6,7 +6,9 @@ use std::time::Instant;
 use crossbeam_channel::{Receiver, Sender};
 use fastnote_core::{NoteUndoState, Query};
 
-use super::{board, data, load, next_command, report, save, settings_queue, Command, Reply};
+use super::{
+    board, data, load, next_command, report, save, settings_queue, timestamp, Command, Reply,
+};
 use crate::{journal::JournalRead, notes::NoteRead};
 
 pub(super) fn work(
@@ -19,6 +21,7 @@ pub(super) fn work(
 ) {
     let mut baseline_pending = suppressed;
     let (mut store, result) = load(&mut path, &mut baseline_pending);
+    recover_reminders(&mut store);
     if !data::report_recovered(store.as_ref(), routine && result.is_ok(), &replies, &wake) {
         return;
     }
@@ -170,6 +173,7 @@ pub(super) fn work(
                 note_undo.clear();
                 let (new_store, result) = load(&mut path, &mut baseline_pending);
                 store = new_store;
+                recover_reminders(&mut store);
                 if !data::report_recovered(
                     store.as_ref(),
                     routine && result.is_ok(),
@@ -218,6 +222,8 @@ pub(super) fn work(
                     Query::Today { .. } => "today",
                     Query::Calendar { .. } => "calendar",
                     Query::TaskDetail(_) => "task_detail",
+                    Query::ReminderFor { .. } => "reminder_for",
+                    Query::ReminderFeed => "reminder_feed",
                 };
                 let started = Instant::now();
                 let result = crate::tasks::query(store.as_mut(), path.as_deref(), query);
@@ -271,10 +277,54 @@ pub(super) fn work(
                 slow(started, id, "journal_image");
                 Reply::JournalExecuted { id, result }
             }
+            Command::ReminderDispatch { id, now } => {
+                let started = Instant::now();
+                let result = crate::reminders::dispatch(store.as_mut(), now);
+                slow(started, id, "reminder_dispatch");
+                Reply::ReminderDispatched { _id: id, result }
+            }
+            Command::ReminderSettle {
+                id,
+                delivery_id,
+                outcome,
+                now,
+            } => Reply::ReminderSettled {
+                _id: id,
+                result: crate::reminders::settle(store.as_mut(), &delivery_id, outcome, now),
+            },
+            Command::ReminderNextDue { id } => Reply::ReminderNextDue {
+                _id: id,
+                result: crate::reminders::next_due(store.as_mut()),
+            },
+            Command::ReminderResync { id, now } => Reply::ReminderResynced {
+                _id: id,
+                result: crate::reminders::reschedule(store.as_mut(), now),
+            },
         };
         if !report(&replies, &wake, reply) {
             break;
         }
+    }
+}
+
+fn recover_reminders(store: &mut Option<fastnote_store::SqliteSettings>) {
+    let now = timestamp();
+    match crate::reminders::recover(store.as_mut(), now) {
+        Ok(count) if count > 0 => {
+            tracing::warn!(recovered = count, "stale reminder claims marked failed");
+        }
+        Ok(_) => {}
+        Err(error) => crate::reminders::diagnose(None, "reminder_recover", &error),
+    }
+    match crate::reminders::reschedule(store.as_mut(), now) {
+        Ok(count) if count > 0 => {
+            tracing::info!(
+                rescheduled = count,
+                "reminder cursors rebuilt after clock change"
+            );
+        }
+        Ok(_) => {}
+        Err(error) => crate::reminders::diagnose(None, "reminder_reschedule", &error),
     }
 }
 

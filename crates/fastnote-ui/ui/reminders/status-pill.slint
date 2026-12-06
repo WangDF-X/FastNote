@@ -1,0 +1,23 @@
+import { ShellPalette } from "../palette.slint";
+import { ShellDensity } from "../density.slint";
+
+/// REM-01：提醒状态胶囊；任务详情、小记工具条和提醒弹层共用同一语义色。
+export component ReminderStatusPill inherits Rectangle {
+    in property <string> status;
+    visible: root.status != "";
+    height: 20px;
+    width: label.preferred-width + 14px;
+    border-radius: 6px;
+    background: root.status == "已暂停"
+        ? ShellPalette.warning-subtle
+        : root.status == "已结束" ? ShellPalette.danger-subtle : ShellPalette.success-subtle;
+    label := Text {
+        x: 7px;
+        text: root.status;
+        font-size: ShellDensity.caption;
+        color: root.status == "已暂停"
+            ? ShellPalette.warning
+            : root.status == "已结束" ? ShellPalette.danger : ShellPalette.success;
+        vertical-alignment: center;
+    }
+}

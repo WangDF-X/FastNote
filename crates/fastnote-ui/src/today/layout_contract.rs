@@ -159,7 +159,7 @@ fn test_picker_reopening_snapshots_current_values_and_resets_every_temporary_cho
         assert!(reset.contains(&format!("root.{target} = root.{initial};")));
     }
     assert!(reset.contains("root.view-year = clamp(root.initial-date.year, TaskStyle.picker-first-year, TaskStyle.picker-last-year);"));
-    assert!(reset.contains("year-choice.focus();"));
+    assert!(reset.contains("popup-keys.focus();"));
     assert!(!reset.contains("root.confirmed("));
 }
 

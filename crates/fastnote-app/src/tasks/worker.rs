@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use fastnote_core::{Command, CommandResult, Query, QueryResult, TaskService};
+use fastnote_core::{Command, CommandResult, Query, QueryResult, TaskError, TaskService};
 use fastnote_store::{SqliteSettings, StoreError, TaskStoreError};
 
 use crate::{clock::SystemClock, logging::storage_error};
@@ -18,6 +18,22 @@ pub(crate) fn execute(
     path: Option<&Path>,
     command: Command,
 ) -> Result<CommandResult, TaskStoreError> {
+    if matches!(
+        &command,
+        Command::UpsertReminder { .. }
+            | Command::PauseReminder(_)
+            | Command::ResumeReminder(_)
+            | Command::DeleteReminder(_)
+    ) {
+        let result = crate::reminders::execute(store, command);
+        if let Err(error) = &result {
+            crate::reminders::diagnose(path, "reminder_command", error);
+        }
+        return result;
+    }
+    if matches!(&command, Command::DispatchDueReminders { .. }) {
+        return Err(TaskError::Conflict.into());
+    }
     let result = store
         .ok_or_else(unavailable)
         .and_then(|store| TaskService::new(store, SystemClock).execute(command));
@@ -30,6 +46,13 @@ pub(crate) fn query(
     path: Option<&Path>,
     query: Query,
 ) -> Result<QueryResult, TaskStoreError> {
+    if matches!(query, Query::ReminderFor { .. } | Query::ReminderFeed) {
+        let result = crate::reminders::query(store, query);
+        if let Err(error) = &result {
+            crate::reminders::diagnose(path, "reminder_query", error);
+        }
+        return result;
+    }
     let result = store
         .ok_or_else(unavailable)
         .and_then(|store| store.query_tasks(query, SystemClock));

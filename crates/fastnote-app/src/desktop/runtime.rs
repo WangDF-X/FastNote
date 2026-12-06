@@ -6,7 +6,8 @@ use std::rc::Rc;
 
 use crossbeam_channel::{bounded, Receiver};
 use fastnote_core::{
-    BallPosition, DesktopSetting, DesktopSettings, EntryMode, ResolvedGeometry, WindowGeometry,
+    BallPosition, DesktopSetting, DesktopSettings, EntryMode, QueryResult, ReminderOwner,
+    ResolvedGeometry, WindowGeometry,
 };
 use fastnote_platform::{
     install_event_handlers, NativeEvent, NativeWindowHandle, WindowsThemeMonitor, WindowsTray,
@@ -119,6 +120,15 @@ pub(super) struct Runtime {
     pub journal_shortcut: Cell<super::journal::JournalShortcut>,
     pub journal_syncing: Cell<bool>,
     pub journal_save_timer: Timer,
+    pub reminder_notifier: RefCell<fastnote_platform::WindowsNotifier>,
+    pub reminder_timer: Timer,
+    pub reminder_dispatch_pending: Cell<bool>,
+    pub reminder_startup_pending: Cell<bool>,
+    pub reminder_feed: RefCell<Vec<fastnote_core::ReminderFeedEntry>>,
+    pub reminder_feed_open: Cell<bool>,
+    pub reminder_feed_request: Cell<u64>,
+    pub reminder_targets: RefCell<HashMap<String, ReminderOwner>>,
+    pub reminder_ui: RefCell<super::reminder_ui::ReminderUi>,
 }
 
 impl Runtime {
@@ -133,7 +143,7 @@ impl Runtime {
         let worker = DbWorker::spawn_desktop(wake.clone(), restored)?;
         let (native_tx, native_rx) = bounded(256);
         install_event_handlers(native_tx.clone(), wake.clone());
-        let theme_monitor = WindowsThemeMonitor::new(native_tx, wake)
+        let theme_monitor = WindowsThemeMonitor::new(native_tx, wake.clone())
             .map_err(|error| {
                 tracing::warn!(
                     phase = "system_theme_monitor",
@@ -213,10 +223,22 @@ impl Runtime {
             journal_shortcut: Cell::new(super::journal::JournalShortcut::default()),
             journal_syncing: Cell::new(false),
             journal_save_timer: Timer::default(),
+            reminder_notifier: RefCell::new(fastnote_platform::WindowsNotifier::new_with_wake(
+                wake,
+            )),
+            reminder_timer: Timer::default(),
+            reminder_dispatch_pending: Cell::new(false),
+            reminder_startup_pending: Cell::new(true),
+            reminder_feed: RefCell::new(Vec::new()),
+            reminder_feed_open: Cell::new(false),
+            reminder_feed_request: Cell::new(0),
+            reminder_targets: RefCell::new(HashMap::new()),
+            reminder_ui: RefCell::new(super::reminder_ui::ReminderUi::default()),
         });
         register(&runtime);
         runtime.connect_kernel();
         runtime.start_kernel_tasks();
+        runtime.start_reminder_scheduler();
         runtime.refresh_system_theme();
         // DATA-02 §6：恢复启动先重建提醒基线；Loaded 成功后才显示主窗及恢复提示。
         if !hidden && !restored {
@@ -276,12 +298,53 @@ impl Runtime {
                 Reply::Saved { id, result } => self.saved(id, result),
                 Reply::SettingsSaved { id, result } => self.setting_saved(id, result),
                 Reply::SettingSuperseded { id } => self.setting_superseded(id),
-                Reply::Executed { id, result } => self.task_executed(id, result),
-                Reply::Queried { id, result } => self.task_queried(id, result),
+                Reply::Executed { id, result } => {
+                    if self.is_reminder_command(id) {
+                        self.reminder_command_reply(result);
+                    } else {
+                        if let Ok(result) = &result {
+                            if result.events.iter().any(|event| {
+                                matches!(event, fastnote_core::AppEvent::RemindersChanged { .. })
+                            }) {
+                                self.schedule_reminder_wakeup();
+                            }
+                        }
+                        self.task_executed(id, result)
+                    }
+                }
+                Reply::Queried { id, result } => match self.reminder_query_target(id) {
+                    Some(true) => self.reminder_for_reply(result),
+                    Some(false) => self.reminder_label_reply(result),
+                    None if id == self.reminder_feed_request.get() && id != 0 => self
+                        .reminder_feed_reply(
+                            result.unwrap_or(QueryResult::ReminderFeed(Vec::new())),
+                        ),
+                    None => match result {
+                        Ok(QueryResult::ReminderFeed(entries)) => {
+                            self.reminder_feed.borrow_mut().clone_from(&entries);
+                        }
+                        other => self.task_queried(id, other),
+                    },
+                },
                 Reply::NoteExecuted { id, result } => self.note_executed(id, result),
                 Reply::NoteQueried { id, result } => self.note_queried(id, result),
                 Reply::JournalExecuted { id, result } => self.journal_executed(id, result),
                 Reply::JournalQueried { id, result } => self.journal_queried(id, result),
+                Reply::ReminderDispatched { result, .. } => self.reminder_dispatched(result),
+                Reply::ReminderSettled { result, .. } => {
+                    if let Err(error) = result {
+                        crate::reminders::diagnose(None, "reminder_settle", &error);
+                    }
+                }
+                Reply::ReminderNextDue { result, .. } => self.reminder_next_due_reply(result),
+                Reply::ReminderResynced { result, .. } => match result {
+                    Ok(count) if count > 0 => {
+                        tracing::info!(rescheduled = count, "reminder cursors rebuilt");
+                        self.schedule_reminder_wakeup();
+                    }
+                    Ok(_) => {}
+                    Err(error) => crate::reminders::diagnose(None, "reminder_resync", &error),
+                },
             }
             self.flush_data_discard();
             if self.finished.get() {
@@ -294,6 +357,7 @@ impl Runtime {
             }
             self.native_action(event);
         }
+        self.poll_notification_click();
         self.sync_minimized_timers();
         self.check_ui_lease();
     }
@@ -324,6 +388,7 @@ impl Runtime {
         });
         self.sync_setting_preview();
         self.sync_setting_view();
+        self.sync_notification_status();
         self.sync_task_editor();
     }
 

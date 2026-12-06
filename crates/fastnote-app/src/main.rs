@@ -4,6 +4,7 @@ mod desktop;
 mod journal;
 mod logging;
 mod notes;
+mod reminders;
 mod routing;
 mod startup;
 mod tasks;
