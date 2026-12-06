@@ -356,16 +356,29 @@ unsafe {
 
 #### 3.8.1 本地测试流程
 
-1. **快速验证单个 crate**：在项目根目录运行 `cargo test -p fastnote-app`（或替换为正在开发的 crate 名称）。失败时先看测试名和断言输出；不要用 `cargo clean` 作为常规排错步骤。
-2. **完整自动检查**：在 Windows PowerShell 中运行：
+按 §3.15 的分层验证执行，避免每次小改动都触发全量构建：
+
+1. **内层循环（L1）**：完成一个逻辑改动后，只检查受影响的 crate：
+   - Rust 改动：`cargo check -p <crate>`
+   - UI 改动：先把 `.slint` 集中改完，再运行一次 `cargo check -p fastnote-ui`
+   - 不要在内层运行 `--workspace`、`--all-targets`、`--all-features`、`cargo build` 或 `scripts/test.ps1`。
+2. **提交前（L2）**：对受影响的 crate 运行目标 Clippy 和目标测试，例如：
+
+   ```bash
+   cargo clippy -p fastnote-store --all-targets -- -D warnings
+   cargo test -p fastnote-store --test reminders
+   ```
+
+   失败时先看测试名和断言输出；不要用 `cargo clean` 作为常规排错步骤。
+3. **合并前（L3）**：在 Windows PowerShell 中运行完整自动检查：
 
    ```powershell
    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\scripts\test.ps1
    ```
 
-   脚本依次执行格式检查、Clippy、workspace 全量测试和 Debug 应用构建；任一步失败都会返回非零退出码。它不清理 `target/`。
-3. **手工启动桌面 UI（由用户执行）**：运行 `cargo run -p fastnote-app`，窗口打开后按当前模块的验收标准操作，再关闭窗口结束程序。
-4. **明确自动化边界**：`scripts/test.ps1` 能验证 Rust 代码、Slint 文件编译、单元测试和应用链接成功；它不会判断 UI 是否美观，也不会点击窗口。UI 可见性、焦点、鼠标/键盘交互由用户按 AC 手工验收。占位业务页不算业务功能通过。
+   脚本依次执行格式检查、全量 Clippy、workspace 全量测试和 Debug 应用构建；任一步失败都会返回非零退出码。它不清理 `target/`。该脚本会关闭增量编译，属于合并/交付门禁，**不要在每个小改动后运行**。
+4. **手工启动桌面 UI（由用户执行）**：运行 `cargo run -p fastnote-app`，窗口打开后按当前模块的验收标准操作，再关闭窗口结束程序。
+5. **明确自动化边界**：`scripts/test.ps1` 能验证 Rust 代码、Slint 文件编译、单元测试和应用链接成功；它不会判断 UI 是否美观，也不会点击窗口。UI 可见性、焦点、鼠标/键盘交互由用户按 AC 手工验收。占位业务页不算业务功能通过。
 
 #### 3.8.2 谁测什么（Agent 与用户的分工）
 
@@ -373,13 +386,13 @@ unsafe {
 |---|---|---|
 | 领域规则、派生计算、状态机（如 Toast 队列、路由） | **Agent** | 写 `#[cfg(test)]` 单元测试，运行 `cargo test -p <crate>` |
 | 数据库增删改查、迁移、事务回滚、备份恢复 | **Agent** | 在 `crates/fastnote-store/tests/` 写集成测试，用临时目录或 `:memory:` 的真实 SQLite，运行 `cargo test -p fastnote-store` |
-| 格式、Clippy、编译、链接 | **Agent** | 运行 `scripts/test.ps1` |
+| 格式、Clippy、编译、链接 | **Agent** | 内层用 `cargo check -p <crate>`；提交前目标 Clippy；合并前运行 `scripts/test.ps1`（见 §3.15） |
 | 界面外观、布局、焦点环、鼠标/键盘交互、窗口行为 | **用户** | 手工运行应用，按 AC 逐项操作 |
 
 **Agent 在 UI 测试上的规则：**
 
 1. **不写脚本模拟 UI 操作。** 禁止用 `SendKeys`、`PostMessage`、`SetCursorPos`、`PrintWindow` 等方式自动点击窗口、移动用户鼠标或截图验证；这类脚本编写和维护成本高、消耗大，且会干扰用户的真实桌面。不再往 `target/` 下新增此类一次性验证脚本。
-2. **改动 UI 后的交付方式：** 先跑 `scripts/test.ps1` 确认能编译，然后在汇报里给出一份**简短的手工验证清单**（启动命令 + 3–6 个具体操作和预期现象），交给用户验证。汇报中必须明确区分「已自动验证」和「待你手工验证」，不得把编译通过说成 UI 验收通过。
+2. **改动 UI 后的交付方式：** 先按 §3.15 的内层/提交前层级确认能编译（UI 改动批量后只跑一次 `cargo check -p fastnote-ui`），合并前再跑 `scripts/test.ps1`；然后在汇报里给出一份**简短的手工验证清单**（启动命令 + 3–6 个具体操作和预期现象），交给用户验证。汇报中必须明确区分「已自动验证」和「待你手工验证」，不得把编译通过说成 UI 验收通过。
 3. **用户反馈 UI 问题后：** 根据描述定位并修改，再次交付验证清单；除非用户明确要求，不通过截图自查来替代用户验证。
 4. **能下沉成纯逻辑的就下沉。** UI 里的状态判断（队列、计时、去重、排序、路由）应放进可单元测试的 Rust 代码，由 Agent 自动验证；只有纯视觉和交互手感留给用户。
 
@@ -404,11 +417,14 @@ cargo test --workspace --all-features
 ```
 
 **本地开发习惯**：
-- 每次提交前跑一遍 `cargo fmt` 和 `cargo clippy`。
+- 内层循环按 §3.15 只检查受影响的 crate，不要每改一个文件就跑全 workspace。
+- 每次提交前跑一遍 `cargo fmt` 和对受影响 crate 的目标 `cargo clippy -p <crate> --all-targets -- -D warnings`。
 - 禁止提交带有 `clippy` 警告的代码。
+- 不要交替运行 `cargo check` 与 `cargo clippy`；内层用 check，提交前用一次 clippy。
 - `Cargo.lock` 纳入版本控制，禁止手动编辑。
 - `target/` 是本地增量编译缓存，由 `.gitignore` 忽略、不纳入版本控制；开发过程中默认保留，不得为了清理工作区或结束一次开发而运行 `cargo clean` 或手动删除。
 - 只有用户明确要求清理，或确认构建缓存损坏且已告知用户影响后，才可清理 `target/`。清理会导致依赖和项目重新编译，可能占用数 GB 并显著延长后续构建。
+- 不要在开发中随意切换 feature、profile、`RUSTFLAGS`、`CARGO_TARGET_DIR` 或禁用增量编译；这些变化会触发全量重编译。
 
 ### 3.10 依赖管理规则
 
@@ -468,6 +484,26 @@ crossbeam-channel = "0.5"
 - 依赖操作系统账户权限保护数据。
 - 不在日志中记录任何形式的密钥、token 或凭证。
 
+### 3.15 分层验证与构建时间
+
+本项目 `fastnote-ui` 每次 `.slint` 变化都会重新生成约 34 万行 Rust 并重编 UI crate，单次约 40–90 秒；`scripts/test.ps1` 是合并前门禁，不是内层循环。按以下层级验证：
+
+| 层级 | 时机 | 必须执行 | 不要执行 |
+|---|---|---|---|
+| L0 编辑 | 每次修改文本后 | `cargo fmt --all` | 构建 |
+| L1 内层 | 每完成一个逻辑改动 | `cargo check -p <crate>`；UI 改动批量完成后只跑一次 `cargo check -p fastnote-ui` | `--workspace`、`--all-targets`、`--all-features`、`cargo build`、`scripts/test.ps1` |
+| L2 提交前 | `git commit` 前 | 受影响 crate 的 `cargo clippy -p <crate> --all-targets -- -D warnings` + 目标测试 | 全 workspace 全量测试 |
+| L3 合并前 | `git merge` 回 `main` 前或用户明确要求 | `scripts/test.ps1` 一次 | 每个小改动后重复运行 |
+| L4 UI | 需要看界面时 | `cargo run -p fastnote-app` | 用编译通过代替 UI 验收 |
+
+**执行规则：**
+- **测试按 crate/测试文件过滤**：例如 `cargo test -p fastnote-core reminder`、`cargo test -p fastnote-store --test reminders`；不要默认跑 `--workspace`。
+- **不要交替运行 `cargo check` 与 `cargo clippy`**：内层用 `cargo check`，提交前用一次目标 Clippy。
+- **Slint 改动集中批量完成**：不要每改一个 `.slint` 就构建一次；全部改完后跑一次 `cargo check -p fastnote-ui`。
+- **保持增量编译与 `target/`**：不要在开发过程中运行 `cargo clean`、手动删除 `target/` 或设置 `CARGO_INCREMENTAL=0`。
+- **不要随意切换构建指纹**：feature、profile、`RUSTFLAGS`、`CARGO_TARGET_DIR` 的变化会触发全量重编译。
+- **全量脚本只在 L3 运行**：`scripts/test.ps1` 会关闭增量编译并执行全量 Clippy/测试/构建，适合合并或交付前一次性验证。
+
 ---
 
 ## 4. 提交前 Review 流程（Definition of Done）
@@ -477,12 +513,12 @@ crossbeam-channel = "0.5"
 - [ ] **Spec 对齐**：代码行为与对应 spec 文档一致，无额外假设。
 - [ ] **Rust 规范检查**：
   - [ ] `cargo fmt --all --check` 通过
-  - [ ] `cargo clippy --workspace --all-targets -- -D warnings` 通过
+  - [ ] 提交前受影响 crate 的目标 Clippy 通过；合并前 `scripts/test.ps1` 的全量 Clippy 通过（见 §3.15）
   - [ ] 无 `unwrap()`（除启动期和测试外）
   - [ ] 无不必要的 `unsafe` 块
   - [ ] 所有 `pub` API 有文档注释
 - [ ] **架构合规**：依赖方向正确，未出现反向依赖。
-- [ ] **测试覆盖**：新增/修改的逻辑有对应的单元测试；Windows 本地 `scripts/test.ps1` 通过。
+- [ ] **测试覆盖**：新增/修改的逻辑有对应的单元测试；提交前受影响目标测试通过，合并前 Windows 本地 `scripts/test.ps1` 通过（见 §3.15）。
 - [ ] **UI 验收**：若改动影响界面交互，由用户按对应 AC 手工启动应用验证（Agent 提供验证清单，见 §3.8.2）；不能以编译通过代替 UI 验收。
 - [ ] **错误处理**：所有 fallible 操作正确处理，错误码与 UI 映射已定义。
 - [ ] **跨模块一致性**：若有多个页面受影响，刷新矩阵中的所有相关页面都已处理。
