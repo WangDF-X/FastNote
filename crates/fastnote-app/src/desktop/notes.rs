@@ -34,6 +34,8 @@ pub(super) struct NoteSession {
     delete_request: Option<(u64, String)>,
     undo_request: Option<u64>,
     undo_token: Option<u64>,
+    /// 通知点击/路由指定的目标；目录尚未加载时等待树到达后再选中。
+    pending_selection: Option<String>,
 }
 
 struct RelocateRequest {
@@ -45,6 +47,11 @@ struct RelocateRequest {
 impl NoteSession {
     pub(super) fn current_note_id(&self) -> Option<NoteId> {
         self.editor.as_ref().map(|editor| editor.detail.note.id)
+    }
+
+    /// 目标小记已打开或详情读取在途；通知点击的短延迟重试不应重复查询。
+    pub(super) fn is_opening_note(&self, id: NoteId) -> bool {
+        self.pending_open == Some(id) || self.current_note_id() == Some(id)
     }
 
     fn tree_busy(&self) -> bool {
@@ -59,6 +66,12 @@ impl NoteSession {
         if self.browser.select(&self.tree, id) {
             self.reveal_selection();
         }
+    }
+
+    /// 选中指定小记并返回是否真实存在；目录未加载时返回 false。
+    fn select_note(&mut self, id: &str) -> bool {
+        self.select(Some(id));
+        self.browser.selected() == Some(id)
     }
 
     fn navigate(&mut self, direction: NoteNavigation) {
@@ -77,6 +90,22 @@ impl NoteSession {
         self.tree_state.reconcile(&tree);
         self.tree = tree;
         self.reveal_selection();
+    }
+
+    /// 目录到达后补齐通知点击的目标选中；返回是否改变了选择。
+    fn finish_pending_selection(&mut self) -> bool {
+        let Some(id) = self.pending_selection.clone() else {
+            return false;
+        };
+        if !self
+            .tree
+            .iter()
+            .any(|entry| entry.id == id && !entry.is_folder)
+        {
+            return false;
+        }
+        self.pending_selection = None;
+        self.select_note(&id)
     }
 
     fn invalidate_open(&mut self) {

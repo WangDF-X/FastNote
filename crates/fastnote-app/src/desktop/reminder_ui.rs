@@ -137,6 +137,22 @@ impl Runtime {
                     }
                 }
             });
+            window.on_notification_open_settings({
+                let weak = self.ui_target();
+                move || {
+                    if let Some(runtime) = weak.upgrade() {
+                        runtime.open_notification_settings();
+                    }
+                }
+            });
+            window.on_notification_refresh({
+                let weak = self.ui_target();
+                move || {
+                    if let Some(runtime) = weak.upgrade() {
+                        runtime.refresh_notification_status();
+                    }
+                }
+            });
             window.on_reminder_feed_close({
                 let weak = self.ui_target();
                 move || {

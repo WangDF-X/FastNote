@@ -212,9 +212,12 @@ export component MainWindow inherits Window {
     callback reminder-cancel();
     callback task-reminder-open();
     in property <string> notification-status: "未请求";
+    in property <int> notification-tone: 0;
     in property <string> notification-help: "首次设置提醒时按系统能力申请授权。";
     callback notification-test();
     callback notification-feed();
+    callback notification-open-settings();
+    callback notification-refresh();
     in property <bool> reminder-feed-open;
     in property <[ReminderFeedRow]> reminder-feed-rows;
     callback reminder-feed-close();
@@ -826,10 +829,13 @@ export component MainWindow inherits Window {
                         selected(section) => { root.route_action(section == "data" ? "settings:section:data" : "navigate:设置?section=" + section); }
                         if root.general-settings: GeneralSettings {
                             notification-status: root.notification-status;
+                            notification-tone: root.notification-tone;
                             notification-help: root.notification-help;
                             notification-enabled: !root.desktop-busy;
                             notification-test => { root.notification-test(); }
                             notification-feed => { root.notification-feed(); }
+                            notification-open-settings => { root.notification-open-settings(); }
+                            notification-refresh => { root.notification-refresh(); }
                             view: root.settings-view;
                             enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible && !root.shortcut-dialog-open;
                             entry-available: root.entry-available;

@@ -6,7 +6,6 @@ import { ActionButton } from "../components/action-button.slint";
 import { TaskField } from "../tasks/task-field.slint";
 import { NoteModeButton } from "mode-button.slint";
 import { NoteTree } from "tree.slint";
-import { ReminderStatusPill } from "../reminders/status-pill.slint";
 import { NoteRowData, NotePreviewBlock } from "types.slint";
 export { NoteRowData, NotePreviewBlock } from "types.slint";
 
@@ -124,11 +123,11 @@ export component NotesPage inherits Rectangle {
             ActionButton {
                 label: root.reminder-label == "" ? "提醒" : root.reminder-label;
                 with-icon: true; icon: @image-url("../../../../ui/icons/clock.svg");
+                status-label: root.reminder-status;
                 enabled: root.has-selection && !root.create-busy;
                 shortcut-hint: "";
                 activated => { root.reminder-open(); }
             }
-            ReminderStatusPill { status: root.reminder-status; }
             ActionButton {
                 label: "新建小记"; primary: true; with-icon: true;
                 shortcut-hint: root.has-selection ? "" : root.new-shortcut;

@@ -53,9 +53,70 @@ fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// 读取 Windows 当前真实的 Toast 能力/开关状态。
+fn probe(application_id: &HSTRING) -> NotificationStatus {
+    let notifier = match ToastNotificationManager::CreateToastNotifierWithId(application_id) {
+        Ok(notifier) => notifier,
+        Err(error) => {
+            tracing::warn!(
+                phase = "notification_probe",
+                native_code = error.code().0,
+                "windows toast notifier unavailable"
+            );
+            return NotificationStatus {
+                state: NotificationState::Unavailable,
+                reason: Some("系统通知不可用；安装版需注册 FastNote 通知身份。".to_owned()),
+                clickable: false,
+            };
+        }
+    };
+    let setting = match notifier.Setting() {
+        Ok(setting) => setting.0,
+        Err(error) => {
+            tracing::warn!(
+                phase = "notification_setting",
+                native_code = error.code().0,
+                "windows notification setting unavailable"
+            );
+            return NotificationStatus {
+                state: NotificationState::Unavailable,
+                reason: Some("无法读取系统通知状态。".to_owned()),
+                clickable: false,
+            };
+        }
+    };
+    let (state, reason) = match setting {
+        0 => (NotificationState::Authorized, None),
+        1 => (
+            NotificationState::Denied,
+            Some("FastNote 的通知已在 Windows 设置中关闭。".to_owned()),
+        ),
+        2 => (
+            NotificationState::Denied,
+            Some("当前用户已关闭系统通知。".to_owned()),
+        ),
+        3 => (
+            NotificationState::Denied,
+            Some("组织策略已关闭系统通知。".to_owned()),
+        ),
+        4 => (
+            NotificationState::Unavailable,
+            Some("应用清单不允许通知。".to_owned()),
+        ),
+        _ => (
+            NotificationState::Unavailable,
+            Some("系统通知状态未知。".to_owned()),
+        ),
+    };
+    NotificationStatus {
+        state,
+        reason,
+        clickable: state == NotificationState::Authorized,
+    }
+}
+
 /// Windows Toast 适配器；只在 UI 线程调用。
 pub struct WindowsNotifier {
-    status: NotificationStatus,
     application_id: HSTRING,
     activation_tx: Sender<String>,
     activation_rx: Receiver<String>,
@@ -84,26 +145,12 @@ impl WindowsNotifier {
         register_identity(APP_ID);
         let (activation_tx, activation_rx) = mpsc::channel();
         Self {
-            status: NotificationStatus {
-                state: NotificationState::Unknown,
-                reason: None,
-                clickable: true,
-            },
             application_id: HSTRING::from(APP_ID),
             activation_tx,
             activation_rx,
             wake,
             toasts: Vec::new(),
         }
-    }
-
-    fn unavailable(&mut self, reason: &str) -> NotificationOutcome {
-        self.status = NotificationStatus {
-            state: NotificationState::Unavailable,
-            reason: Some(reason.to_owned()),
-            clickable: false,
-        };
-        NotificationOutcome::Unavailable
     }
 
     fn body(kind: NotificationKind) -> String {
@@ -129,33 +176,13 @@ impl WindowsNotifier {
 
 impl NotificationPort for WindowsNotifier {
     fn status(&self) -> NotificationStatus {
-        self.status.clone()
+        probe(&self.application_id)
     }
 
     fn request_permission(&mut self) -> NotificationStatus {
         register_identity(APP_ID);
-        // Windows Toast 没有可编程授权弹框；用创建通知器探测服务/身份是否可用。
-        self.status =
-            match ToastNotificationManager::CreateToastNotifierWithId(&self.application_id) {
-                Ok(_) => NotificationStatus {
-                    state: NotificationState::Authorized,
-                    reason: None,
-                    clickable: true,
-                },
-                Err(error) => {
-                    tracing::warn!(
-                        phase = "notification_probe",
-                        native_code = error.code().0,
-                        "windows toast notifier unavailable"
-                    );
-                    NotificationStatus {
-                        state: NotificationState::Unavailable,
-                        reason: Some("系统通知不可用；安装版需注册 FastNote 通知身份。".to_owned()),
-                        clickable: false,
-                    }
-                }
-            };
-        self.status.clone()
+        // Windows Toast 没有可编程授权弹框；返回系统设置中的真实状态。
+        probe(&self.application_id)
     }
 
     fn submit(&mut self, request: &NotificationRequest) -> NotificationOutcome {
@@ -185,22 +212,19 @@ impl NotificationPort for WindowsNotifier {
                 if self.toasts.len() > 32 {
                     self.toasts.drain(0..self.toasts.len() - 32);
                 }
-                self.status = NotificationStatus {
-                    state: NotificationState::Authorized,
-                    reason: None,
-                    clickable: true,
-                };
                 NotificationOutcome::Submitted
             }
             Err(error) => {
-                let reason = "系统通知不可用，请在系统设置中允许 FastNote 通知";
                 tracing::warn!(
                     phase = "notification_submit",
                     native_code = error.code().0,
                     "windows toast unavailable"
                 );
-                let _ = self.unavailable(reason);
-                NotificationOutcome::Unavailable
+                if probe(&self.application_id).state == NotificationState::Denied {
+                    NotificationOutcome::Denied
+                } else {
+                    NotificationOutcome::Unavailable
+                }
             }
         }
     }

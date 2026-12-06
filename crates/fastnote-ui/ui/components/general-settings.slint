@@ -17,12 +17,15 @@ export component GeneralSettings inherits Rectangle {
     in property <bool> entry-available;
     in property <string> close-shortcut;
     in property <string> notification-status: "未请求";
+    in property <int> notification-tone: 0;
     in property <string> notification-help: "首次设置提醒时按系统能力申请授权。";
     in property <bool> notification-enabled: true;
     in-out property <length> scroll-y;
     callback action(string);
     callback notification-test();
     callback notification-feed();
+    callback notification-open-settings();
+    callback notification-refresh();
     background: transparent;
     scroll := ScrollView {
         content-y <=> root.scroll-y;
@@ -64,25 +67,35 @@ export component GeneralSettings inherits Rectangle {
                 SettingsInfoRow {
                     title: "通知状态";
                     status: root.notification-status;
+                    status-tone: root.notification-tone;
                     help: root.notification-help;
                 }
                 Rectangle { height: 1px; background: ShellPalette.divider; }
                 HorizontalLayout {
                     spacing: 8px;
-                    Text {
-                        text: "仅 FastNote 运行时提醒；完全退出后暂停，下次运行汇总最近 24 小时错过项。";
-                        font-size: ShellDensity.caption; color: ShellPalette.text-secondary;
-                        wrap: word-wrap; horizontal-stretch: 1;
+                    Rectangle { horizontal-stretch: 1; }
+                    ActionButton {
+                        label: "刷新状态"; enabled: root.notification-enabled;
+                        ghost: true; text-size: ShellDensity.caption;
+                        activated => { root.notification-refresh(); }
                     }
                     ActionButton {
-                        label: "查看提醒记录"; enabled: root.notification-enabled;
+                        label: "打开系统设置"; enabled: root.notification-enabled;
                         text-size: ShellDensity.caption;
-                        activated => { root.notification-feed(); }
+                        activated => { root.notification-open-settings(); }
                     }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
                     ActionButton {
                         label: "发送测试通知"; enabled: root.notification-enabled;
                         text-size: ShellDensity.caption;
                         activated => { root.notification-test(); }
+                    }
+                    ActionButton {
+                        label: "查看提醒记录"; enabled: root.notification-enabled;
+                        ghost: true; text-size: ShellDensity.caption;
+                        activated => { root.notification-feed(); }
                     }
                 }
             }

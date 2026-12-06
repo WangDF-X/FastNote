@@ -21,7 +21,7 @@ pub use data_files::{open_data_directory, open_text_document};
 pub use dialog::pick_image_file;
 pub use error::PlatformError;
 pub use hotkey::WindowsHotkey;
-pub use links::open_web_link;
+pub use links::{open_notification_settings, open_web_link};
 pub use monitors::{monitor_at_point, monitors};
 pub use notifications::WindowsNotifier;
 pub use resources::{

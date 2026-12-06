@@ -75,7 +75,16 @@ impl Runtime {
         }
     }
 
-    pub(super) fn open_note(self: &Rc<Self>, note: NoteId, select: bool) {
+    fn select_note_in_tree(&self, note: NoteId) {
+        let selected = self.notes.borrow_mut().select_note(&note.to_string());
+        if selected {
+            self.render_note_tree();
+        } else {
+            self.notes.borrow_mut().pending_selection = Some(note.to_string());
+        }
+    }
+
+    pub(in crate::desktop) fn open_note(self: &Rc<Self>, note: NoteId, select: bool) {
         if !self.note_visible() || self.notes.borrow().tree_busy() {
             return;
         }
@@ -87,8 +96,7 @@ impl Runtime {
             .is_some_and(|editor| editor.detail.note.id == note);
         if current && !self.note_protected() {
             if select {
-                self.notes.borrow_mut().select(Some(&note.to_string()));
-                self.render_note_tree();
+                self.select_note_in_tree(note);
             }
             self.notes.borrow_mut().preview = false;
             let _ = self.with_ui(|ui| ui.shell.component().set_note_preview_mode(false));
@@ -101,8 +109,7 @@ impl Runtime {
             return;
         }
         if select {
-            self.notes.borrow_mut().select(Some(&note.to_string()));
-            self.render_note_tree();
+            self.select_note_in_tree(note);
         }
         let id = self.next_id.get();
         self.next_id.set(id.saturating_add(1));

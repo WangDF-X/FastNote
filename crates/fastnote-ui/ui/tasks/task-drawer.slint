@@ -182,6 +182,7 @@ export component TaskDrawer inherits Rectangle {
                     Rectangle { height: 1px; background: ShellPalette.divider; }
                     HorizontalLayout {
                         spacing: 8px;
+                        cross-axis-alignment: center;
                         Text { text: "提醒"; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary; vertical-alignment: center; }
                         Text {
                             text: root.reminder-label;

@@ -317,7 +317,10 @@ fn test_general_settings_have_four_group_cards_dividers_and_unframed_control_row
         .find(|block| block.contains("title: \"系统通知\";"))
         .unwrap();
     assert!(notification.contains("title: \"通知状态\""));
+    assert!(notification.contains("status-tone: root.notification-tone;"));
     assert!(notification.contains("root.notification-test();"));
+    assert!(notification.contains("root.notification-open-settings();"));
+    assert!(notification.contains("root.notification-refresh();"));
     assert_eq!(
         notification
             .matches("Rectangle { height: 1px; background: ShellPalette.divider; }")

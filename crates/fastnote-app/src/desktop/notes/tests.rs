@@ -40,6 +40,24 @@ fn session() -> NoteSession {
 }
 
 #[test]
+fn test_pending_selection_waits_for_tree_and_selects_note() {
+    let mut session = NoteSession {
+        pending_selection: Some(FILE_ID.into()),
+        ..Default::default()
+    };
+    assert!(!session.finish_pending_selection());
+    session.tree = vec![NoteFileEntry {
+        id: FILE_ID.into(),
+        parent: None,
+        name: "测试小记".into(),
+        is_folder: false,
+    }];
+    assert!(session.finish_pending_selection());
+    assert_eq!(session.browser.selected(), Some(FILE_ID));
+    assert_eq!(session.pending_selection, None);
+}
+
+#[test]
 fn test_directory_navigation_keeps_active_file_dirty_content_and_pending_save_unchanged() {
     let mut session = session();
     let editor = session.editor.as_mut().unwrap();

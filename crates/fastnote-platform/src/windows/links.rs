@@ -36,6 +36,22 @@ pub fn open_web_link(url: &str) -> bool {
     result.0 as isize > 32
 }
 
+/// 打开 Windows 系统通知设置；只接受固定系统协议，不接收用户输入。
+pub fn open_notification_settings() -> bool {
+    // SAFETY: 固定宽字符串以 NUL 结束并在调用期间有效；不传入命令行或工作目录。
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            w!("ms-settings:notifications"),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    result.0 as isize > 32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

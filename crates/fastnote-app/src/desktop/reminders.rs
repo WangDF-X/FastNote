@@ -268,13 +268,39 @@ impl Runtime {
         match owner {
             ReminderOwner::Task(id) => {
                 self.dispatch_action("navigate:今日任务".to_owned());
+                self.flush_ui_effects();
                 self.ensure_current_page_resources();
                 self.task_transition(crate::tasks::Transition::Open(id));
             }
             ReminderOwner::Note(id) => {
                 self.dispatch_action(format!("navigate:小记?selected={id}"));
+                self.flush_ui_effects();
+                self.ensure_current_page_resources();
+                self.open_note(id, true);
+                self.retry_open_note(id);
             }
         }
+    }
+
+    /// 页面资源是异步装载的；通知点击后补一次短延迟，避免首次导航尚未投影完。
+    fn retry_open_note(self: &Rc<Self>, note: fastnote_core::NoteId) {
+        let weak = Rc::downgrade(self);
+        slint::Timer::single_shot(Duration::from_millis(120), move || {
+            let Some(runtime) = weak.upgrade() else {
+                return;
+            };
+            if runtime.finished.get() || runtime.closing.get() {
+                return;
+            }
+            let page = runtime.controller.borrow().shell_view().page_label;
+            let ui_page = runtime
+                .with_ui(|ui| ui.shell.component().get_current_page().to_string())
+                .unwrap_or_default();
+            if page == "小记" && ui_page == "小记" && !runtime.notes.borrow().is_opening_note(note)
+            {
+                runtime.open_note(note, true);
+            }
+        });
     }
 
     pub(super) fn open_reminder_feed_owner(self: &Rc<Self>, value: &str) {
@@ -312,33 +338,61 @@ impl Runtime {
     /// 设置「系统通知」卡片只展示系统事实，不持久化授权布尔。
     pub(super) fn sync_notification_status(&self) {
         let status = self.notification_status();
-        let (label, help) = match status.state {
+        let (label, tone, help) = match status.state {
             fastnote_core::NotificationState::Authorized => (
                 "已允许",
-                "系统已接受通知。专注/勿扰可能让通知稍后显示；应用不能判断是否已读。".to_owned(),
+                1,
+                "系统已允许通知。提醒仅在 FastNote 运行时投递；完全退出后暂停，下次启动补发最近 24 小时错过项。点击通知可定位目标。"
+                    .to_owned(),
             ),
             fastnote_core::NotificationState::Denied => (
-                "已拒绝",
-                status.reason.unwrap_or_else(|| {
-                    "请在 Windows 设置中允许 FastNote 通知，或从应用内列表查看提醒。".to_owned()
-                }),
+                "已关闭",
+                3,
+                status
+                    .reason
+                    .map(|reason| format!("{reason} 提醒仍会保存，可在“查看提醒记录”中查看。"))
+                    .unwrap_or_else(|| {
+                        "Windows 已关闭 FastNote 通知。提醒仍会保存，可在“查看提醒记录”中查看。"
+                            .to_owned()
+                    }),
             ),
             fastnote_core::NotificationState::Unavailable => (
                 "不可用",
-                status.reason.unwrap_or_else(|| {
-                    "系统通知服务不可用；提醒仍会保存，可在应用内查看。".to_owned()
-                }),
+                2,
+                status
+                    .reason
+                    .map(|reason| format!("{reason} 提醒仍会保存，可在应用内查看。"))
+                    .unwrap_or_else(|| {
+                        "系统通知服务不可用；提醒仍会保存，可在应用内查看。".to_owned()
+                    }),
             ),
             fastnote_core::NotificationState::Unknown => (
-                "未请求",
-                "首次主动设置提醒时按系统能力申请；冷启动不会弹权限框。".to_owned(),
+                "未知",
+                0,
+                "正在读取 Windows 通知状态。提醒仅在 FastNote 运行时投递。".to_owned(),
             ),
         };
         let _ = self.with_ui(|ui| {
             let w = ui.shell.component();
             w.set_notification_status(label.into());
+            w.set_notification_tone(tone);
             w.set_notification_help(help.into());
         });
+    }
+
+    /// 重新读取系统通知状态；设置页手动刷新与首次进入时使用。
+    pub(super) fn refresh_notification_status(&self) {
+        self.sync_notification_status();
+    }
+
+    /// 打开 Windows 通知设置页。
+    pub(super) fn open_notification_settings(&self) {
+        if !fastnote_platform::open_notification_settings() {
+            self.notice(
+                fastnote_ui::ToastKind::Error,
+                "无法打开系统通知设置，请手动打开 Windows 设置。",
+            );
+        }
     }
 
     /// 测试通知不创建持久规则，也不消耗 occurrence。

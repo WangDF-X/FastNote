@@ -156,6 +156,9 @@ impl Runtime {
                             self.notes.borrow_mut().replace_tree(tree);
                             self.render_note_tree();
                         }
+                        if self.notes.borrow_mut().finish_pending_selection() {
+                            self.render_note_tree();
+                        }
                     }
                     _ => self.notice(ToastKind::Error, "小记目录读取失败，请重试。"),
                 }
