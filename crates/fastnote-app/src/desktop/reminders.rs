@@ -115,6 +115,14 @@ impl Runtime {
     }
 
     fn deliver_reminders(self: &Rc<Self>, dispatch: DispatchResult) {
+        for missed in &dispatch.missed {
+            // 只记录规则 ID 与时刻，不记录标题/正文。
+            tracing::info!(
+                reminder_id = %missed.reminder_id,
+                scheduled_for = %missed.scheduled_for,
+                "reminder occurrence outside 24h window"
+            );
+        }
         let startup = self.reminder_startup_pending.replace(false);
         if dispatch.intents.is_empty() {
             if !dispatch.changed.is_empty() {

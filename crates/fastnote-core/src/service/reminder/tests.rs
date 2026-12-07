@@ -181,11 +181,23 @@ fn now() -> DateTime<Utc> {
     "2026-11-24T10:00:00Z".parse().unwrap()
 }
 
+fn dt(value: &str) -> DateTime<Utc> {
+    value.parse().unwrap()
+}
+
 fn clock() -> FixedClock {
     FixedClock {
         now: now(),
         local: now().naive_utc(),
         today: now().date_naive(),
+    }
+}
+
+fn clock_at(at: DateTime<Utc>) -> FixedClock {
+    FixedClock {
+        now: at,
+        local: at.naive_utc(),
+        today: at.date_naive(),
     }
 }
 
@@ -359,16 +371,177 @@ fn test_dispatch_claims_once_and_advances_daily_without_duplicates() {
 fn test_dispatch_older_than_window_is_missed_not_delivered() {
     let mut repo = FakeRepo::new(true);
     let input = daily_on_today();
+    let dispatched = "2026-11-27T10:00:00Z".parse().unwrap();
     {
         let mut service = ReminderService::new(&mut repo, clock(), resolver);
         service.upsert(id(), input).unwrap();
-        let result = service
-            .dispatch_due("2026-11-27T10:00:00Z".parse().unwrap())
-            .unwrap();
-        assert!(result.intents.is_empty());
-        assert_eq!(result.missed.len(), 1);
     }
+    let dispatch = {
+        let mut service = ReminderService::new(&mut repo, clock_at(dispatched), resolver);
+        service.dispatch_due(dispatched).unwrap()
+    };
+    // 25 日 09:00 在窗口外，只记 missed；27 日 09:00 在 24h 窗口内，应补发。
+    assert_eq!(dispatch.intents.len(), 1);
+    assert_eq!(dispatch.missed.len(), 1);
+    assert_eq!(
+        dispatch.intents[0].scheduled_for,
+        dt("2026-11-27T09:00:00Z")
+    );
     assert_eq!(repo.deliveries[0].outcome, DeliveryOutcome::Missed);
+    assert_eq!(repo.deliveries[1].outcome, DeliveryOutcome::Claimed);
+}
+
+#[test]
+fn test_dispatch_enumerates_two_daily_occurrences_at_window_boundary() {
+    let at = "2026-11-26T12:00:00Z".parse().unwrap();
+    let schedule = ReminderSchedule::Daily {
+        time: NaiveTime::from_hms_opt(12, 0, 0).unwrap(),
+    };
+    let owner = owner();
+    let mut repo = FakeRepo::new(true);
+    repo.upsert_reminder(&Reminder::new(
+        id(),
+        owner,
+        schedule,
+        "2026-11-25T12:00:00Z".parse().unwrap(),
+        at,
+    ))
+    .unwrap();
+    let dispatch = {
+        let mut service = ReminderService::new(&mut repo, clock_at(at), resolver);
+        service.dispatch_due(at).unwrap()
+    };
+    assert_eq!(dispatch.missed.len(), 0);
+    assert_eq!(dispatch.intents.len(), 2);
+    assert_eq!(
+        dispatch
+            .intents
+            .iter()
+            .map(|intent| intent.scheduled_for)
+            .collect::<Vec<_>>(),
+        vec![dt("2026-11-25T12:00:00Z"), dt("2026-11-26T12:00:00Z")]
+    );
+    assert_eq!(
+        repo.rules.get(&owner).unwrap().next_fire_at,
+        Some("2026-11-27T12:00:00Z".parse().unwrap())
+    );
+}
+
+#[test]
+fn test_dispatch_compresses_long_daily_gap_to_one_missed_plus_two_recent() {
+    let at = "2026-11-26T12:00:00Z".parse().unwrap();
+    let schedule = ReminderSchedule::Daily {
+        time: NaiveTime::from_hms_opt(12, 0, 0).unwrap(),
+    };
+    let owner = owner();
+    let mut repo = FakeRepo::new(true);
+    repo.upsert_reminder(&Reminder::new(
+        id(),
+        owner,
+        schedule,
+        "2026-11-23T12:00:00Z".parse().unwrap(),
+        at,
+    ))
+    .unwrap();
+    let dispatch = {
+        let mut service = ReminderService::new(&mut repo, clock_at(at), resolver);
+        service.dispatch_due(at).unwrap()
+    };
+    // 23 日代表 missed；25、26 日两个窗口内 occurrence 补发。
+    assert_eq!(dispatch.missed.len(), 1);
+    assert_eq!(dispatch.intents.len(), 2);
+    assert_eq!(
+        repo.rules.get(&owner).unwrap().next_fire_at,
+        Some("2026-11-27T12:00:00Z".parse().unwrap())
+    );
+}
+
+#[test]
+fn test_dispatch_weekly_keeps_one_window_occurrence_and_one_old_missed() {
+    let at = "2026-11-26T10:00:00Z".parse().unwrap();
+    let schedule = ReminderSchedule::Weekly {
+        weekday: chrono::Weekday::Thu,
+        time: NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+    };
+    let owner = owner();
+    let mut repo = FakeRepo::new(true);
+    repo.upsert_reminder(&Reminder::new(
+        id(),
+        owner,
+        schedule,
+        "2026-11-19T09:00:00Z".parse().unwrap(),
+        at,
+    ))
+    .unwrap();
+    let dispatch = {
+        let mut service = ReminderService::new(&mut repo, clock_at(at), resolver);
+        service.dispatch_due(at).unwrap()
+    };
+    assert_eq!(dispatch.missed.len(), 1);
+    assert_eq!(dispatch.intents.len(), 1);
+    assert_eq!(
+        dispatch.intents[0].scheduled_for,
+        dt("2026-11-26T09:00:00Z")
+    );
+    assert_eq!(
+        repo.rules.get(&owner).unwrap().next_fire_at,
+        Some(dt("2026-12-03T09:00:00Z"))
+    );
+}
+
+#[test]
+fn test_dispatch_does_not_replay_occurrences_before_the_cursor() {
+    let at = "2026-11-26T10:00:00Z".parse().unwrap();
+    let schedule = ReminderSchedule::Daily {
+        time: NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+    };
+    let owner = owner();
+    let mut repo = FakeRepo::new(true);
+    repo.upsert_reminder(&Reminder::new(
+        id(),
+        owner,
+        schedule,
+        "2026-11-26T09:00:00Z".parse().unwrap(),
+        at,
+    ))
+    .unwrap();
+    let dispatch = {
+        let mut service = ReminderService::new(&mut repo, clock_at(at), resolver);
+        service.dispatch_due(at).unwrap()
+    };
+    assert_eq!(dispatch.intents.len(), 1);
+    assert_eq!(
+        dispatch.intents[0].scheduled_for,
+        dt("2026-11-26T09:00:00Z")
+    );
+}
+
+#[test]
+fn test_dispatch_old_once_finishes_without_window_delivery() {
+    let at = "2026-11-26T10:00:00Z".parse().unwrap();
+    let schedule = ReminderSchedule::Once {
+        date: chrono::NaiveDate::from_ymd_opt(2026, 11, 20).unwrap(),
+        time: NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+    };
+    let owner = owner();
+    let mut repo = FakeRepo::new(true);
+    repo.upsert_reminder(&Reminder::new(
+        id(),
+        owner,
+        schedule,
+        "2026-11-20T09:00:00Z".parse().unwrap(),
+        at,
+    ))
+    .unwrap();
+    let dispatch = {
+        let mut service = ReminderService::new(&mut repo, clock_at(at), resolver);
+        service.dispatch_due(at).unwrap()
+    };
+    assert!(dispatch.intents.is_empty());
+    assert_eq!(dispatch.missed.len(), 1);
+    let rule = repo.rules.get(&owner).unwrap();
+    assert_eq!(rule.state, ReminderState::Finished);
+    assert_eq!(rule.next_fire_at, None);
 }
 
 #[test]
