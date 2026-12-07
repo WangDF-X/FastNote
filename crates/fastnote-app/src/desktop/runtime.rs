@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use crossbeam_channel::{bounded, Receiver};
 use fastnote_core::{
-    BallPosition, DesktopSetting, DesktopSettings, EntryMode, QueryResult, ReminderOwner,
-    ResolvedGeometry, WindowGeometry,
+    BallPosition, DesktopSetting, DesktopSettings, DispatchResult, EntryMode, QueryResult,
+    ReminderOwner, ResolvedGeometry, WindowGeometry,
 };
 use fastnote_platform::{
     install_event_handlers, NativeEvent, NativeWindowHandle, WindowsThemeMonitor, WindowsTray,
@@ -123,6 +123,9 @@ pub(super) struct Runtime {
     pub reminder_notifier: RefCell<fastnote_platform::WindowsNotifier>,
     pub reminder_timer: Timer,
     pub reminder_dispatch_pending: Cell<bool>,
+    pub reminder_validate_pending: Cell<bool>,
+    pub reminder_paused: Cell<bool>,
+    pub reminder_pending_dispatch: RefCell<Option<DispatchResult>>,
     pub reminder_startup_pending: Cell<bool>,
     pub reminder_feed: RefCell<Vec<fastnote_core::ReminderFeedEntry>>,
     pub reminder_feed_open: Cell<bool>,
@@ -228,6 +231,9 @@ impl Runtime {
             )),
             reminder_timer: Timer::default(),
             reminder_dispatch_pending: Cell::new(false),
+            reminder_validate_pending: Cell::new(false),
+            reminder_paused: Cell::new(false),
+            reminder_pending_dispatch: RefCell::new(None),
             reminder_startup_pending: Cell::new(true),
             reminder_feed: RefCell::new(Vec::new()),
             reminder_feed_open: Cell::new(false),
@@ -331,6 +337,7 @@ impl Runtime {
                 Reply::JournalExecuted { id, result } => self.journal_executed(id, result),
                 Reply::JournalQueried { id, result } => self.journal_queried(id, result),
                 Reply::ReminderDispatched { result, .. } => self.reminder_dispatched(result),
+                Reply::ReminderValidated { result, .. } => self.reminder_validated(result),
                 Reply::ReminderSettled { result, .. } => {
                     if let Err(error) = result {
                         crate::reminders::diagnose(None, "reminder_settle", &error);

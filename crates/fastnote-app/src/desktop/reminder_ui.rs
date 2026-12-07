@@ -532,6 +532,9 @@ impl Runtime {
                     return;
                 };
                 if operation == ReminderOperation::Delete {
+                    if owner.note_id().is_some() {
+                        self.load_notes();
+                    }
                     self.apply_reminder_label(owner, None);
                     self.notice(ToastKind::Info, "已删除提醒");
                     self.close_reminder();
@@ -539,6 +542,10 @@ impl Runtime {
                     if operation == ReminderOperation::Upsert {
                         self.reminder_notifier.borrow_mut().request_permission();
                         self.sync_notification_status();
+                    }
+                    if owner.note_id().is_some() {
+                        // 提醒标记来自目录投影；保存后重读目录，避免旧树缓存。
+                        self.load_notes();
                     }
                     self.notice(ToastKind::Info, "提醒已保存");
                     self.request_reminder_label(owner);

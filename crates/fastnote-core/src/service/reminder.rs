@@ -31,10 +31,21 @@ pub struct ReminderIntent {
     pub delivery_id: String,
     /// 规则 ID。
     pub reminder_id: ReminderId,
+    /// 领取时的规则修订号；投递前复核必须一致。
+    pub rule_revision: i64,
     /// 任务或小记。
     pub owner: ReminderOwner,
     /// 计划时刻。
     pub scheduled_for: DateTime<Utc>,
+}
+
+/// 投递前串行复核结果；失效 intent 由应用层记录 suppressed。
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ReminderRecheck {
+    /// 仍可提交的通知。
+    pub valid: Vec<ReminderIntent>,
+    /// 规则/owner 已失效的 delivery ID。
+    pub suppressed: Vec<String>,
 }
 
 /// 一批调度结果；missed 不向平台提交。
@@ -253,6 +264,7 @@ impl<'a, R: ReminderRepository, C: TaskClock> ReminderService<'a, R, C> {
                     let intent = ReminderIntent {
                         delivery_id: delivery.id,
                         reminder_id: reminder.id,
+                        rule_revision: delivery.rule_revision,
                         owner: reminder.owner,
                         scheduled_for,
                     };
@@ -278,6 +290,23 @@ impl<'a, R: ReminderRepository, C: TaskClock> ReminderService<'a, R, C> {
             }
         }
         Ok(())
+    }
+
+    /// 投递前串行复核：规则 revision/状态/owner 资格任一变化即抑制。
+    pub fn recheck(&self, intents: Vec<ReminderIntent>) -> Result<ReminderRecheck, R::Error> {
+        let mut result = ReminderRecheck::default();
+        for intent in intents {
+            let current = self.repository.reminder_by_id(intent.reminder_id)?;
+            let active = current.is_some_and(|reminder| {
+                reminder.state == ReminderState::Active && reminder.revision == intent.rule_revision
+            });
+            if active && self.repository.owner_eligible(intent.owner)? {
+                result.valid.push(intent);
+            } else {
+                result.suppressed.push(intent.delivery_id);
+            }
+        }
+        Ok(result)
     }
 
     /// 平台回调；只更新仍处于 claimed 的账本行。

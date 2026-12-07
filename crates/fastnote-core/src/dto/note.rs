@@ -65,4 +65,6 @@ pub struct NoteFileEntry {
     pub name: String,
     /// 是否为文件夹。
     pub is_folder: bool,
+    /// 该小记当前是否有提醒规则；文件夹始终为 false。
+    pub has_reminder: bool,
 }

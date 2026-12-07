@@ -23,12 +23,30 @@ const MAX_CHECK: Duration = Duration::from_secs(30);
 impl Runtime {
     /// 内核装配完成后启动；无主窗也继续调度。
     pub(super) fn start_reminder_scheduler(self: &Rc<Self>) {
+        self.reminder_paused.set(false);
+        self.schedule_reminder_wakeup();
+    }
+
+    /// 恢复/导入期间暂停领取与投递；成功替换后由重启后的新进程重新调度。
+    pub(super) fn pause_reminder_dispatcher(&self) {
+        self.reminder_paused.set(true);
+        self.reminder_timer.stop();
+        self.reminder_dispatch_pending.set(false);
+        self.reminder_validate_pending.set(false);
+        self.reminder_pending_dispatch.borrow_mut().take();
+    }
+
+    pub(super) fn resume_reminder_dispatcher(self: &Rc<Self>) {
+        if self.finished.get() || self.closing.get() {
+            return;
+        }
+        self.reminder_paused.set(false);
         self.schedule_reminder_wakeup();
     }
 
     /// 查询最近游标并重新设置单次计时器。
     pub(super) fn schedule_reminder_wakeup(self: &Rc<Self>) {
-        if self.finished.get() || self.closing.get() {
+        if self.finished.get() || self.closing.get() || self.reminder_paused.get() {
             return;
         }
         let id = self.next_id.get();
@@ -39,6 +57,9 @@ impl Runtime {
     }
 
     fn arm_reminder_timer(self: &Rc<Self>, delay: Duration) {
+        if self.reminder_paused.get() || self.finished.get() || self.closing.get() {
+            return;
+        }
         let weak = Rc::downgrade(self);
         let delay = delay.max(Duration::from_millis(50));
         self.reminder_timer
@@ -62,7 +83,12 @@ impl Runtime {
     }
 
     fn request_reminder_dispatch(self: &Rc<Self>) {
-        if self.finished.get() || self.closing.get() || self.reminder_dispatch_pending.get() {
+        if self.finished.get()
+            || self.closing.get()
+            || self.reminder_paused.get()
+            || self.reminder_dispatch_pending.get()
+            || self.reminder_validate_pending.get()
+        {
             return;
         }
         let id = self.next_id.get();
@@ -105,12 +131,90 @@ impl Runtime {
         if self.finished.get() || self.closing.get() {
             return;
         }
+        if self.reminder_paused.get() {
+            if let Ok(dispatch) = result {
+                let now = SystemClock.now();
+                for intent in dispatch.intents {
+                    self.settle(intent.delivery_id, DeliveryOutcome::Failed, now);
+                }
+            }
+            return;
+        }
         match result {
-            Ok(dispatch) => self.deliver_reminders(dispatch),
+            Ok(dispatch) if !dispatch.intents.is_empty() => {
+                let id = self.next_id.get();
+                self.next_id.set(id.saturating_add(1));
+                let intents = dispatch.intents.clone();
+                *self.reminder_pending_dispatch.borrow_mut() = Some(dispatch);
+                if self.worker.validate_reminders(id, intents).is_err() {
+                    self.reminder_validate_failed();
+                } else {
+                    self.reminder_validate_pending.set(true);
+                }
+            }
+            Ok(dispatch) => {
+                self.deliver_reminders(dispatch);
+                self.schedule_reminder_wakeup();
+            }
             Err(error) => {
                 crate::reminders::diagnose(None, "reminder_dispatch", &error);
+                self.schedule_reminder_wakeup();
             }
         }
+    }
+
+    /// 投递前复核结果：失效候选记 suppressed，其余继续提交平台通知。
+    pub(super) fn reminder_validated(
+        self: &Rc<Self>,
+        result: Result<fastnote_core::ReminderRecheck, TaskStoreError>,
+    ) {
+        self.reminder_validate_pending.set(false);
+        if self.finished.get() || self.closing.get() {
+            return;
+        }
+        if self.reminder_paused.get() {
+            let Some(mut dispatch) = self.reminder_pending_dispatch.borrow_mut().take() else {
+                return;
+            };
+            let now = SystemClock.now();
+            for intent in dispatch.intents.drain(..) {
+                self.settle(intent.delivery_id, DeliveryOutcome::Failed, now);
+            }
+            return;
+        }
+        let Some(mut dispatch) = self.reminder_pending_dispatch.borrow_mut().take() else {
+            self.schedule_reminder_wakeup();
+            return;
+        };
+        let now = SystemClock.now();
+        match result {
+            Ok(recheck) => {
+                for delivery_id in recheck.suppressed {
+                    self.settle(delivery_id, DeliveryOutcome::Suppressed, now);
+                }
+                dispatch.intents = recheck.valid;
+            }
+            Err(error) => {
+                crate::reminders::diagnose(None, "reminder_recheck", &error);
+                for intent in dispatch.intents.drain(..) {
+                    self.settle(intent.delivery_id, DeliveryOutcome::Failed, now);
+                }
+            }
+        }
+        self.deliver_reminders(dispatch);
+        self.schedule_reminder_wakeup();
+    }
+
+    fn reminder_validate_failed(self: &Rc<Self>) {
+        self.reminder_validate_pending.set(false);
+        let Some(mut dispatch) = self.reminder_pending_dispatch.borrow_mut().take() else {
+            return;
+        };
+        let now = SystemClock.now();
+        for intent in dispatch.intents.drain(..) {
+            self.settle(intent.delivery_id, DeliveryOutcome::Failed, now);
+        }
+        self.deliver_reminders(dispatch);
         self.schedule_reminder_wakeup();
     }
 

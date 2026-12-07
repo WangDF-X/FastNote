@@ -283,6 +283,10 @@ pub(super) fn work(
                 slow(started, id, "reminder_dispatch");
                 Reply::ReminderDispatched { _id: id, result }
             }
+            Command::ReminderValidate { id, intents } => Reply::ReminderValidated {
+                _id: id,
+                result: crate::reminders::recheck(store.as_mut(), intents),
+            },
             Command::ReminderSettle {
                 id,
                 delivery_id,

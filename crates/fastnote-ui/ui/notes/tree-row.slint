@@ -78,9 +78,16 @@ export component NoteTreeRow inherits Rectangle {
         accessible-role: none;
     }
     if !root.renaming: Text {
-        x: root.indent + 54px; width: parent.width - self.x - 8px; height: ShellDensity.note-row-height;
+        x: root.indent + 54px; width: parent.width - self.x - (root.data.has-reminder && !root.data.is-folder ? 26px : 8px); height: ShellDensity.note-row-height;
         text: root.data.title; font-size: ShellDensity.body; font-weight: root.data.is-folder ? 500 : 400;
         color: ShellPalette.text-primary; overflow: elide; vertical-alignment: center;
+    }
+    if root.data.has-reminder && !root.data.is-folder: Image {
+        x: parent.width - 24px; y: (ShellDensity.note-row-height - 14px) / 2;
+        width: 14px; height: 14px;
+        source: @image-url("../../../../ui/icons/clock.svg");
+        colorize: ShellPalette.accent;
+        accessible-role: none;
     }
     if root.renaming: Rectangle {
         x: root.indent + 50px; y: 0px; width: parent.width - self.x - 4px; height: ShellDensity.note-row-height;

@@ -6,7 +6,7 @@ use crossbeam_channel::{bounded, Receiver, Sender, TrySendError};
 use fastnote_core::{
     Command as TaskCommand, CommandResult, DeliveryOutcome, DesktopSetting, DesktopSettings,
     DispatchResult, JournalCommand, JournalCommandResult, NaiveDate, NoteCommand,
-    NoteCommandResult, Query, QueryResult,
+    NoteCommandResult, Query, QueryResult, ReminderIntent, ReminderRecheck,
 };
 use fastnote_store::{JournalStoreError, NoteStoreError, StoreError, TaskStoreError};
 
@@ -88,6 +88,10 @@ pub(super) enum Command {
     ReminderDispatch {
         id: u64,
         now: fastnote_core::DateTime<fastnote_core::Utc>,
+    },
+    ReminderValidate {
+        id: u64,
+        intents: Vec<ReminderIntent>,
     },
     ReminderSettle {
         id: u64,
@@ -174,6 +178,10 @@ pub(super) enum Reply {
     ReminderDispatched {
         _id: u64,
         result: Result<DispatchResult, TaskStoreError>,
+    },
+    ReminderValidated {
+        _id: u64,
+        result: Result<ReminderRecheck, TaskStoreError>,
     },
     ReminderSettled {
         _id: u64,
@@ -358,6 +366,14 @@ impl DbWorker {
         now: fastnote_core::DateTime<fastnote_core::Utc>,
     ) -> Result<(), SendError> {
         self.send(Command::ReminderDispatch { id, now })
+    }
+
+    pub(super) fn validate_reminders(
+        &self,
+        id: u64,
+        intents: Vec<ReminderIntent>,
+    ) -> Result<(), SendError> {
+        self.send(Command::ReminderValidate { id, intents })
     }
 
     pub(super) fn settle_reminder(

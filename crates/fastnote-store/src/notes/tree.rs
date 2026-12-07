@@ -6,13 +6,20 @@ use super::{names::same_name, NoteStoreError};
 use crate::{database::check_write_version, SqliteSettings};
 
 fn entries(db: &Connection) -> Result<Vec<NoteFileEntry>, NoteStoreError> {
-    let mut query = db.prepare("SELECT id,parent_id,name,1 FROM note_folders UNION ALL SELECT id,folder_id,name,0 FROM notes")?;
+    let mut query = db.prepare(
+        "SELECT id,parent_id,name,1,0 FROM note_folders
+         UNION ALL
+         SELECT n.id,n.folder_id,n.name,0,
+                EXISTS(SELECT 1 FROM reminders r WHERE r.note_id=n.id)
+         FROM notes n",
+    )?;
     let rows = query.query_map([], |row| {
         Ok(NoteFileEntry {
             id: row.get(0)?,
             parent: row.get(1)?,
             name: row.get(2)?,
             is_folder: row.get(3)?,
+            has_reminder: row.get(4)?,
         })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -84,6 +91,7 @@ impl SqliteSettings {
             parent: parent.map(str::to_owned),
             name: name.to_owned(),
             is_folder: true,
+            has_reminder: false,
         });
         validate(&tree, &id, parent, name)?;
         tx.execute("INSERT INTO note_folders(id,parent_id,name,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)", params![id, parent, name, now.to_rfc3339()])?;
@@ -111,6 +119,7 @@ impl SqliteSettings {
             parent: parent.map(str::to_owned),
             name: name.to_owned(),
             is_folder: false,
+            has_reminder: false,
         });
         validate(&tree, &id, parent, name)?;
         tx.execute("INSERT INTO notes(id,folder_id,name,content,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6)", params![id, parent, name, note.content, note.created_at.to_rfc3339(), note.updated_at.to_rfc3339()])?;

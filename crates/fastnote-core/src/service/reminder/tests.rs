@@ -603,6 +603,65 @@ fn test_delete_removes_rule_and_missing_is_reported() {
 }
 
 #[test]
+fn test_recheck_suppresses_revision_owner_and_deleted_rules() {
+    let mut repo = FakeRepo::new(true);
+    let owner = owner();
+    let reminder = Reminder::new(
+        id(),
+        owner,
+        ReminderSchedule::Daily {
+            time: NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+        },
+        "2026-11-25T09:00:00Z".parse().unwrap(),
+        now(),
+    );
+    repo.upsert_reminder(&reminder).unwrap();
+    let intent = ReminderIntent {
+        delivery_id: "delivery-1".to_owned(),
+        reminder_id: reminder.id,
+        rule_revision: 1,
+        owner,
+        scheduled_for: now(),
+    };
+    {
+        let service = ReminderService::new(&mut repo, clock(), resolver);
+        assert_eq!(
+            service.recheck(vec![intent.clone()]).unwrap().valid,
+            vec![intent.clone()]
+        );
+    }
+
+    repo.rules.get_mut(&owner).unwrap().revision = 2;
+    {
+        let service = ReminderService::new(&mut repo, clock(), resolver);
+        assert_eq!(
+            service.recheck(vec![intent.clone()]).unwrap().suppressed,
+            vec!["delivery-1".to_owned()]
+        );
+    }
+
+    repo.rules.get_mut(&owner).unwrap().revision = 1;
+    repo.eligible = false;
+    {
+        let service = ReminderService::new(&mut repo, clock(), resolver);
+        assert_eq!(
+            service.recheck(vec![intent.clone()]).unwrap().suppressed,
+            vec!["delivery-1".to_owned()]
+        );
+    }
+
+    repo.eligible = true;
+    repo.rules.clear();
+    {
+        let service = ReminderService::new(&mut repo, clock(), resolver);
+        assert_eq!(
+            service.recheck(vec![intent]).unwrap().suppressed,
+            vec!["delivery-1".to_owned()]
+        );
+    }
+}
+
+#[test]
 fn test_owner_helpers_match_variant() {
     let task = owner();
     let note = ReminderOwner::Note(crate::NoteId::try_from(uuid::Uuid::now_v7()).unwrap());

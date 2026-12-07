@@ -45,6 +45,7 @@ pub use ports::{
 pub use query::{Query, QueryResult};
 pub use service::{
     DispatchResult, JournalCommand, JournalCommandResult, JournalService, NoteCommand,
-    NoteCommandResult, NoteService, NoteUndoState, NoteUndoTicket, ReminderIntent, ReminderService,
-    TaskService, DISPATCH_BATCH_LIMIT, FEED_WINDOW, LEDGER_RETENTION, MISSED_WINDOW,
+    NoteCommandResult, NoteService, NoteUndoState, NoteUndoTicket, ReminderIntent, ReminderRecheck,
+    ReminderService, TaskService, DISPATCH_BATCH_LIMIT, FEED_WINDOW, LEDGER_RETENTION,
+    MISSED_WINDOW,
 };

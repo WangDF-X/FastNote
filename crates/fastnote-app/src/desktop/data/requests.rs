@@ -113,6 +113,7 @@ impl Runtime {
         if kind.blocking() {
             self.geometry_timer.stop();
             self.task_day_timer.stop();
+            self.pause_reminder_dispatcher();
         }
         let (cancel, receiver) = crossbeam_channel::bounded(256);
         if self
@@ -122,6 +123,7 @@ impl Runtime {
         {
             self.notice(ToastKind::Error, "数据任务队列不可用，请重试。");
             if kind.blocking() {
+                self.resume_reminder_dispatcher();
                 self.start_kernel_tasks();
             }
             return;

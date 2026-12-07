@@ -6,6 +6,7 @@ fn entry(id: &str, parent: Option<&str>, name: &str, is_folder: bool) -> NoteFil
         parent: parent.map(str::to_owned),
         name: name.into(),
         is_folder,
+        has_reminder: false,
     }
 }
 

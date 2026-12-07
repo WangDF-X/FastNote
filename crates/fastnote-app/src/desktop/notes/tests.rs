@@ -21,18 +21,21 @@ fn session() -> NoteSession {
                 parent: None,
                 name: "文件夹".into(),
                 is_folder: true,
+                has_reminder: false,
             },
             NoteFileEntry {
                 id: FILE_ID.into(),
                 parent: Some("folder".into()),
                 name: "测试小记".into(),
                 is_folder: false,
+                has_reminder: false,
             },
             NoteFileEntry {
                 id: "other".into(),
                 parent: None,
                 name: "其他".into(),
                 is_folder: true,
+                has_reminder: false,
             },
         ],
         ..Default::default()
@@ -51,6 +54,7 @@ fn test_pending_selection_waits_for_tree_and_selects_note() {
         parent: None,
         name: "测试小记".into(),
         is_folder: false,
+        has_reminder: false,
     }];
     assert!(session.finish_pending_selection());
     assert_eq!(session.browser.selected(), Some(FILE_ID));

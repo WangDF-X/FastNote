@@ -246,6 +246,27 @@ fn test_claim_ineligible_pauses_and_records_suppressed() {
 }
 
 #[test]
+fn test_note_file_tree_exposes_reminder_marker() {
+    let mut fixture = Fixture::new();
+    let note = fixture.note(1);
+    let owner = ReminderOwner::Note(note.id);
+    fixture.daily(1, owner);
+    let tree = fixture.store.note_file_tree().unwrap();
+    let entry = tree
+        .iter()
+        .find(|entry| entry.id == note.id.to_string())
+        .unwrap();
+    assert!(entry.has_reminder);
+    let other = Fixture::new();
+    assert!(other
+        .store
+        .note_file_tree()
+        .unwrap()
+        .iter()
+        .all(|entry| !entry.has_reminder));
+}
+
+#[test]
 fn test_delete_cascades_delivery_ledger() {
     let mut fixture = Fixture::new();
     let task = fixture.task(1);

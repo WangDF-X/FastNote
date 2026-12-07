@@ -89,6 +89,16 @@ pub(crate) fn next_due(
     service.next_due().map_err(reminder)
 }
 
+/// 投递前串行复核；由 DB worker 在唯一写连接上执行。
+pub(crate) fn recheck(
+    store: Option<&mut SqliteSettings>,
+    intents: Vec<fastnote_core::ReminderIntent>,
+) -> Result<fastnote_core::ReminderRecheck, TaskStoreError> {
+    let store = store.ok_or_else(unavailable)?;
+    let service = ReminderService::new(store, SystemClock, resolve_local);
+    service.recheck(intents).map_err(reminder)
+}
+
 /// 平台回调落库。
 pub(crate) fn settle(
     store: Option<&mut SqliteSettings>,
