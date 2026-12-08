@@ -1,6 +1,6 @@
 # ARCH-06 平台集成
 
-> 文档编号：ARCH-06 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-11-21
+> 文档编号：ARCH-06 ｜ 模块：00 总览与架构 ｜ 状态：In Progress ｜ 更新：2026-12-09
 > 上游：[ARCH-01](01-tech-and-runtime.md)、[product.md](../../product.md) §1 ｜ 下游：[02-desktop-entry](../02-desktop-entry/)、[08-settings](../08-settings/)
 
 ---
@@ -256,6 +256,8 @@ pub trait EntryPlatform: Send + Sync {
 - 锁文件内容记录 PID 与启动时间，用于清理陈旧锁；不得因锁文件残留导致无法启动（超时后强制接管）。
 - 系统会话结束（Windows `WM_QUERYENDSESSION`、macOS `applicationShouldTerminate`、Linux SIGTERM）：冲刷编辑内容、checkpoint、退出。
 - 崩溃后重启：不显示崩溃对话框；日志记录，用户数据依赖 WAL 恢复。
+
+> **Windows v1 实现（2026-12-09 接入，AC-PLAT-06 已手工验证）：** 互斥使用会话内命名互斥量 `Local\FastNote-SingleInstance`，进程退出时由内核释放，因此锁文件残留不会阻塞启动；锁文件 `<数据目录>\instance.lock` 只记录 PID、进程启动时间与本地回环端口，用于唤醒和 PID 重用识别，不作为互斥依据。原实例在 `127.0.0.1` 随机端口监听，第二实例读取锁文件后发送一行 `show` 或 `show <token>`，收到确认即以退出码 0 结束；未确认时重试 3 次，再以 2s 为上限等待并接管陈旧锁。原实例始终不响应唤醒时，新进程记录错误并以退出码 1 结束，不启动第二份数据写入。`--route=` 只接受 `today`/`calendar`/`notes`/`journal`/`plans`/`settings` 以及 ASCII 字母数字、`-`、`_`；未知令牌只唤醒主窗口。主窗正在关闭时等待关闭流程结束或失败后再显示；以 `--hidden` 重复启动同样按本节点亮主窗口。互斥量、监听端口或锁文件不可用时继续启动并记录警告，不阻断应用使用。不引入 `single-instance` 第三方 crate。
 
 ---
 

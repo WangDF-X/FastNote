@@ -10,7 +10,7 @@ use fastnote_ui::{ShellUpdate, ToastKind};
 
 use super::effects::UiEffect;
 use super::runtime::{Completion, Runtime};
-use crate::routing::parse_action;
+use crate::routing::{parse_action, wake_action};
 use crate::tasks::Transition;
 
 use dispatch::{dispatch_or_handle, should_refresh_today};
@@ -166,6 +166,10 @@ impl Runtime {
                 .as_ref()
                 .and_then(|tray| tray.menu_action(&id)),
             NativeEvent::HotkeyShow(_) => None,
+            NativeEvent::InstanceShow { route } => {
+                self.instance_show(route);
+                None
+            }
         };
         match action {
             Some(EntryAction::Show) => self.show_main(),
@@ -184,6 +188,37 @@ impl Runtime {
             Some(EntryAction::Quit) => self.request_close(true),
             None => {}
         }
+    }
+
+    /// ARCH-06 §8：第二实例唤醒原实例；主窗正在关闭时等待关闭流程结束后再显示。
+    pub(super) fn instance_show(self: &Rc<Self>, route: Option<String>) {
+        if self.finished.get() {
+            return;
+        }
+        if self.closing.get() {
+            *self.pending_wake.borrow_mut() = Some(route);
+            return;
+        }
+        self.present_wake(route);
+    }
+
+    /// 关闭流程结束后补显示等待中的唤醒请求；退出中的应用不再响应。
+    pub(super) fn flush_pending_wake(self: &Rc<Self>) {
+        let pending = self.pending_wake.borrow_mut().take();
+        let Some(route) = pending else {
+            return;
+        };
+        if self.finished.get() || self.closing.get() {
+            return;
+        }
+        self.present_wake(route);
+    }
+
+    fn present_wake(self: &Rc<Self>, route: Option<String>) {
+        if let Some(action) = route.as_deref().and_then(wake_action) {
+            self.dispatch_action(action);
+        }
+        self.show_main();
     }
 
     pub(super) fn menu_action(self: &Rc<Self>, action: String) {

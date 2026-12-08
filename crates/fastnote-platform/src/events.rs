@@ -24,4 +24,6 @@ pub enum NativeEvent {
     HotkeyShow(u32),
     /// Windows 设置广播；实际主题由应用层重新读取，平台不持有业务偏好。
     SystemThemeChanged,
+    /// 第二个实例发来的唤醒请求；路由令牌由应用层映射到既有路由。
+    InstanceShow { route: Option<String> },
 }
