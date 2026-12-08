@@ -8,7 +8,9 @@ use super::ReminderStoreError;
 use crate::StoreError;
 
 const COLUMNS: &str = "id,task_id,note_id,schedule_kind,local_date,local_time,weekday,\
-next_fire_at,last_handled_at,state,revision,created_at,updated_at";
+next_fire_at,last_handled_at,state,revision,created_at,updated_at,\
+(SELECT outcome FROM reminder_deliveries d WHERE d.reminder_id=reminders.id \
+ ORDER BY d.handled_at DESC,d.id DESC LIMIT 1)";
 
 fn integrity() -> ReminderStoreError {
     ReminderStoreError::Storage(StoreError::integrity())
@@ -28,6 +30,7 @@ struct Raw {
     revision: i64,
     created_at: String,
     updated_at: String,
+    latest_delivery: Option<String>,
 }
 
 fn raw(row: &Row<'_>) -> rusqlite::Result<Raw> {
@@ -45,6 +48,7 @@ fn raw(row: &Row<'_>) -> rusqlite::Result<Raw> {
         revision: row.get(10)?,
         created_at: row.get(11)?,
         updated_at: row.get(12)?,
+        latest_delivery: row.get(13)?,
     })
 }
 
@@ -104,6 +108,10 @@ fn parse(raw: Raw) -> Result<Reminder, ReminderStoreError> {
     if raw.revision < 1 {
         return Err(integrity());
     }
+    let latest_delivery = match raw.latest_delivery.as_deref() {
+        Some(value) => Some(DeliveryOutcome::parse(value).ok_or_else(integrity)?),
+        None => None,
+    };
     let reminder = Reminder {
         id: raw.id.parse().map_err(|_| integrity())?,
         owner,
@@ -111,6 +119,7 @@ fn parse(raw: Raw) -> Result<Reminder, ReminderStoreError> {
         next_fire_at: timestamp(raw.next_fire_at)?,
         last_handled_at: timestamp(raw.last_handled_at)?,
         state,
+        latest_delivery,
         revision: raw.revision,
         created_at: required_timestamp(raw.created_at)?,
         updated_at: required_timestamp(raw.updated_at)?,

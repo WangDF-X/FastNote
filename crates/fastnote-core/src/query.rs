@@ -1,7 +1,9 @@
 use chrono::NaiveDate;
 
 use crate::derive::calendar::DayAgenda;
-use crate::{Reminder, ReminderFeedEntry, ReminderOwner, TaskDetail, TaskId, TodayView};
+use crate::{
+    NotificationStatus, Reminder, ReminderFeedEntry, ReminderOwner, TaskDetail, TaskId, TodayView,
+};
 
 /// 今日和共享详情查询；各组加载上限是会话展示状态，不持久化。
 #[derive(Clone, Copy, Debug)]
@@ -16,6 +18,8 @@ pub enum Query {
     ReminderFor { owner: ReminderOwner },
     /// 应用内到时/错过列表，按时刻倒序。
     ReminderFeed,
+    /// 系统通知能力/授权状态。
+    NotificationStatus,
 }
 
 /// 查询结果只包含 core 定义的读模型。
@@ -31,4 +35,6 @@ pub enum QueryResult {
     Reminder(Option<Reminder>),
     /// 提醒投递列表。
     ReminderFeed(Vec<ReminderFeedEntry>),
+    /// 系统通知能力/授权状态。
+    NotificationStatus(NotificationStatus),
 }

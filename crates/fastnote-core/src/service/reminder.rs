@@ -103,6 +103,7 @@ impl<'a, R: ReminderRepository, C: TaskClock> ReminderService<'a, R, C> {
                 next_fire_at: Some(next),
                 last_handled_at: existing.last_handled_at,
                 state: ReminderState::Active,
+                latest_delivery: existing.latest_delivery,
                 revision: existing.revision.saturating_add(1),
                 created_at: existing.created_at,
                 updated_at: now,

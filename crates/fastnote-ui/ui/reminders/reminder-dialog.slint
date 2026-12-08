@@ -20,6 +20,7 @@ export component ReminderDialog inherits Rectangle {
     in property <int> rule-state: 0; // 0 正常 / 1 暂停 / 2 结束
     in property <string> next-label;
     in property <string> status-label;
+    in property <string> notification-hint;
     in property <string> error-message;
     in property <bool> busy;
     in property <Date> seed-date;
@@ -179,6 +180,12 @@ export component ReminderDialog inherits Rectangle {
                         wrap: word-wrap;
                         horizontal-stretch: 1;
                     }
+                }
+                if root.notification-hint != "": Text {
+                    text: root.notification-hint;
+                    font-size: ShellDensity.caption;
+                    color: ShellPalette.warning;
+                    wrap: word-wrap;
                 }
                 if root.error-message != "": Text {
                     text: root.error-message;

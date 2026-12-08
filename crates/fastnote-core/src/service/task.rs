@@ -150,7 +150,9 @@ impl<'a, R: TaskRepository, C: TaskClock> TaskService<'a, R, C> {
             }
             Query::TaskDetail(id) => Ok(QueryResult::TaskDetail(Box::new(self.detail(id)?))),
             // 提醒查询由应用层路由到 ReminderService。
-            Query::ReminderFor { .. } | Query::ReminderFeed => Err(TaskError::Conflict.into()),
+            Query::ReminderFor { .. } | Query::ReminderFeed | Query::NotificationStatus => {
+                Err(TaskError::Conflict.into())
+            }
         }
     }
 

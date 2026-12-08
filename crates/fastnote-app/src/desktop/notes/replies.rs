@@ -196,6 +196,12 @@ impl Runtime {
                 let _ = self.with_ui(|ui| ui.shell.component().set_note_preview_mode(false));
                 self.sync_note();
             }
+            Ok(NoteReadResult::Detail(None)) if is_detail => {
+                if target.is_some() {
+                    self.notes.borrow_mut().select(None);
+                }
+                self.notice(ToastKind::Info, "内容已不存在。");
+            }
             _ => self.notice(ToastKind::Error, "小记读取失败，请重试。"),
         }
     }

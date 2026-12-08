@@ -198,6 +198,7 @@ export component MainWindow inherits Window {
     in property <int> reminder-rule-state: 0;
     in property <string> reminder-next;
     in property <string> reminder-status;
+    in property <string> reminder-notification-hint;
     in property <string> reminder-error;
     in property <bool> reminder-busy;
     callback reminder-kind-changed(int);
@@ -459,6 +460,7 @@ export component MainWindow inherits Window {
     callback task-reload();
     in property <string> task-reminder-label: "未设置";
     in property <string> task-reminder-status;
+    in property <bool> task-reminder-editable: true;
     callback today-retry();
     callback today-section(int);
     callback today-more(int);
@@ -1098,6 +1100,7 @@ export component MainWindow inherits Window {
             context-label: root.task-context;
             reminder-label: root.task-reminder-label;
             reminder-status: root.task-reminder-status;
+            reminder-editable: root.task-reminder-editable;
             reminder-open => { root.task-reminder-open(); }
             edited(field, value) => { root.task-edit(field, value); }
             datetime-selected(field, date, hour, minute) => { root.task-datetime(field, date, hour, minute); }
@@ -1135,6 +1138,7 @@ export component MainWindow inherits Window {
             rule-state: root.reminder-rule-state;
             next-label: root.reminder-next;
             status-label: root.reminder-status;
+            notification-hint: root.reminder-notification-hint;
             error-message: root.reminder-error;
             busy: root.reminder-busy;
             kind-changed(value) => { root.reminder-kind-changed(value); }

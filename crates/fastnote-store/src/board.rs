@@ -82,6 +82,8 @@ pub struct BoardSnapshot {
     pub targets: Vec<Task>,
     /// 计划列表的轻量聚合，不为列表加载完整任务树。
     pub counts: std::collections::HashMap<PlanId, BoardCounts>,
+    /// 本次归档在同一事务内暂停的提醒数量。
+    pub reminders_paused: usize,
 }
 
 /// 计划的轻量统计。
@@ -171,6 +173,7 @@ impl SqliteSettings {
         let changed = !matches!(&command, BoardCommand::Load | BoardCommand::Targets(_));
         let mut targets = Vec::new();
         let mut auto_changed = 0;
+        let mut reminders_paused = 0;
         match command {
             BoardCommand::Targets(plan) => {
                 targets = tree(self, plan)?;
@@ -202,7 +205,7 @@ impl SqliteSettings {
                 }
             }
             BoardCommand::Archive(id, value) => {
-                self.set_plan_archived(id, value, now)?;
+                reminders_paused = self.set_plan_archived(id, value, now)?;
                 selected = None;
             }
             BoardCommand::DeletePlan(id) => {
@@ -254,6 +257,7 @@ impl SqliteSettings {
                 active_plans: self.list_plans(false)?,
                 targets,
                 counts,
+                reminders_paused,
             })
         })();
         if changed {

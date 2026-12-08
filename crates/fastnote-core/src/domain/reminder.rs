@@ -208,6 +208,8 @@ pub struct Reminder {
     pub last_handled_at: Option<DateTime<Utc>>,
     /// 当前状态。
     pub state: ReminderState,
+    /// 最近一次投递结果；仅作为读模型派生，不写回规则表。
+    pub latest_delivery: Option<DeliveryOutcome>,
     /// 规则修订号；规则/暂停/资格失效时递增。
     pub revision: i64,
     /// 创建时间。
@@ -232,6 +234,7 @@ impl Reminder {
             next_fire_at: Some(next_fire_at),
             last_handled_at: None,
             state: ReminderState::Active,
+            latest_delivery: None,
             revision: 1,
             created_at: now,
             updated_at: now,

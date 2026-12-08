@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 use fastnote_core::{
-    Command, NotificationPort, NotificationState, Query, QueryResult, Reminder, ReminderId,
+    Command, DeliveryOutcome, NotificationPort, Query, QueryResult, Reminder, ReminderId,
     ReminderOwner, ReminderSchedule, ReminderState, TaskClock, UpsertReminder,
 };
 use fastnote_store::TaskStoreError;
@@ -221,6 +221,23 @@ impl Runtime {
         if !self.task_kernel_available() {
             return;
         }
+        if let Some(task_id) = owner.task_id() {
+            let tasks = self.tasks.borrow();
+            if let Some(editor) = tasks
+                .editor
+                .as_ref()
+                .filter(|editor| editor.detail.task.id == task_id)
+            {
+                if !crate::desktop::tasks::view::reminder_editable(&editor.detail) {
+                    drop(tasks);
+                    self.notice(
+                        ToastKind::Info,
+                        "阶段、已完成任务或归档计划中的提醒为只读。",
+                    );
+                    return;
+                }
+            }
+        }
         let now = SystemClock.now();
         let local = SystemClock.local_datetime(now);
         let seed = (local + chrono::Duration::minutes(1))
@@ -240,12 +257,7 @@ impl Runtime {
             "小记"
         };
         let status = self.notification_status();
-        let status_label = match status.state {
-            NotificationState::Denied | NotificationState::Unavailable => {
-                status.reason.clone().unwrap_or_default()
-            }
-            _ => String::new(),
-        };
+        let notification_hint = super::reminders::notification_hint(&status);
         let (date, time, weekday) = (
             seed.date().format("%Y-%m-%d").to_string(),
             seed.time().format("%H:%M").to_string(),
@@ -267,7 +279,8 @@ impl Runtime {
             window.set_reminder_has_rule(false);
             window.set_reminder_rule_state(0);
             window.set_reminder_next("".into());
-            window.set_reminder_status(status_label.into());
+            window.set_reminder_status("".into());
+            window.set_reminder_notification_hint(notification_hint.into());
             window.set_reminder_error("".into());
             window.set_reminder_busy(true);
         });
@@ -383,27 +396,13 @@ impl Runtime {
             w.set_reminder_has_rule(true);
             w.set_reminder_rule_state(rule_state);
             w.set_reminder_next(next.unwrap_or_default().into());
-            w.set_reminder_status(
-                match rule.state {
-                    ReminderState::Paused => "已暂停",
-                    ReminderState::Finished => "已结束",
-                    ReminderState::Active => "",
-                }
-                .into(),
-            );
+            w.set_reminder_status(reminder_status_label(rule).into());
         });
     }
 
     fn apply_reminder_label(&self, owner: ReminderOwner, rule: Option<&Reminder>) {
         let (label, status) = match rule {
-            Some(rule) => (
-                schedule_label(rule.schedule),
-                match rule.state {
-                    ReminderState::Active => "",
-                    ReminderState::Paused => "已暂停",
-                    ReminderState::Finished => "已结束",
-                },
-            ),
+            Some(rule) => (reminder_display_label(rule), reminder_status_label(rule)),
             None => ("未设置".to_owned(), ""),
         };
         let _ = self.with_ui(|ui| {
@@ -539,15 +538,27 @@ impl Runtime {
                     self.notice(ToastKind::Info, "已删除提醒");
                     self.close_reminder();
                 } else {
+                    let mut notification_allowed = true;
                     if operation == ReminderOperation::Upsert {
-                        self.reminder_notifier.borrow_mut().request_permission();
+                        notification_allowed = self
+                            .reminder_notifier
+                            .borrow_mut()
+                            .request_permission()
+                            .authorized();
                         self.sync_notification_status();
                     }
                     if owner.note_id().is_some() {
                         // 提醒标记来自目录投影；保存后重读目录，避免旧树缓存。
                         self.load_notes();
                     }
-                    self.notice(ToastKind::Info, "提醒已保存");
+                    if notification_allowed {
+                        self.notice(ToastKind::Info, "提醒已保存");
+                    } else {
+                        self.notice(
+                            ToastKind::Warning,
+                            "提醒已保存，但系统通知未获允许；可在设置中打开系统通知。",
+                        );
+                    }
                     self.request_reminder_label(owner);
                     self.close_reminder();
                 }
@@ -758,6 +769,33 @@ fn repeat_label(schedule: ReminderSchedule) -> &'static str {
         ReminderSchedule::Once { .. } => "单次",
         ReminderSchedule::Daily { .. } => "每天",
         ReminderSchedule::Weekly { .. } => "每周",
+    }
+}
+
+fn reminder_display_label(rule: &Reminder) -> String {
+    if let Some(at) = rule.next_fire_at {
+        let local = SystemClock.local_datetime(at);
+        format!(
+            "{} {}（{}）",
+            local.date(),
+            local.time().format("%H:%M"),
+            repeat_label(rule.schedule)
+        )
+    } else {
+        schedule_label(rule.schedule)
+    }
+}
+
+fn reminder_status_label(rule: &Reminder) -> &'static str {
+    match rule.state {
+        ReminderState::Paused => "已暂停",
+        ReminderState::Finished => "已结束",
+        ReminderState::Active => match rule.latest_delivery {
+            Some(DeliveryOutcome::Failed) => "投递失败",
+            Some(DeliveryOutcome::Missed) => "已错过",
+            Some(DeliveryOutcome::Suppressed) => "目标失效",
+            _ => "",
+        },
     }
 }
 

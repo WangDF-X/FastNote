@@ -4,6 +4,7 @@
 //! [`NotificationPort`](crate::NotificationPort)。
 
 use crate::ReminderOwner;
+use thiserror::Error;
 
 /// 系统通知授权/能力状态。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -83,9 +84,67 @@ pub enum NotificationOutcome {
     Failed,
 }
 
+/// 稳定的通知错误码；UI 按码映射中文，不依赖平台原始错误。
+#[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
+pub enum NotificationErrorCode {
+    /// 授权拒绝。
+    #[error("E_NOTIFICATION_DENIED")]
+    Denied,
+    /// 系统服务缺失。
+    #[error("E_NOTIFICATION_UNAVAILABLE")]
+    Unavailable,
+    /// 即时提交失败或遗留 claimed 不确定。
+    #[error("E_NOTIFICATION_FAILED")]
+    Failed,
+}
+
 impl NotificationOutcome {
     /// 是否视为系统已送达。
     pub fn submitted(self) -> bool {
         self == Self::Submitted
+    }
+
+    /// 失败时返回稳定错误码；`Submitted` 返回 None。
+    pub fn error_code(self) -> Option<NotificationErrorCode> {
+        match self {
+            Self::Submitted => None,
+            Self::Denied => Some(NotificationErrorCode::Denied),
+            Self::Unavailable => Some(NotificationErrorCode::Unavailable),
+            Self::Failed => Some(NotificationErrorCode::Failed),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_notification_outcome_exposes_stable_error_codes() {
+        assert_eq!(NotificationOutcome::Submitted.error_code(), None);
+        assert_eq!(
+            NotificationOutcome::Denied.error_code(),
+            Some(NotificationErrorCode::Denied)
+        );
+        assert_eq!(
+            NotificationOutcome::Unavailable.error_code(),
+            Some(NotificationErrorCode::Unavailable)
+        );
+        assert_eq!(
+            NotificationOutcome::Failed.error_code(),
+            Some(NotificationErrorCode::Failed)
+        );
+        assert_eq!(
+            NotificationErrorCode::Denied.to_string(),
+            "E_NOTIFICATION_DENIED"
+        );
+        assert_eq!(
+            NotificationErrorCode::Unavailable.to_string(),
+            "E_NOTIFICATION_UNAVAILABLE"
+        );
+        assert_eq!(
+            NotificationErrorCode::Failed.to_string(),
+            "E_NOTIFICATION_FAILED"
+        );
     }
 }

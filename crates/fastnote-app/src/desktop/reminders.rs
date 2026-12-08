@@ -6,8 +6,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use fastnote_core::{
-    DeliveryOutcome, DispatchResult, NotificationKind, NotificationOutcome, NotificationPort,
-    NotificationRequest, Query, QueryResult, ReminderFeedEntry, ReminderOwner, TaskClock,
+    DeliveryOutcome, DispatchResult, NotificationErrorCode, NotificationKind, NotificationOutcome,
+    NotificationPort, NotificationRequest, NotificationState, NotificationStatus, Query,
+    QueryResult, ReminderFeedEntry, ReminderOwner, TaskClock,
 };
 use fastnote_store::TaskStoreError;
 use fastnote_ui::{ReminderFeedRow, ToastAction, ToastKind, ToastRequest};
@@ -243,10 +244,20 @@ impl Runtime {
         };
         let now = SystemClock.now();
         if !status.authorized() {
+            let code = if status.state == NotificationState::Denied {
+                NotificationErrorCode::Denied
+            } else {
+                NotificationErrorCode::Unavailable
+            };
+            tracing::warn!(
+                error_code = %code,
+                reminder_count = dispatch.intents.len(),
+                "reminder notification unavailable"
+            );
             for intent in dispatch.intents {
                 self.settle(intent.delivery_id, DeliveryOutcome::Failed, now);
             }
-            self.reminder_fallback_toast("系统通知不可用；提醒已记录，可查看。");
+            self.reminder_fallback_toast(notification_error_message(code));
             self.sync_notification_status();
             return;
         }
@@ -255,7 +266,7 @@ impl Runtime {
             .intents
             .iter()
             .any(|intent| intent.scheduled_for < now - chrono::Duration::minutes(1));
-        let mut failed = false;
+        let mut failure: Option<NotificationErrorCode> = None;
         if startup || late || dispatch.intents.len() > 3 {
             let count = distinct_owners(&dispatch.intents) as u32;
             let request = NotificationRequest {
@@ -264,7 +275,7 @@ impl Runtime {
                 target: None,
             };
             let outcome = self.reminder_notifier.borrow_mut().submit(&request);
-            failed |= !outcome.submitted();
+            failure = failure.or(outcome.error_code());
             let settled = outcome_outcome(outcome);
             for intent in dispatch.intents {
                 self.settle(intent.delivery_id, settled, now);
@@ -290,12 +301,13 @@ impl Runtime {
                     target: Some(intent.owner),
                 };
                 let outcome = self.reminder_notifier.borrow_mut().submit(&request);
-                failed |= !outcome.submitted();
+                failure = failure.or(outcome.error_code());
                 self.settle(intent.delivery_id, outcome_outcome(outcome), now);
             }
         }
-        if failed {
-            self.reminder_fallback_toast("系统通知提交失败；提醒已记录，可查看。");
+        if let Some(code) = failure {
+            tracing::warn!(error_code = %code, "reminder notification submit failed");
+            self.reminder_fallback_toast(notification_error_message(code));
         }
         if !dispatch.changed.is_empty() {
             self.invalidate_reminders(&dispatch.changed);
@@ -450,6 +462,7 @@ impl Runtime {
     /// 设置「系统通知」卡片只展示系统事实，不持久化授权布尔。
     pub(super) fn sync_notification_status(&self) {
         let status = self.notification_status();
+        let hint = notification_hint(&status);
         let (label, tone, help) = match status.state {
             fastnote_core::NotificationState::Authorized => (
                 "已允许",
@@ -489,6 +502,10 @@ impl Runtime {
             w.set_notification_status(label.into());
             w.set_notification_tone(tone);
             w.set_notification_help(help.into());
+            // 对应 NotificationStateChanged：权限/能力变化后同步设置与已打开的编辑器。
+            if w.get_reminder_open() {
+                w.set_reminder_notification_hint(hint.clone().into());
+            }
         });
     }
 
@@ -515,11 +532,14 @@ impl Runtime {
             notifier.request_permission()
         };
         if !status.authorized() {
+            let code = if status.state == NotificationState::Denied {
+                NotificationErrorCode::Denied
+            } else {
+                NotificationErrorCode::Unavailable
+            };
             self.notice(
                 fastnote_ui::ToastKind::Error,
-                status
-                    .reason
-                    .unwrap_or_else(|| "系统通知不可用。".to_owned()),
+                notification_error_message(code),
             );
             return;
         }
@@ -532,10 +552,15 @@ impl Runtime {
             NotificationOutcome::Submitted => {
                 self.notice(fastnote_ui::ToastKind::Info, "测试通知已提交");
             }
-            _ => self.notice(
-                fastnote_ui::ToastKind::Error,
-                "系统通知提交失败，请检查系统通知设置。",
-            ),
+            outcome => {
+                let code = outcome
+                    .error_code()
+                    .unwrap_or(NotificationErrorCode::Failed);
+                self.notice(
+                    fastnote_ui::ToastKind::Error,
+                    notification_error_message(code),
+                );
+            }
         }
         self.sync_notification_status();
     }
@@ -586,5 +611,31 @@ fn outcome_outcome(outcome: NotificationOutcome) -> DeliveryOutcome {
         NotificationOutcome::Denied
         | NotificationOutcome::Unavailable
         | NotificationOutcome::Failed => DeliveryOutcome::Failed,
+    }
+}
+
+/// 稳定通知错误码到用户文案；错误码本身进入日志，正文不进入。
+fn notification_error_message(code: NotificationErrorCode) -> &'static str {
+    match code {
+        NotificationErrorCode::Denied => "系统通知未获允许；提醒已记录，可在“查看提醒记录”中查看。",
+        NotificationErrorCode::Unavailable => "系统通知服务不可用；提醒已记录，可在应用内查看。",
+        NotificationErrorCode::Failed => "系统通知提交失败；提醒已记录，可在“查看提醒记录”中查看。",
+    }
+}
+
+/// 编辑器常驻提示；与设置卡片共享同一系统事实，不持久化。
+pub(super) fn notification_hint(status: &NotificationStatus) -> String {
+    match status.state {
+        NotificationState::Denied => status
+            .reason
+            .clone()
+            .map(|reason| format!("{reason} 提醒仍会保存，但系统通知未获允许。"))
+            .unwrap_or_else(|| "系统通知未获允许；提醒仍会保存。".to_owned()),
+        NotificationState::Unavailable => status
+            .reason
+            .clone()
+            .map(|reason| format!("{reason} 提醒仍会保存，但系统通知不可用。"))
+            .unwrap_or_else(|| "系统通知服务不可用；提醒仍会保存。".to_owned()),
+        _ => String::new(),
     }
 }

@@ -34,6 +34,8 @@ pub enum AppEvent {
     },
     /// 完成/删除同步改变提醒资格。
     RemindersChanged { owners: Vec<ReminderOwner> },
+    /// 系统通知权限/能力变化。
+    NotificationStateChanged,
     /// 删除可能解除小记与任务的外键关联。
     NotesChanged,
 }

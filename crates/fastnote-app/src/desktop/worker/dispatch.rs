@@ -224,6 +224,7 @@ pub(super) fn work(
                     Query::TaskDetail(_) => "task_detail",
                     Query::ReminderFor { .. } => "reminder_for",
                     Query::ReminderFeed => "reminder_feed",
+                    Query::NotificationStatus => "notification_status",
                 };
                 let started = Instant::now();
                 let result = crate::tasks::query(store.as_mut(), path.as_deref(), query);

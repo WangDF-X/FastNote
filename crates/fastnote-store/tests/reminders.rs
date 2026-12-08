@@ -1,8 +1,9 @@
 use fastnote_core::{
-    ClaimOutcome, DeliveryOutcome, Note, NoteRepository, Reminder, ReminderError, ReminderId,
-    ReminderOwner, ReminderRepository, ReminderSchedule, ReminderState, Task, TaskRepository,
-    TaskStatus, UpsertReminder,
+    ClaimOutcome, DeliveryOutcome, Note, NoteRepository, PlanId, Reminder, ReminderError,
+    ReminderId, ReminderOwner, ReminderRepository, ReminderSchedule, ReminderState, Task, TaskId,
+    TaskRepository, TaskStatus, UpsertReminder,
 };
+use fastnote_store::board::BoardCommand;
 use fastnote_store::{ReminderStoreError, SqliteSettings};
 
 fn now() -> fastnote_core::DateTime<fastnote_core::Utc> {
@@ -85,6 +86,46 @@ impl Fixture {
         connection.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
         connection
     }
+
+    fn plan(&mut self) -> PlanId {
+        let id: PlanId = "019a0fff-dddd-7000-8000-000000000001".parse().unwrap();
+        self.store
+            .create_plan(id, "假计划", "", None, None, now())
+            .unwrap();
+        id
+    }
+
+    fn board_task(
+        &mut self,
+        plan: PlanId,
+        parent: Option<TaskId>,
+        title: &str,
+        stage: bool,
+    ) -> TaskId {
+        let snapshot = self
+            .store
+            .board_execute(
+                BoardCommand::Add {
+                    plan,
+                    parent,
+                    title: title.to_owned(),
+                    description: String::new(),
+                    start: String::new(),
+                    end: String::new(),
+                    stage,
+                },
+                false,
+                Some(plan),
+                now(),
+            )
+            .unwrap();
+        snapshot
+            .tasks
+            .iter()
+            .find(|task| task.title == title)
+            .unwrap()
+            .id
+    }
 }
 
 #[test]
@@ -150,6 +191,68 @@ fn test_owner_eligibility_rejects_stage_done_archived_and_missing_note() {
 }
 
 #[test]
+fn test_archive_plan_pauses_active_reminders_and_reports_count() {
+    let mut fixture = Fixture::new();
+    let plan = fixture.plan();
+    let first = fixture.board_task(plan, None, "任务一", false);
+    let second = fixture.board_task(plan, None, "任务二", false);
+    fixture.daily(1, ReminderOwner::Task(first));
+    fixture.daily(2, ReminderOwner::Task(second));
+    let snapshot = fixture
+        .store
+        .board_execute(BoardCommand::Archive(plan, true), false, Some(plan), now())
+        .unwrap();
+    assert_eq!(snapshot.reminders_paused, 2);
+    for owner in [ReminderOwner::Task(first), ReminderOwner::Task(second)] {
+        let rule = fixture.store.reminder_for(owner).unwrap().unwrap();
+        assert_eq!(rule.state, ReminderState::Paused);
+        assert_eq!(rule.next_fire_at, None);
+    }
+    // 取消归档不自动恢复提醒。
+    let snapshot = fixture
+        .store
+        .board_execute(BoardCommand::Archive(plan, false), false, Some(plan), now())
+        .unwrap();
+    assert_eq!(snapshot.reminders_paused, 0);
+    let rule = fixture
+        .store
+        .reminder_for(ReminderOwner::Task(first))
+        .unwrap()
+        .unwrap();
+    assert_eq!(rule.state, ReminderState::Paused);
+}
+
+#[test]
+fn test_stage_delete_moves_children_to_root_and_keeps_their_reminders() {
+    let mut fixture = Fixture::new();
+    let plan = fixture.plan();
+    let stage = fixture.board_task(plan, None, "阶段", true);
+    let child = fixture.board_task(plan, Some(stage), "子任务", false);
+    fixture.daily(1, ReminderOwner::Task(child));
+    let snapshot = fixture
+        .store
+        .board_execute(BoardCommand::Delete(stage, false), false, Some(plan), now())
+        .unwrap();
+    let moved = snapshot
+        .tasks
+        .iter()
+        .find(|task| task.id == child)
+        .expect("child task remains");
+    assert_eq!(moved.parent_id, None);
+    assert!(fixture
+        .store
+        .owner_eligible(ReminderOwner::Task(child))
+        .unwrap());
+    let rule = fixture
+        .store
+        .reminder_for(ReminderOwner::Task(child))
+        .unwrap()
+        .expect("reminder survives stage deletion");
+    assert_eq!(rule.state, ReminderState::Active);
+    assert!(rule.next_fire_at.is_some());
+}
+
+#[test]
 fn test_pause_and_resume_persist_across_reopen() {
     let mut fixture = Fixture::new();
     let task = fixture.task(1);
@@ -198,6 +301,24 @@ fn test_claim_advances_cursor_and_unique_key_blocks_duplicate() {
     assert_eq!(
         updated.last_handled_at,
         Some("2026-11-25T10:00:00Z".parse().unwrap())
+    );
+    assert_eq!(updated.latest_delivery, Some(DeliveryOutcome::Claimed));
+    fixture
+        .store
+        .finish_delivery(
+            &delivery.id,
+            DeliveryOutcome::Submitted,
+            "2026-11-25T10:00:05Z".parse().unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        fixture
+            .store
+            .reminder_by_id(id)
+            .unwrap()
+            .unwrap()
+            .latest_delivery,
+        Some(DeliveryOutcome::Submitted)
     );
 
     let stale = fixture

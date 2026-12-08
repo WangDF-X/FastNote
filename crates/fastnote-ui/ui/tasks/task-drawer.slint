@@ -23,6 +23,7 @@ export component TaskDrawer inherits Rectangle {
     in property <int> description-count;
     in property <string> reminder-label: "未设置";
     in property <string> reminder-status;
+    in property <bool> reminder-editable: true;
     callback reminder-open();
     in-out property <string> title;
     in-out property <string> description;
@@ -194,7 +195,7 @@ export component TaskDrawer inherits Rectangle {
                         ActionButton {
                             label: root.reminder-label == "未设置" ? "设置提醒" : "编辑提醒";
                             text-size: TaskStyle.caption; text-family: TaskStyle.font-family;
-                            enabled: root.enabled;
+                            enabled: root.enabled && root.reminder-editable;
                             activated => { root.reminder-open(); }
                         }
                     }

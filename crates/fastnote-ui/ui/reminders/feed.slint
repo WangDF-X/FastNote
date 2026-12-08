@@ -17,13 +17,12 @@ export component ReminderFeedDialog inherits Rectangle {
     callback close();
     callback open(string);
 
-    background: #00000055;
-    TouchArea { clicked => { root.close(); } }
+    // 非模态：不铺遮罩、不拦截背景点击，仅显示可关闭的浮动会话列表。
     panel := Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: clamp((parent.height - self.height) / 2, 24px, parent.height - self.height - 24px);
+        x: max(16px, parent.width - self.width - 24px);
+        y: 56px;
         width: min(460px, parent.width - 32px);
-        height: min(520px, parent.height - 48px);
+        height: min(520px, parent.height - 80px);
         background: ShellPalette.surface;
         border-width: 1px; border-color: ShellPalette.border;
         border-radius: 12px;

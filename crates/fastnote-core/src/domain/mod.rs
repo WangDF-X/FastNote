@@ -25,8 +25,8 @@ pub use note::{note_excerpt, validate_note_content, Note, NoteError, MAX_NOTE_LE
 pub use note_name::{validate_note_name, NoteNameError};
 pub use note_tree::{validate_note_move, NoteTreeError, NoteTreeNode, MAX_NOTE_TREE_DEPTH};
 pub use notification::{
-    NotificationKind, NotificationOutcome, NotificationRequest, NotificationState,
-    NotificationStatus,
+    NotificationErrorCode, NotificationKind, NotificationOutcome, NotificationRequest,
+    NotificationState, NotificationStatus,
 };
 pub use reminder::{
     DeliveryOutcome, Reminder, ReminderDelivery, ReminderError, ReminderFeedEntry,

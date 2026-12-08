@@ -129,12 +129,14 @@ impl SqliteSettings {
     }
 
     /// 将计划归档或恢复；归档不会更改任务内容。
+    ///
+    /// 归档时返回同一事务内被暂停的 active 提醒数量，供 UI 提示影响范围。
     pub fn set_plan_archived(
         &mut self,
         id: PlanId,
         archived: bool,
         now: DateTime<Utc>,
-    ) -> Result<(), PlanStoreError> {
+    ) -> Result<usize, PlanStoreError> {
         let stamp = now.to_rfc3339();
         let tx = self
             .connection
@@ -153,11 +155,14 @@ impl SqliteSettings {
             return Err(PlanStoreError::NotFound);
         }
         if archived {
-            tx.execute("UPDATE reminders SET state='paused',next_fire_at=NULL,revision=revision+1,updated_at=?2 WHERE state='active' AND task_id IN (SELECT id FROM tasks WHERE plan_id=?1)", params![id.to_string(), stamp])?;
+            let paused = tx.execute("UPDATE reminders SET state='paused',next_fire_at=NULL,revision=revision+1,updated_at=?2 WHERE state='active' AND task_id IN (SELECT id FROM tasks WHERE plan_id=?1)", params![id.to_string(), stamp])?;
+            crate::revision::bump(&tx)?;
+            tx.commit()?;
+            return Ok(paused);
         }
         crate::revision::bump(&tx)?;
         tx.commit()?;
-        Ok(())
+        Ok(0)
     }
 
     /// 永久删除已归档计划及其任务；调用者必须先取得用户确认。

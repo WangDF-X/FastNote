@@ -8,16 +8,18 @@ export component ReminderStatusPill inherits Rectangle {
     height: 20px;
     width: label.preferred-width + 14px;
     border-radius: 6px;
-    background: root.status == "已暂停"
+    background: root.status == "已暂停" || root.status == "已错过"
         ? ShellPalette.warning-subtle
-        : root.status == "已结束" ? ShellPalette.danger-subtle : ShellPalette.success-subtle;
+        : root.status == "已结束" || root.status == "投递失败" || root.status == "目标失效"
+            ? ShellPalette.danger-subtle : ShellPalette.success-subtle;
     label := Text {
         x: 7px;
         text: root.status;
         font-size: ShellDensity.caption;
-        color: root.status == "已暂停"
+        color: root.status == "已暂停" || root.status == "已错过"
             ? ShellPalette.warning
-            : root.status == "已结束" ? ShellPalette.danger : ShellPalette.success;
+            : root.status == "已结束" || root.status == "投递失败" || root.status == "目标失效"
+                ? ShellPalette.danger : ShellPalette.success;
         vertical-alignment: center;
     }
 }
