@@ -180,6 +180,8 @@ impl Runtime {
         } else {
             self.start_hot_lease();
         }
+        // 关闭期间收到的第二实例唤醒在主窗收起后补显示。
+        self.flush_pending_wake();
     }
 
     fn close_changes(&self) -> Vec<DesktopSetting> {
@@ -199,6 +201,7 @@ impl Runtime {
     pub(super) fn close_failed(self: &Rc<Self>, exit: bool, message: &str, log_id: &str) {
         restore_if_present(self.with_ui(|_| ()).is_some(), || self.show_main());
         self.notice(ToastKind::Error, message);
+        self.flush_pending_wake();
         if exit && (!self.force_allowed.get() || !self.dialog_blocked()) {
             let request = DialogRequest::new("退出准备未完成，仍要退出？",
                 "窗口配置保存或数据库收尾未能完成。仍然退出可能无法恢复本次位置或入口配置变化；不会重建或覆盖数据文件。",

@@ -193,6 +193,8 @@ impl Runtime {
 
     pub(super) fn cleanup(&self) {
         super::wakeup::unregister(self);
+        // 先释放单实例守卫：停止唤醒监听并删除本进程写入的锁文件。
+        self.instance.borrow_mut().take();
         self.pending_effects.borrow_mut().clear();
         self.theme_monitor.borrow_mut().take();
         self.geometry_timer.stop();

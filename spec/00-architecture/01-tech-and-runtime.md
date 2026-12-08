@@ -23,7 +23,7 @@
 | 语言 | Rust stable，Edition 2021，MSRV 1.92 | 日常开发使用现有 stable（已验证 1.99.1）；Slint 1.18.1 要求 Rust ≥1.92，不要求额外安装或降级到 1.92。 |
 | UI | Slint 1.x 最新稳定版 | 声明式 UI、编译期检查、原生渲染、内存占用低。 |
 | 存储 | SQLite 3（`rusqlite`，`bundled` + `backup`） | 本地单文件、WAL、事务、在线备份。 |
-| 平台集成 | `winit` 原生窗口 + `tray-icon` / `muda` / `global-hotkey` / `auto-launch` / `single-instance` | 与 Slint 的 winit 后端同源，避免引入第二套窗口系统。 |
+| 平台集成 | `winit` 原生窗口 + `tray-icon` / `muda` / `global-hotkey` / `auto-launch` + 自研单实例（命名互斥量 + 本地回环 socket） | 与 Slint 的 winit 后端同源，避免引入第二套窗口系统。 |
 | 并发 | `std::thread` + `crossbeam-channel` | 不引入 async runtime（Tokio 等），降低常驻内存与复杂度。 |
 
 **Rust 版本含义与验证分工（2026-11-24 澄清）：**
@@ -52,7 +52,7 @@
 | `tray-icon` / `muda` | 托盘图标与原生菜单 | Linux 需要 AppIndicator 运行时支持，见 ARCH-06。 |
 | `global-hotkey` | 全局快捷键 | X11 可用；Wayland 走 Portal 或降级。 |
 | 平台自启 API | 开机启动 | Windows v1 使用注册表；未来平台分别评估 LaunchAgent / autostart。 |
-| `single-instance` | 单实例 | 第二次启动唤醒已运行实例。 |
+| 单实例 | 命名互斥量 + 本地回环 socket + 锁文件（自研，`fastnote-platform`） | 进程退出时内核释放互斥量；锁文件只记录 PID/启动时间/端口，陈旧残留不阻塞启动。见 ARCH-06 §8；不引入 `single-instance` crate。 |
 | `directories` | 标准数据目录 | 按 OS 约定定位数据/日志/备份目录。 |
 | `windows`（v1 Windows） / Slint/winit | 跟随系统主题 | 复用已有依赖读取注册表、监听 `WM_SETTINGCHANGE`；不新增 `dark-light`，检测失败回退浅色，并允许手动指定。 |
 | `windows` 原生 `IFileDialog` | Windows v1 文件选择/保存对话框 | 备份、恢复、导入、导出复用既有 COM API，不另加 `rfd`。 |
@@ -111,7 +111,7 @@
 ### 3.3 启动流程
 
 1. 解析启动参数与环境（`--hidden` 表示开机自启，仅显示常驻入口；`--restored` 表示数据替换后重启，完整导入另带 `--imported`，主窗首帧后展示对应一次性提示）。
-2. 单实例检查；已有实例则发送「唤醒」消息并退出本进程。
+2. 单实例检查；已有实例则发送「唤醒」消息并退出本进程（退出码 0），唤醒失败且原实例不响应时记录错误并退出码 1。
 3. 初始化日志、加载配置（设置表）。
 4. 打开数据库（`PRAGMA` 配置）→ 执行迁移 → 完整性快检；失败进入「数据恢复」流程（见 09）。
 5. 按配置建立常驻入口与轻量应用状态；不预建隐藏主窗口、业务页面模型或业务列表。必要数据库/日志/快捷键/提醒服务不属于页面缓存。

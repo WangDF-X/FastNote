@@ -4,7 +4,9 @@ mod error;
 mod parse;
 mod route;
 mod session;
+mod wake;
 
 pub(crate) use parse::{parse_action, NavigationAction};
 pub(crate) use route::{Page, PlanTab, Route, SettingsSection};
 pub(crate) use session::RouteSessions;
+pub(crate) use wake::wake_action;

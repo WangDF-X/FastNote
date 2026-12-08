@@ -1,5 +1,12 @@
 //! 恢复重启参数；不信任未解析的父进程编号，不把参数值写入日志。
 
+/// ARCH-06 §8：单实例锁与数据库共用同一个本机数据目录。
+pub(crate) fn data_directory() -> Option<std::path::PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .filter(|value| !value.is_empty())
+        .map(|base| std::path::PathBuf::from(base).join("FastNote"))
+}
+
 #[derive(Default, Debug, Eq, PartialEq)]
 pub(crate) struct Startup {
     pub hidden: bool,
@@ -8,6 +15,8 @@ pub(crate) struct Startup {
     pub parent: Option<u32>,
     pub residuals: Vec<std::path::PathBuf>,
     pub readiness: Option<String>,
+    /// 第二实例唤醒原实例时携带的路由令牌；具体目标由应用层映射。
+    pub route: Option<String>,
 }
 
 impl Startup {
@@ -21,6 +30,14 @@ impl Startup {
                 "--restored" => result.restored = true,
                 "--imported" => result.imported = true,
                 _ => {
+                    if let Some(route) = argument.strip_prefix("--route=") {
+                        if result.route.is_some() || !fastnote_platform::is_valid_route_token(route)
+                        {
+                            return Err(std::io::Error::other("invalid wake route"));
+                        }
+                        result.route = Some(route.to_owned());
+                        continue;
+                    }
                     if let Some(readiness) = argument.strip_prefix("--restart-ready=") {
                         if result.readiness.is_some()
                             || !readiness.starts_with("Local\\FastNote-Restart-")
@@ -86,6 +103,7 @@ mod tests {
                 parent: Some(42),
                 residuals: Vec::new(),
                 readiness: None,
+                route: None,
             }
         );
         for values in [
@@ -117,5 +135,30 @@ mod tests {
         assert!(startup.restored && startup.imported);
         assert!(!startup.hidden);
         assert_eq!(startup.parent, Some(42));
+    }
+
+    #[test]
+    fn test_wake_route_is_optional_and_must_be_a_single_valid_token() {
+        let parse = |values: &[&str]| Startup::parse(values.iter().map(|value| value.to_string()));
+        assert_eq!(parse(&[]).unwrap().route, None);
+        assert_eq!(
+            parse(&["--route=today"]).unwrap().route.as_deref(),
+            Some("today")
+        );
+        assert_eq!(
+            parse(&["--hidden", "--route=plan-list_2"])
+                .unwrap()
+                .route
+                .as_deref(),
+            Some("plan-list_2")
+        );
+        for values in [
+            vec!["--route="],
+            vec!["--route=今日任务"],
+            vec!["--route=today now"],
+            vec!["--route=today", "--route=notes"],
+        ] {
+            assert!(parse(&values).is_err(), "{values:?}");
+        }
     }
 }

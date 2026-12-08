@@ -1,6 +1,6 @@
 ﻿# ENTRY-02 系统托盘与生命周期
 
-> 文档编号：ENTRY-02 ｜ 模块：02 桌面常驻入口 ｜ 状态：In Progress ｜ 更新日期：2026-11-21
+> 文档编号：ENTRY-02 ｜ 模块：02 桌面常驻入口 ｜ 状态：In Progress ｜ 更新日期：2026-12-09
 > 上游：[ARCH-06](../00-architecture/06-platform-integration.md)、[product §1.4](../../product.md) ｜ 下游：[SHELL-01](../01-app-shell/01-overview.md)、[SET-02](../08-settings/02-general-and-appearance.md)
 
 ---
@@ -12,7 +12,7 @@
 **范围内**: 托盘创建、菜单项与交互、关闭按钮映射、启动参数 `--hidden` 处理、退出冲刷流程。
 **范围外**: 悬浮球实现细节（ENTRY-01）、全局快捷键（ENTRY-03）。
 
-> **本轮 Windows 范围（2026-11-02 已确认）：** 以 SHELL-01 §5.4 为准。入口菜单复用已提交品牌图标，增加「打开主界面」与互斥切换；保留当前路由恢复。自启、单实例和正文冲刷未接入，本轮不宣称对应 AC 完成。
+> **本轮 Windows 范围（2026-12-09 更新）：** 以 SHELL-01 §5.4 为准。入口菜单复用已提交品牌图标，增加「打开主界面」与互斥切换；保留当前路由恢复。自启和正文冲刷尚未接入；单实例已于 2026-12-09 接入并通过 AC-PLAT-06 手工验证，机制见 [ARCH-06 §8](../00-architecture/06-platform-integration.md)。
 
 ---
 
@@ -95,7 +95,7 @@
 
 - `--hidden` 通常由系统自启触发；用户不应主动传入。
 - 自启注册状态以平台查询为准；`--hidden` 只定义启动呈现，不代表当前已启用系统自启。
-- 单实例机制见 [ARCH-06 §4](../00-architecture/06-platform-integration.md)。
+- 单实例机制见 [ARCH-06 §8](../00-architecture/06-platform-integration.md)。
 
 ---
 

@@ -62,7 +62,10 @@ fn configure_window_attributes(attributes: WindowAttributes) -> WindowAttributes
     }
 }
 
-pub(crate) fn run(options: crate::startup::Startup) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn run(
+    options: crate::startup::Startup,
+    instance: Option<fastnote_platform::InstanceGuard>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let started = std::time::Instant::now();
     // Slint 1.18/winit 在 Windows 默认 hide 只设不可见，仍保留原生与图形上下文。
     // 使用已有后端开关，让所有实际 hide 先 suspend/drop 昂贵图形资源；托盘任务栏
@@ -73,7 +76,7 @@ pub(crate) fn run(options: crate::startup::Startup) -> Result<(), Box<dyn std::e
         .renderer_name("femtovg".to_owned())
         .with_winit_window_attributes_hook(configure_window_attributes)
         .select()?;
-    let runtime = Runtime::new(options, started)?;
+    let runtime = Runtime::new(options, instance, started)?;
     let result = slint::run_event_loop_until_quit();
     // 事件循环异常返回时也要清理入口、注销热键、停止并 join 设置线程。
     runtime.cleanup();

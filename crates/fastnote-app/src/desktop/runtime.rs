@@ -4,13 +4,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crossbeam_channel::{bounded, Receiver};
+use crossbeam_channel::{bounded, Receiver, TrySendError};
 use fastnote_core::{
     BallPosition, DesktopSetting, DesktopSettings, DispatchResult, EntryMode, QueryResult,
     ReminderOwner, ResolvedGeometry, WindowGeometry,
 };
 use fastnote_platform::{
-    install_event_handlers, NativeEvent, NativeWindowHandle, WindowsThemeMonitor, WindowsTray,
+    install_event_handlers, InstanceGuard, InstanceMessage, NativeEvent, NativeWindowHandle,
+    WindowsThemeMonitor, WindowsTray,
 };
 use fastnote_ui::{BallMenuWindow, FloatingBall, RetainedFeedback, ToastKind, ToastRequest};
 use slint::Timer;
@@ -132,11 +133,16 @@ pub(super) struct Runtime {
     pub reminder_feed_request: Cell<u64>,
     pub reminder_targets: RefCell<HashMap<String, ReminderOwner>>,
     pub reminder_ui: RefCell<super::reminder_ui::ReminderUi>,
+    /// ARCH-06 §8：进程存续期间持有单实例守卫；退出时释放锁并删除自己的锁文件。
+    pub instance: RefCell<Option<InstanceGuard>>,
+    /// 主窗正在关闭时收到的唤醒请求；关闭流程结束后再显示主窗口。
+    pub pending_wake: RefCell<Option<Option<String>>>,
 }
 
 impl Runtime {
     pub(super) fn new(
         options: crate::startup::Startup,
+        instance: Option<InstanceGuard>,
         started: std::time::Instant,
     ) -> Result<Rc<Self>, Box<dyn std::error::Error>> {
         let hidden = options.hidden;
@@ -146,6 +152,22 @@ impl Runtime {
         let worker = DbWorker::spawn_desktop(wake.clone(), restored)?;
         let (native_tx, native_rx) = bounded(256);
         install_event_handlers(native_tx.clone(), wake.clone());
+        // 第二实例的唤醒与原生入口事件走同一条有界通道，不新增 UI 线程回调。
+        let instance = instance.map(|mut guard| {
+            let dispatch_tx = native_tx.clone();
+            let dispatch_wake = wake.clone();
+            guard.on_message(move |message| {
+                let InstanceMessage::Show { route } = message;
+                match dispatch_tx.try_send(NativeEvent::InstanceShow { route }) {
+                    Ok(()) => dispatch_wake(),
+                    Err(TrySendError::Full(_)) => {
+                        tracing::warn!("instance wake queue full, newest request dropped")
+                    }
+                    Err(TrySendError::Disconnected(_)) => {}
+                }
+            });
+            guard
+        });
         let theme_monitor = WindowsThemeMonitor::new(native_tx, wake.clone())
             .map_err(|error| {
                 tracing::warn!(
@@ -240,6 +262,8 @@ impl Runtime {
             reminder_feed_request: Cell::new(0),
             reminder_targets: RefCell::new(HashMap::new()),
             reminder_ui: RefCell::new(super::reminder_ui::ReminderUi::default()),
+            instance: RefCell::new(instance),
+            pending_wake: RefCell::new(None),
         });
         register(&runtime);
         runtime.connect_kernel();
