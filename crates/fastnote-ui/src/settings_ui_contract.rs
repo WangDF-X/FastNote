@@ -290,13 +290,13 @@ fn test_statistic_and_backup_panels_keep_real_values_failure_messages_and_theme_
 }
 
 #[test]
-fn test_general_settings_have_three_group_cards_dividers_and_unframed_control_rows() {
+fn test_general_settings_have_four_group_cards_dividers_and_unframed_control_rows() {
     let general = include_str!("../ui/components/general-settings.slint");
     let groups = component_blocks(general, "SettingCard {");
-    assert_eq!(groups.len(), 3);
+    assert_eq!(groups.len(), 4);
     for (group, items) in [
-        ("桌面与窗口", ["常驻入口", "关闭窗口行为", "开机启动"]),
-        ("显示与日期", ["显示密度", "主题风格", "周起始日"]),
+        ("桌面与窗口", &["常驻入口", "关闭窗口行为", "开机启动"][..]),
+        ("显示与日期", &["显示密度", "主题风格", "周起始日"][..]),
     ] {
         let block = groups
             .iter()
@@ -312,6 +312,35 @@ fn test_general_settings_have_three_group_cards_dividers_and_unframed_control_ro
             2
         );
     }
+    let notification = groups
+        .iter()
+        .find(|block| block.contains("title: \"系统通知\";"))
+        .unwrap();
+    assert!(notification.contains("text: \"通知状态\";"));
+    assert!(notification.contains("tone: root.notification-tone;"));
+    assert!(
+        notification.find("text: \"通知状态\";").unwrap()
+            < notification.find("tone: root.notification-tone;").unwrap()
+    );
+    assert!(
+        notification.find("tone: root.notification-tone;").unwrap()
+            < notification.find("root.notification-refresh();").unwrap()
+    );
+    assert!(
+        notification
+            .find("root.notification-open-settings();")
+            .unwrap()
+            < notification.find("root.notification-test();").unwrap()
+    );
+    assert!(notification.contains("root.notification-test();"));
+    assert!(notification.contains("root.notification-open-settings();"));
+    assert!(notification.contains("root.notification-refresh();"));
+    assert_eq!(
+        notification
+            .matches("Rectangle { height: 1px; background: ShellPalette.divider; }")
+            .count(),
+        1
+    );
     let ball = groups
         .iter()
         .find(|block| block.contains("title: \"悬浮球\";"))

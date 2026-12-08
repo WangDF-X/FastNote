@@ -291,7 +291,7 @@ impl Runtime {
         }
     }
 
-    pub(super) fn board_reply(&self, id: u64, result: Result<BoardSnapshot, BoardError>) {
+    pub(super) fn board_reply(self: &Rc<Self>, id: u64, result: Result<BoardSnapshot, BoardError>) {
         if self.today_board_reply_matches(id) {
             self.today_board_reply(result);
             return;
@@ -308,11 +308,17 @@ impl Runtime {
         match result {
             Ok(snapshot) => {
                 let changed = snapshot.auto_changed;
+                let paused = snapshot.reminders_paused;
                 let mut state = self.board.borrow_mut();
                 state.selected = snapshot.selected;
                 state.snapshot = snapshot;
                 state.hovered.clear();
                 drop(state);
+                if paused > 0 {
+                    // 归档在工作线程事务内完成，主线程只重设调度游标并刷新详情。
+                    self.schedule_reminder_wakeup();
+                    self.detail_dirty.set(true);
+                }
                 if !self.board_page_visible() {
                     self.release_board();
                     return;
@@ -327,6 +333,12 @@ impl Runtime {
                     self.notice(
                         ToastKind::Info,
                         format!("已自动更新 {changed} 个上级任务的状态"),
+                    );
+                }
+                if paused > 0 {
+                    self.notice(
+                        ToastKind::Info,
+                        format!("已归档计划，并暂停 {paused} 个提醒"),
                     );
                 }
             }

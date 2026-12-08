@@ -40,7 +40,9 @@ import { CalendarPage } from "calendar/page.slint";
 import { CalendarCreateDialog } from "calendar/create-dialog.slint";
 import { CalendarCellView, CalendarSectionData } from "calendar/types.slint";
 import { NotesPage, NoteRowData, NotePreviewBlock } from "notes/page.slint";
-import { JournalPage, JournalRowData, JournalAttachmentView } from "journal/page.slint";
+import { ReminderDialog } from "reminders/reminder-dialog.slint";
+import { ReminderFeedDialog, ReminderFeedRow } from "reminders/feed.slint";
+export { ReminderFeedRow }import { JournalPage, JournalRowData, JournalAttachmentView } from "journal/page.slint";
 import { BoardPage, BoardRow, BoardChoice } from "board/page.slint";
 export { BoardRow, BoardChoice }
 import { Palette, Date } from "std-widgets.slint";
@@ -178,6 +180,50 @@ export component MainWindow inherits Window {
     callback note-discard();
     callback note-toggle-preview();
     callback note-open-link(string);
+    callback note-reminder-open();
+    in property <string> note-reminder-label: "";
+    in property <string> note-reminder-status: "";
+
+    in-out property <bool> reminder-open;
+    in property <string> reminder-owner-label: "任务";
+    in property <int> reminder-kind: 0;
+    in property <string> reminder-date;
+    in property <string> reminder-time;
+    in property <int> reminder-weekday: 0;
+    in property <Date> reminder-seed-date;
+    in property <int> reminder-seed-hour;
+    in property <int> reminder-seed-minute;
+    in property <Date> reminder-picker-today;
+    in property <bool> reminder-has-rule;
+    in property <int> reminder-rule-state: 0;
+    in property <string> reminder-next;
+    in property <string> reminder-status;
+    in property <string> reminder-notification-hint;
+    in property <string> reminder-error;
+    in property <bool> reminder-busy;
+    callback reminder-kind-changed(int);
+    callback reminder-datetime(Date, int, int);
+    callback reminder-datetime-cleared();
+    callback reminder-picker-changed(bool);
+    callback reminder-weekday-changed(int);
+    callback reminder-confirm();
+    callback reminder-pause();
+    callback reminder-resume();
+    callback reminder-delete();
+    callback reminder-cancel();
+    callback task-reminder-open();
+    in property <string> notification-status: "未请求";
+    in property <int> notification-tone: 0;
+    in property <string> notification-help: "首次设置提醒时按系统能力申请授权。";
+    callback notification-test();
+    callback notification-feed();
+    callback notification-open-settings();
+    callback notification-refresh();
+    in property <bool> reminder-feed-open;
+    in property <[ReminderFeedRow]> reminder-feed-rows;
+    callback reminder-feed-close();
+    callback reminder-feed-open-owner(string);
+
     in property <[JournalRowData]> journal-rows;
     in property <string> journal-period-label;
     in property <bool> journal-week-mode;
@@ -412,6 +458,9 @@ export component MainWindow inherits Window {
     callback task-close();
     callback task-retry();
     callback task-reload();
+    in property <string> task-reminder-label: "未设置";
+    in property <string> task-reminder-status;
+    in property <bool> task-reminder-editable: true;
     callback today-retry();
     callback today-section(int);
     callback today-more(int);
@@ -781,6 +830,14 @@ export component MainWindow inherits Window {
                         retry => { root.route_action("desktop:retry"); }
                         selected(section) => { root.route_action(section == "data" ? "settings:section:data" : "navigate:设置?section=" + section); }
                         if root.general-settings: GeneralSettings {
+                            notification-status: root.notification-status;
+                            notification-tone: root.notification-tone;
+                            notification-help: root.notification-help;
+                            notification-enabled: !root.desktop-busy;
+                            notification-test => { root.notification-test(); }
+                            notification-feed => { root.notification-feed(); }
+                            notification-open-settings => { root.notification-open-settings(); }
+                            notification-refresh => { root.notification-refresh(); }
                             view: root.settings-view;
                             enabled: root.desktop-state == 1 && !root.desktop-busy && !root.dialog-visible && !root.shortcut-dialog-open;
                             entry-available: root.entry-available;
@@ -898,6 +955,8 @@ export component MainWindow inherits Window {
                         create(name) => { root.note-create(name); }
                         create-start(id, folder) => { root.note-create-start(id, folder); }
                         preview-mode: root.note-preview-mode; preview-blocks: root.note-preview-blocks; preview-warning: root.note-preview-warning;
+                        reminder-label: root.note-reminder-label; reminder-status: root.note-reminder-status;
+                        reminder-open => { root.note-reminder-open(); }
                         opened(id) => { root.note-open(id); }
                         selected-entry(id) => { root.note-select-entry(id); }
                         toggle-folder(id) => { root.note-toggle-folder(id); }
@@ -1039,6 +1098,10 @@ export component MainWindow inherits Window {
             save-label: root.task-save-label;
             error-message: root.task-error;
             context-label: root.task-context;
+            reminder-label: root.task-reminder-label;
+            reminder-status: root.task-reminder-status;
+            reminder-editable: root.task-reminder-editable;
+            reminder-open => { root.task-reminder-open(); }
             edited(field, value) => { root.task-edit(field, value); }
             datetime-selected(field, date, hour, minute) => { root.task-datetime(field, date, hour, minute); }
             datetime-cleared(field) => { root.task-clear-datetime(field); }
@@ -1053,6 +1116,53 @@ export component MainWindow inherits Window {
             deleted => { root.task-delete(root.task-selected-id); }
             retry => { root.task-retry(); }
             reload => { root.task-reload(); }
+        }
+
+        // REM-01 §3.1：组合编辑提醒；日期/时分由应用层严格校验。
+        if root.reminder-open: ReminderDialog {
+            x: 0px; y: 0px; width: root.width; height: root.height;
+            enabled: !root.desktop-busy;
+            owner-label: root.reminder-owner-label;
+            schedule-kind: root.reminder-kind;
+            date-text: root.reminder-date;
+            time-text: root.reminder-time;
+            weekday-index: root.reminder-weekday;
+            seed-date: root.reminder-seed-date;
+            seed-hour: root.reminder-seed-hour;
+            seed-minute: root.reminder-seed-minute;
+            picker-today: root.reminder-picker-today;
+            hours: root.task-hours;
+            minutes: root.task-minutes;
+            years: root.task-years;
+            has-rule: root.reminder-has-rule;
+            rule-state: root.reminder-rule-state;
+            next-label: root.reminder-next;
+            status-label: root.reminder-status;
+            notification-hint: root.reminder-notification-hint;
+            error-message: root.reminder-error;
+            busy: root.reminder-busy;
+            kind-changed(value) => { root.reminder-kind-changed(value); }
+            datetime-selected(date, hour, minute) => { root.reminder-datetime(date, hour, minute); }
+            datetime-cleared => { root.reminder-datetime-cleared(); }
+            picker-changed(open) => { root.reminder-picker-changed(open); }
+            weekday-changed(value) => { root.reminder-weekday-changed(value); }
+            calendar-month(year, month, today) => { return root.task-calendar-month(year, month, today); }
+            calendar-day(date, offset) => { return root.task-calendar-day(date, offset); }
+            calendar-month-move(date, offset) => { return root.task-calendar-month-move(date, offset); }
+            calendar-select-month(date, year, month) => { return root.task-calendar-select-month(date, year, month); }
+            date-label(date, year) => { return root.task-date-label(date, year); }
+            confirm => { root.reminder-confirm(); }
+            pause => { root.reminder-pause(); }
+            resume => { root.reminder-resume(); }
+            delete-rule => { root.reminder-delete(); }
+            cancel => { root.reminder-cancel(); }
+        }
+
+        if root.reminder-feed-open: ReminderFeedDialog {
+            x: 0px; y: 0px; width: root.width; height: root.height;
+            rows: root.reminder-feed-rows;
+            close => { root.reminder-feed-close(); }
+            open(owner) => { root.reminder-feed-open-owner(owner); }
         }
 
         // SHELL-02 §3.1：Toast 居中于内容区，距底 24。

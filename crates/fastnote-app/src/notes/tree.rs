@@ -96,6 +96,7 @@ mod tests {
             parent: parent.map(str::to_owned),
             name: id.into(),
             is_folder,
+            has_reminder: false,
         };
         let tree = vec![
             entry("a", None, true),
@@ -120,6 +121,7 @@ mod tests {
             parent: parent.map(str::to_owned),
             name: id.into(),
             is_folder,
+            has_reminder: false,
         };
         let tree = vec![
             entry("a", None, true),

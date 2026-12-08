@@ -38,6 +38,7 @@ impl Runtime {
                         .resume
                         .selected
                         .take_if(|selected| *selected == id);
+                    self.notice(ToastKind::Info, "内容已不存在。");
                 }
                 self.task_syncing.set(true);
                 let _ = self.with_ui(|ui| {

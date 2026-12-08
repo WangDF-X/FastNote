@@ -104,6 +104,7 @@ impl Runtime {
                 preview: "".into(),
                 date: "".into(),
                 is_folder: entry.is_folder,
+                has_reminder: entry.has_reminder,
                 expanded,
                 depth: depth as i32,
             })

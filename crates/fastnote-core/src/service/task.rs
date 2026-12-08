@@ -86,6 +86,12 @@ impl<'a, R: TaskRepository, C: TaskClock> TaskService<'a, R, C> {
                 result.events.push(AppEvent::NotesChanged);
                 Ok(result)
             }
+            // 提醒命令由应用层路由到 ReminderService；TaskService 不持有提醒仓储。
+            Command::UpsertReminder { .. }
+            | Command::PauseReminder(_)
+            | Command::ResumeReminder(_)
+            | Command::DeleteReminder(_)
+            | Command::DispatchDueReminders { .. } => Err(TaskError::Conflict.into()),
         }
     }
 
@@ -143,6 +149,10 @@ impl<'a, R: TaskRepository, C: TaskClock> TaskService<'a, R, C> {
                 Ok(QueryResult::Today(view))
             }
             Query::TaskDetail(id) => Ok(QueryResult::TaskDetail(Box::new(self.detail(id)?))),
+            // 提醒查询由应用层路由到 ReminderService。
+            Query::ReminderFor { .. } | Query::ReminderFeed | Query::NotificationStatus => {
+                Err(TaskError::Conflict.into())
+            }
         }
     }
 

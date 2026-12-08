@@ -16,6 +16,8 @@ mod lease;
 mod lifecycle;
 mod notes;
 mod presentation;
+mod reminder_ui;
+mod reminders;
 mod resources;
 mod runtime;
 mod settings;

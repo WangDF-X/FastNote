@@ -1,7 +1,7 @@
 use fastnote_core::TaskError;
 use thiserror::Error;
 
-use crate::StoreError;
+use crate::{ReminderStoreError, StoreError};
 
 /// 任务仓储保留领域码、SQLite 源错误和日志 ID，不外露正文。
 #[derive(Debug, Error)]
@@ -16,6 +16,9 @@ pub enum TaskStoreError {
         #[source]
         source: StoreError,
     },
+    /// 提醒命令/查询错误；由应用层映射稳定提醒码。
+    #[error("Reminder error: {0}")]
+    Reminder(#[from] ReminderStoreError),
     /// IO/数据库错误。
     #[error("Task storage error: {0}")]
     Storage(#[from] StoreError),
@@ -27,7 +30,15 @@ impl TaskStoreError {
         match self {
             Self::Domain(error) => Some(*error),
             Self::Conflict { .. } => Some(TaskError::Conflict),
-            Self::Storage(_) => None,
+            Self::Reminder(_) | Self::Storage(_) => None,
+        }
+    }
+
+    /// 提醒领域错误；供提醒 UI 映射 E_REMINDER_*。
+    pub fn reminder_domain_error(&self) -> Option<fastnote_core::ReminderError> {
+        match self {
+            Self::Reminder(error) => error.domain_error(),
+            _ => None,
         }
     }
 
@@ -35,6 +46,7 @@ impl TaskStoreError {
     pub fn storage_error(&self) -> Option<&StoreError> {
         match self {
             Self::Storage(error) | Self::Conflict { source: error } => Some(error),
+            Self::Reminder(error) => error.storage_error(),
             Self::Domain(_) => None,
         }
     }

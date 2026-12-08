@@ -1,6 +1,7 @@
 import { ShellPalette } from "../palette.slint";
 import { ShellFocus } from "../shell-focus.slint";
 import { ShellDensity } from "../density.slint";
+import { ReminderStatusPill } from "../reminders/status-pill.slint";
 
 /// ARCH-05 §5.1：Primary / Secondary / Danger 按钮，高 32、圆角 6。
 export component ActionButton inherits Rectangle {
@@ -30,6 +31,8 @@ export component ActionButton inherits Rectangle {
     in property <bool> enabled: true;
     /// 焦点锚点标识，用于对话框关闭后精确恢复焦点；空字符串表示不参与。
     in property <string> focus-key: "";
+    /// 可选的右侧状态胶囊，用于提醒等带状态的入口按钮。
+    in property <string> status-label: "";
     /// 供对话框做初始聚焦与 Tab 循环判断。
     out property <bool> focused: keyboard.has-focus;
     callback activated();
@@ -46,7 +49,8 @@ export component ActionButton inherits Rectangle {
     private property <int> focus-tick: ShellFocus.restore-tick;
     private property <bool> keyboard-focused: keyboard.has-focus;
     private property <length> icon-space: root.with-icon ? 22px : 0px;
-    private property <length> content-width: min(root.width - 2 * ShellDensity.control-inset, label-text.preferred-width + root.icon-space);
+    private property <length> status-space: root.status-label == "" ? 0px : status-pill.width + 6px;
+    private property <length> content-width: min(root.width - 2 * ShellDensity.control-inset, label-text.preferred-width + root.icon-space + root.status-space);
     private property <length> content-x: root.left-aligned ? ShellDensity.control-inset : (root.width - root.content-width) / 2;
 
     changed keyboard-focused => {
@@ -68,7 +72,7 @@ export component ActionButton inherits Rectangle {
     init => { if (root.enabled && root.focus-key != "" && ShellFocus.anchor == root.focus-key) { keyboard.focus(); } }
 
     height: ShellDensity.control-height;
-    width: max(72px, label-text.preferred-width + 2 * ShellDensity.control-inset + 8px + root.icon-space);
+    width: max(72px, label-text.preferred-width + root.status-space + 2 * ShellDensity.control-inset + 8px + root.icon-space);
     border-radius: 6px;
     border-width: filled || root.ghost ? 0px : 1px;
     border-color: ShellPalette.border;
@@ -97,7 +101,7 @@ export component ActionButton inherits Rectangle {
     label-text := Text {
         x: root.content-x + root.icon-space;
         y: (parent.height - 20px) / 2;
-        width: max(0px, root.content-width - root.icon-space);
+        width: max(0px, root.content-width - root.icon-space - root.status-space);
         height: 20px;
         text: root.label;
         font-size: root.text-size;
@@ -107,6 +111,11 @@ export component ActionButton inherits Rectangle {
         vertical-alignment: center;
         overflow: elide;
         accessible-role: none;
+    }
+    status-pill := ReminderStatusPill {
+        x: root.content-x + root.content-width - self.width;
+        y: (parent.height - self.height) / 2;
+        status: root.status-label;
     }
 
     Rectangle {

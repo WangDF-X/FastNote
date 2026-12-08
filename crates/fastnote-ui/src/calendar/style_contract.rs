@@ -41,7 +41,7 @@ fn test_calendar_navigation_keeps_intrinsic_button_width_and_matching_arrows() {
         assert!(!button.contains("text-size:"));
     }
     assert!(
-        BUTTON.contains("width: max(72px, label-text.preferred-width + 2 * ShellDensity.control-inset + 8px + root.icon-space);")
+        BUTTON.contains("width: max(72px, label-text.preferred-width + root.status-space + 2 * ShellDensity.control-inset + 8px + root.icon-space);")
     );
     let density = include_str!("../../ui/density.slint");
     assert_eq!(

@@ -31,6 +31,9 @@ impl Runtime {
                     drop(session);
                     if let Some(detail) = result.detail {
                         if !self.note_protected() {
+                            self.request_reminder_label(fastnote_core::ReminderOwner::Note(
+                                detail.note.id,
+                            ));
                             self.notes.borrow_mut().editor = Some(NoteEditor::new(detail));
                             self.notes.borrow_mut().preview = false;
                             let _ = self

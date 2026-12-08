@@ -1,6 +1,6 @@
 pub(in crate::desktop) mod state;
 
-use fastnote_core::{TaskClock, TaskError, TaskId};
+use fastnote_core::{TaskClock, TaskDetail, TaskError, TaskId, TaskKind, TaskStatus};
 use fastnote_store::{StoreError, TaskStoreError};
 use fastnote_ui::{
     storage_message, task_context_label, task_datetime_seed, task_error_message, MainWindow,
@@ -16,6 +16,13 @@ use crate::tasks::DraftFields;
 
 use super::policy::may_focus_tasks;
 use state::{close_editor, discard_for_reload, editor_focus_matches, while_syncing};
+
+/// 任务详情中的提醒是否可编辑；阶段、已完成任务和归档计划为只读。
+pub(in crate::desktop) fn reminder_editable(detail: &TaskDetail) -> bool {
+    !detail.context.read_only
+        && detail.task.kind == TaskKind::Task
+        && detail.task.status != Some(TaskStatus::Done)
+}
 
 pub(in crate::desktop) fn error_message(error: &TaskStoreError) -> String {
     if let Some(error) = error.domain_error() {
@@ -82,6 +89,7 @@ impl Runtime {
                         } else {
                             "已保存"
                         },
+                        reminder_editable(&editor.detail),
                     )
                 });
                 (busy, enabled, editor, tasks.latest_open != 0)
@@ -92,10 +100,13 @@ impl Runtime {
                 window.set_task_editor_enabled(snapshot.1);
                 window.set_task_detail_loading(snapshot.3);
                 window.set_task_detail_visible(snapshot.2.is_some() || snapshot.3);
-                if let Some((id, fields, read_only, context, error, label)) = snapshot.2 {
+                if let Some((id, fields, read_only, context, error, label, reminder_editable)) =
+                    snapshot.2
+                {
                     window.set_task_selected_id(id.to_string().into());
                     apply_fields(window, fields);
                     window.set_task_read_only(read_only);
+                    window.set_task_reminder_editable(reminder_editable);
                     window.set_task_context(context.into());
                     window.set_task_error(error.into());
                     window.set_task_save_label(label.into());

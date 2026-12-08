@@ -21,22 +21,44 @@ fn session() -> NoteSession {
                 parent: None,
                 name: "文件夹".into(),
                 is_folder: true,
+                has_reminder: false,
             },
             NoteFileEntry {
                 id: FILE_ID.into(),
                 parent: Some("folder".into()),
                 name: "测试小记".into(),
                 is_folder: false,
+                has_reminder: false,
             },
             NoteFileEntry {
                 id: "other".into(),
                 parent: None,
                 name: "其他".into(),
                 is_folder: true,
+                has_reminder: false,
             },
         ],
         ..Default::default()
     }
+}
+
+#[test]
+fn test_pending_selection_waits_for_tree_and_selects_note() {
+    let mut session = NoteSession {
+        pending_selection: Some(FILE_ID.into()),
+        ..Default::default()
+    };
+    assert!(!session.finish_pending_selection());
+    session.tree = vec![NoteFileEntry {
+        id: FILE_ID.into(),
+        parent: None,
+        name: "测试小记".into(),
+        is_folder: false,
+        has_reminder: false,
+    }];
+    assert!(session.finish_pending_selection());
+    assert_eq!(session.browser.selected(), Some(FILE_ID));
+    assert_eq!(session.pending_selection, None);
 }
 
 #[test]

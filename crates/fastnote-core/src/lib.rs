@@ -22,9 +22,12 @@ pub use desktop::{
 };
 pub use domain::{
     journal_excerpt, note_excerpt, parse_task_date, parse_task_time, validate_attachment,
-    validate_journal_content, validate_note_content, AttachmentError, IdError, ImageMediaType,
-    JournalAttachment, JournalEntry, JournalError, Note, NoteError, NoteId, Patch, PlanId,
-    Priority, Task, TaskError, TaskId, TaskKind, TaskPatch, TaskStatus, WarningCode,
+    validate_journal_content, validate_note_content, AttachmentError, DeliveryOutcome, IdError,
+    ImageMediaType, JournalAttachment, JournalEntry, JournalError, Note, NoteError, NoteId,
+    NotificationErrorCode, NotificationKind, NotificationOutcome, NotificationRequest,
+    NotificationState, NotificationStatus, Patch, PlanId, Priority, Reminder, ReminderDelivery,
+    ReminderError, ReminderFeedEntry, ReminderId, ReminderSchedule, ReminderState, Task, TaskError,
+    TaskId, TaskKind, TaskPatch, TaskStatus, UpsertReminder, WarningCode,
     JOURNAL_ATTACHMENT_THUMB_EDGE, JOURNAL_ATTACHMENT_VIEW_EDGE, JOURNAL_EXCERPT_LENGTH,
     MAX_JOURNAL_ATTACHMENTS, MAX_JOURNAL_ATTACHMENT_BYTES, MAX_JOURNAL_ATTACHMENT_PIXELS,
     MAX_JOURNAL_LENGTH, MAX_NOTE_LENGTH,
@@ -36,11 +39,13 @@ pub use dto::{
 };
 pub use event::{AppEvent, CommandResult, ReminderOwner, TaskScope};
 pub use ports::{
-    Clock, JournalRepository, NoteRepository, SettingsRepository, StorageErrorCode, TaskClock,
-    TaskRepository,
+    ClaimOutcome, Clock, JournalRepository, NoteRepository, NotificationPort, ReminderRepository,
+    SettingsRepository, StorageErrorCode, TaskClock, TaskRepository,
 };
 pub use query::{Query, QueryResult};
 pub use service::{
-    JournalCommand, JournalCommandResult, JournalService, NoteCommand, NoteCommandResult,
-    NoteService, NoteUndoState, NoteUndoTicket, TaskService,
+    DispatchResult, JournalCommand, JournalCommandResult, JournalService, NoteCommand,
+    NoteCommandResult, NoteService, NoteUndoState, NoteUndoTicket, ReminderIntent, ReminderRecheck,
+    ReminderService, TaskService, DISPATCH_BATCH_LIMIT, FEED_WINDOW, LEDGER_RETENTION,
+    MISSED_WINDOW,
 };

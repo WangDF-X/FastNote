@@ -10,6 +10,7 @@ import { ShellFocus } from "../shell-focus.slint";
 import { ShellDensity } from "../density.slint";
 import { CalendarDayData } from "types.slint";
 import { TaskStyle } from "task-style.slint";
+import { ReminderStatusPill } from "../reminders/status-pill.slint";
 
 export component TaskDrawer inherits Rectangle {
     callback plan-move();
@@ -20,6 +21,10 @@ export component TaskDrawer inherits Rectangle {
     in property <string> error-message;
     in property <string> context-label;
     in property <int> description-count;
+    in property <string> reminder-label: "未设置";
+    in property <string> reminder-status;
+    in property <bool> reminder-editable: true;
+    callback reminder-open();
     in-out property <string> title;
     in-out property <string> description;
     in-out property <string> start-date;
@@ -176,6 +181,24 @@ export component TaskDrawer inherits Rectangle {
                         date-label(date, year) => { return root.date-label(date, year); }
                     }
                     Rectangle { height: 1px; background: ShellPalette.divider; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        cross-axis-alignment: center;
+                        Text { text: "提醒"; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; color: ShellPalette.text-secondary; vertical-alignment: center; }
+                        Text {
+                            text: root.reminder-label;
+                            font-size: TaskStyle.caption; font-family: TaskStyle.font-family;
+                            color: ShellPalette.text-primary;
+                            vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
+                        }
+                        ReminderStatusPill { status: root.reminder-status; }
+                        ActionButton {
+                            label: root.reminder-label == "未设置" ? "设置提醒" : "编辑提醒";
+                            text-size: TaskStyle.caption; text-family: TaskStyle.font-family;
+                            enabled: root.enabled && root.reminder-editable;
+                            activated => { root.reminder-open(); }
+                        }
+                    }
                     Text { text: root.context-label; color: ShellPalette.text-secondary; font-size: TaskStyle.caption; font-family: TaskStyle.font-family; wrap: word-wrap; }
                     ActionButton { label: "调整所属计划…"; enabled: root.enabled && !root.read-only; activated => { root.plan-move(); } }
                     HorizontalLayout {

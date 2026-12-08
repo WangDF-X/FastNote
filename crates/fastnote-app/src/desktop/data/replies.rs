@@ -120,6 +120,7 @@ impl Runtime {
         if kind.blocking() {
             self.set_busy(false);
             if !restart && !matches!(result, Ok(DataResult::Restored | DataResult::Imported)) {
+                self.resume_reminder_dispatcher();
                 self.start_kernel_tasks();
             }
         }
@@ -296,6 +297,7 @@ impl Runtime {
     fn restart_after_restore(self: &Rc<Self>, residuals: Vec<std::path::PathBuf>, imported: bool) {
         self.ready.set(false);
         self.task_day_timer.stop();
+        self.pause_reminder_dispatcher();
         if !residuals.is_empty() {
             self.data.borrow_mut().last_error =
                 super::state::DataSession::after_startup(residuals.clone()).last_error;

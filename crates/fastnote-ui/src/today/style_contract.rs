@@ -95,8 +95,10 @@ fn test_compact_calendar_has_room_for_six_weeks_time_and_confirmation() {
     assert_eq!(pixel_token("day-height"), 34);
     let source = include_str!("../../ui/tasks/datetime-popup.slint");
     assert!(source.contains("width: TaskStyle.popup-width;"));
-    assert!(source.contains("height: root.date-only ? TaskStyle.popup-height - TaskStyle.control-height - 8px : TaskStyle.popup-height;"));
+    assert!(source.contains("height: root.time-only ? 172px : root.date-only ? TaskStyle.popup-height - TaskStyle.control-height - 8px : TaskStyle.popup-height;"));
     assert!(source.contains("if !root.date-only: HorizontalLayout {"));
+    assert!(source.contains("if !root.time-only: HorizontalLayout {"));
+    assert!(source.contains("if !root.time-only: VerticalLayout {"));
     assert!(source.contains("padding: 16px; spacing: 8px;"));
     assert!(source.contains("spacing: 2px;"));
     assert!(source.contains("height: 18px; spacing: 2px;"));
@@ -214,7 +216,9 @@ fn test_task_instructions_are_removed_without_disabling_shortcuts_or_safety_feed
     }
     assert!(drawer.contains("activated => { root.deleted(); }"));
     let field = include_str!("../../ui/tasks/datetime-field.slint");
-    assert!(field.contains("accessible-label: root.label + \"日期和时间，\""));
+    assert!(field.contains(
+        "accessible-label: root.label + (root.time-only ? \"时间，\" : \"日期和时间，\")"
+    ));
     assert!(
         field.contains("confirmed(date, hour, minute) => { root.selected(date, hour, minute); }")
     );
@@ -307,7 +311,9 @@ fn test_year_sensitive_formatting_is_shared_without_replacing_raw_editor_dates()
     );
     let field = include_str!("../../ui/tasks/datetime-field.slint");
     assert!(field.contains("root.date-label(root.date-text, root.today.year)"));
-    assert!(field.contains("accessible-label: root.label + \"日期和时间，\""));
+    assert!(field.contains(
+        "accessible-label: root.label + (root.time-only ? \"时间，\" : \"日期和时间，\")"
+    ));
     assert!(!field.contains("root.date-text = "));
     let picker = include_str!("../../ui/tasks/datetime-popup.slint");
     assert!(picker.contains("root.date-label(root.chosen-date.year"));
@@ -357,7 +363,7 @@ fn test_year_range_and_initial_focus_are_consistent_with_the_existing_date() {
         "out property <int> picker-last-year: {PICKER_LAST_YEAR};"
     )));
     let picker = include_str!("../../ui/tasks/datetime-popup.slint");
-    assert!(picker.contains("forward-focus: year-choice;"));
+    assert!(picker.contains("forward-focus: popup-keys;"));
     assert!(picker.contains("year-choice := TaskSelect {"));
     assert!(picker.contains(
         "clamp(root.initial-date.year, TaskStyle.picker-first-year, TaskStyle.picker-last-year)"

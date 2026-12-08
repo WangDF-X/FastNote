@@ -1,0 +1,95 @@
+import { ShellPalette } from "../palette.slint";
+import { ActionButton } from "../components/action-button.slint";
+import { ScrollView } from "../components/scroll-view.slint";
+import { ShellDensity } from "../density.slint";
+
+export struct ReminderFeedRow {
+    kind: string,
+    time: string,
+    status: string,
+    owner: string,
+}
+
+/// REM-01 §3.3：非模态「到时/错过提醒」列表；不是第六个导航页面。
+export component ReminderFeedDialog inherits Rectangle {
+    in property <[ReminderFeedRow]> rows;
+    in property <bool> busy;
+    callback close();
+    callback open(string);
+
+    // 非模态：不铺遮罩、不拦截背景点击，仅显示可关闭的浮动会话列表。
+    panel := Rectangle {
+        x: max(16px, parent.width - self.width - 24px);
+        y: 56px;
+        width: min(460px, parent.width - 32px);
+        height: min(520px, parent.height - 80px);
+        background: ShellPalette.surface;
+        border-width: 1px; border-color: ShellPalette.border;
+        border-radius: 12px;
+        drop-shadow-blur: 20px; drop-shadow-color: ShellPalette.shadow;
+        // 吸收卡片点击，避免穿透到遮罩关闭。
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 16px; spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: "到时与错过的提醒"; font-size: 16px; font-weight: 600;
+                    color: ShellPalette.text-primary; vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                ActionButton { label: "关闭"; ghost: true; text-size: ShellDensity.caption; activated => { root.close(); } }
+            }
+            Text {
+                text: "列表来自本地投递账本；关闭不会改变任务完成状态。点击可定位到仍存在的目标。";
+                font-size: ShellDensity.caption; color: ShellPalette.text-secondary; wrap: word-wrap;
+            }
+            if root.rows.length == 0: Text {
+                text: "最近没有到时或错过的提醒。";
+                font-size: ShellDensity.body; color: ShellPalette.text-tertiary;
+                horizontal-alignment: center;
+            }
+            if root.rows.length > 0: feed-scroll := ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    width: feed-scroll.visible-width;
+                    spacing: 0px;
+                    for row in root.rows: Rectangle {
+                        height: 48px;
+                        background: transparent;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: row.kind; font-size: ShellDensity.caption;
+                                color: row.kind == "任务" ? ShellPalette.primary : ShellPalette.success;
+                                width: 46px; vertical-alignment: center;
+                            }
+                            Text {
+                                text: row.time; font-size: ShellDensity.caption;
+                                color: ShellPalette.text-secondary; width: 108px;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: row.status; font-size: ShellDensity.caption;
+                                color: ShellPalette.text-tertiary; horizontal-stretch: 1;
+                                vertical-alignment: center; overflow: elide;
+                            }
+                            ActionButton {
+                                label: "查看"; ghost: true; text-size: ShellDensity.caption;
+                                enabled: row.owner != "";
+                                activated => { root.open(row.owner); }
+                            }
+                        }
+                        Rectangle {
+                            y: parent.height - 1px; height: 1px; width: parent.width;
+                            background: ShellPalette.divider;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

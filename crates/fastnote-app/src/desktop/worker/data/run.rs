@@ -1,6 +1,5 @@
 use std::path::Path;
 
-use chrono::{Local, LocalResult, TimeZone};
 use fastnote_core::data::BackupKind;
 use fastnote_core::{NaiveDateTime, TaskClock};
 use fastnote_store::data::{
@@ -114,15 +113,7 @@ fn image(bytes: &[u8]) -> Result<fastnote_core::data::ImportedImage, DataError> 
 }
 
 pub(in crate::desktop::worker) fn resolve_local(
-    mut local: NaiveDateTime,
+    local: NaiveDateTime,
 ) -> Option<fastnote_core::DateTime<fastnote_core::Utc>> {
-    // REM-01：重复时刻只采用较早一次，缺失时刻顺延至当天首个有效分钟。
-    for _ in 0..=1440 {
-        match Local.from_local_datetime(&local) {
-            LocalResult::Single(at) => return Some(at.with_timezone(&chrono::Utc)),
-            LocalResult::Ambiguous(a, b) => return Some(a.min(b).with_timezone(&chrono::Utc)),
-            LocalResult::None => local = local.checked_add_signed(chrono::Duration::minutes(1))?,
-        }
-    }
-    None
+    crate::clock::resolve_local(local)
 }

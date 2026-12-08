@@ -253,8 +253,10 @@ impl Runtime {
                 if self.closing.get() {
                     return;
                 }
+                let reminder_owner = fastnote_core::ReminderOwner::Task(detail.task.id);
                 self.tasks.borrow_mut().editor = Some(EditorSession::new(detail));
                 self.detail_dirty.set(false);
+                self.request_reminder_label(reminder_owner);
                 self.task_syncing.set(true);
                 let _ = self.with_ui(|ui| {
                     ui.shell.component().set_task_detail_loading(false);

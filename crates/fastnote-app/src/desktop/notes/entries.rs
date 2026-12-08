@@ -55,6 +55,7 @@ impl Runtime {
                 parent,
                 name,
                 is_folder: folder,
+                has_reminder: false,
             },
         ));
         drop(session);

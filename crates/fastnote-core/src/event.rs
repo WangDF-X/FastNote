@@ -1,7 +1,7 @@
 use crate::{NoteId, PlanId, TaskId, WarningCode};
 
 /// 单一业务对象的提醒所有者，通知模块后续复用。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ReminderOwner {
     /// 任务提醒。
     Task(TaskId),
@@ -34,6 +34,8 @@ pub enum AppEvent {
     },
     /// 完成/删除同步改变提醒资格。
     RemindersChanged { owners: Vec<ReminderOwner> },
+    /// 系统通知权限/能力变化。
+    NotificationStateChanged,
     /// 删除可能解除小记与任务的外键关联。
     NotesChanged,
 }

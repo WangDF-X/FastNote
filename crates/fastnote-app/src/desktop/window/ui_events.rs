@@ -12,6 +12,7 @@ use crate::desktop::runtime::Runtime;
 impl Runtime {
     /// 主窗及任务回调只随既有会话绑定一次；无会话不绑定，也不创建任何窗口。
     pub(in crate::desktop) fn connect_ui(self: &Rc<Self>) {
+        self.connect_reminder_ui();
         let connected = self
             .with_ui(|ui| {
                 if ui.callbacks_connected.replace(true) {

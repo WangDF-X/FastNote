@@ -3,9 +3,9 @@ import { ShellDensity } from "../density.slint";
 import { ActionButton } from "action-button.slint";
 import { SettingCard } from "../settings/card.slint";
 import { SettingSlider } from "../settings/slider.slint";
-import { SettingsHeading } from "../settings/help.slint";
+import { SettingsHeading, HelpTip } from "../settings/help.slint";
 import { BinarySetting } from "../settings/binary.slint";
-import { SettingsStyle, SettingsInfoRow } from "../settings/style.slint";
+import { SettingsStyle, SettingsInfoRow, SettingsBadge } from "../settings/style.slint";
 import { SettingsView } from "../settings/types.slint";
 import { ThemeCard } from "../settings/theme-card.slint";
 import { ScrollView } from "scroll-view.slint";
@@ -16,8 +16,16 @@ export component GeneralSettings inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> entry-available;
     in property <string> close-shortcut;
+    in property <string> notification-status: "未请求";
+    in property <int> notification-tone: 0;
+    in property <string> notification-help: "首次设置提醒时按系统能力申请授权。";
+    in property <bool> notification-enabled: true;
     in-out property <length> scroll-y;
     callback action(string);
+    callback notification-test();
+    callback notification-feed();
+    callback notification-open-settings();
+    callback notification-refresh();
     background: transparent;
     scroll := ScrollView {
         content-y <=> root.scroll-y;
@@ -53,6 +61,58 @@ export component GeneralSettings inherits Rectangle {
                 }
                 Rectangle { height: 1px; background: ShellPalette.divider; }
                 SettingsInfoRow { title: "开机启动"; status: "后续开放"; help: "安装后可用。正式安装与自启能力将在独立开发阶段接入。"; }
+            }
+            SettingCard {
+                title: "系统通知";
+                HorizontalLayout {
+                    height: ShellDensity.control-height;
+                    spacing: 6px;
+                    vertical-stretch: 0;
+                    cross-axis-alignment: center;
+                    Text {
+                        text: "通知状态";
+                        font-size: ShellDensity.body;
+                        color: ShellPalette.text-primary;
+                        vertical-alignment: center;
+                    }
+                    HelpTip {
+                        label: "通知状态";
+                        text: root.notification-help;
+                        available-width: 320px;
+                    }
+                    SettingsBadge {
+                        label: root.notification-status;
+                        tone: root.notification-tone;
+                    }
+                    Rectangle { horizontal-stretch: 1; height: 1px; }
+                    ActionButton {
+                        label: "刷新状态"; enabled: root.notification-enabled;
+                        ghost: true; text-size: ShellDensity.caption;
+                        activated => { root.notification-refresh(); }
+                    }
+                    ActionButton {
+                        label: "打开系统设置"; enabled: root.notification-enabled;
+                        text-size: ShellDensity.caption;
+                        activated => { root.notification-open-settings(); }
+                    }
+                }
+                Rectangle { height: 1px; background: ShellPalette.divider; }
+                HorizontalLayout {
+                    height: ShellDensity.control-height;
+                    spacing: 8px;
+                    alignment: start;
+                    vertical-stretch: 0;
+                    ActionButton {
+                        label: "发送测试通知"; enabled: root.notification-enabled;
+                        text-size: ShellDensity.caption;
+                        activated => { root.notification-test(); }
+                    }
+                    ActionButton {
+                        label: "查看提醒记录"; enabled: root.notification-enabled;
+                        ghost: true; text-size: ShellDensity.caption;
+                        activated => { root.notification-feed(); }
+                    }
+                }
             }
             SettingCard {
                 title: "显示与日期";

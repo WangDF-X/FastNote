@@ -20,6 +20,10 @@ impl Runtime {
         if action == "data:details" {
             return self.handle_action("navigate:设置?section=backup");
         }
+        if action == "reminder:feed" {
+            self.open_reminder_feed();
+            return self.unchanged_shell();
+        }
         if action == "settings:section:data" {
             let section = self.settings_data_section();
             return self.handle_action(&format!("navigate:设置?section={section}"));

@@ -31,6 +31,9 @@ export component NotesPage inherits Rectangle {
     in property <string> new-shortcut;
     in property <[NotePreviewBlock]> preview-blocks;
     in property <string> preview-warning;
+    in property <string> reminder-label;
+    in property <string> reminder-status;
+    callback reminder-open();
     in-out property <string> create-name;
     in property <string> create-error;
     in property <bool> create-busy;
@@ -116,6 +119,14 @@ export component NotesPage inherits Rectangle {
                         activated => { if (!root.preview-mode) { root.toggle-preview(); } }
                     }
                 }
+            }
+            ActionButton {
+                label: root.reminder-label == "" ? "提醒" : root.reminder-label;
+                with-icon: true; icon: @image-url("../../../../ui/icons/clock.svg");
+                status-label: root.reminder-status;
+                enabled: root.has-selection && !root.create-busy;
+                shortcut-hint: "";
+                activated => { root.reminder-open(); }
             }
             ActionButton {
                 label: "新建小记"; primary: true; with-icon: true;

@@ -53,6 +53,14 @@ image = { version = "=0.25.10", default-features = false, features = ["png", "jp
 tracing = "=0.1.44"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 
+[profile.dev]
+# 本地主要使用 cargo check；只保留行号表，避免全量调试信息拖慢编译/链接。
+debug = "line-tables-only"
+
+[profile.test]
+# 测试同样不需要完整调试符号；保留行号便于失败定位。
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = 3
 lto = "thin"

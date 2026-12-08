@@ -66,6 +66,10 @@ entity_id!(
     "任务/阶段的 UUIDv7 标识，不能与计划或小记 ID 混用。"
 );
 entity_id!(NoteId, "小记的 UUIDv7 标识，不能与计划或任务 ID 混用。");
+entity_id!(
+    ReminderId,
+    "提醒规则的 UUIDv7 标识，不能与任务、计划或小记 ID 混用。"
+);
 
 #[cfg(test)]
 mod tests {

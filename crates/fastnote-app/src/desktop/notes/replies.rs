@@ -156,6 +156,9 @@ impl Runtime {
                             self.notes.borrow_mut().replace_tree(tree);
                             self.render_note_tree();
                         }
+                        if self.notes.borrow_mut().finish_pending_selection() {
+                            self.render_note_tree();
+                        }
                     }
                     _ => self.notice(ToastKind::Error, "小记目录读取失败，请重试。"),
                 }
@@ -187,10 +190,17 @@ impl Runtime {
                 if self.note_protected() {
                     return;
                 }
+                self.request_reminder_label(fastnote_core::ReminderOwner::Note(detail.note.id));
                 self.notes.borrow_mut().editor = Some(NoteEditor::new(*detail));
                 self.notes.borrow_mut().preview = false;
                 let _ = self.with_ui(|ui| ui.shell.component().set_note_preview_mode(false));
                 self.sync_note();
+            }
+            Ok(NoteReadResult::Detail(None)) if is_detail => {
+                if target.is_some() {
+                    self.notes.borrow_mut().select(None);
+                }
+                self.notice(ToastKind::Info, "内容已不存在。");
             }
             _ => self.notice(ToastKind::Error, "小记读取失败，请重试。"),
         }

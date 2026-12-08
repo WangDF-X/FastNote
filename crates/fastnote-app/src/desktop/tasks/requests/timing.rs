@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::rc::Rc;
 
 use fastnote_core::{NaiveDate, TaskClock};
 
@@ -37,12 +38,17 @@ impl Runtime {
     }
 
     /// 内核 tick 不向不可见页面请求或投影；可见今日页失效时只安排必要补读。
-    pub(in crate::desktop) fn refresh_task_clock(&self) {
+    pub(in crate::desktop) fn refresh_task_clock(self: &Rc<Self>) {
         if self.finished.get() {
             return;
         }
         let check = self.observe_task_clock();
         self.sync_shell_date(check.sample.local.date());
+        if check.changed {
+            // 时钟/时区变化后立即复核提醒计时器，不复用旧采样。
+            self.resync_reminders();
+            self.schedule_reminder_wakeup();
+        }
         if self.board_page_visible()
             && self.ready.get()
             && !self.closing.get()

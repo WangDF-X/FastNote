@@ -4,8 +4,9 @@ use std::thread::{self, JoinHandle};
 
 use crossbeam_channel::{bounded, Receiver, Sender, TrySendError};
 use fastnote_core::{
-    Command as TaskCommand, CommandResult, DesktopSetting, DesktopSettings, JournalCommand,
-    JournalCommandResult, NaiveDate, NoteCommand, NoteCommandResult, Query, QueryResult,
+    Command as TaskCommand, CommandResult, DeliveryOutcome, DesktopSetting, DesktopSettings,
+    DispatchResult, JournalCommand, JournalCommandResult, NaiveDate, NoteCommand,
+    NoteCommandResult, Query, QueryResult, ReminderIntent, ReminderRecheck,
 };
 use fastnote_store::{JournalStoreError, NoteStoreError, StoreError, TaskStoreError};
 
@@ -84,6 +85,27 @@ pub(super) enum Command {
         entry_date: NaiveDate,
         source: std::path::PathBuf,
     },
+    ReminderDispatch {
+        id: u64,
+        now: fastnote_core::DateTime<fastnote_core::Utc>,
+    },
+    ReminderValidate {
+        id: u64,
+        intents: Vec<ReminderIntent>,
+    },
+    ReminderSettle {
+        id: u64,
+        delivery_id: String,
+        outcome: DeliveryOutcome,
+        now: fastnote_core::DateTime<fastnote_core::Utc>,
+    },
+    ReminderNextDue {
+        id: u64,
+    },
+    ReminderResync {
+        id: u64,
+        now: fastnote_core::DateTime<fastnote_core::Utc>,
+    },
     Stop,
 }
 
@@ -152,6 +174,26 @@ pub(super) enum Reply {
     JournalQueried {
         id: u64,
         result: Result<JournalReadResult, JournalStoreError>,
+    },
+    ReminderDispatched {
+        _id: u64,
+        result: Result<DispatchResult, TaskStoreError>,
+    },
+    ReminderValidated {
+        _id: u64,
+        result: Result<ReminderRecheck, TaskStoreError>,
+    },
+    ReminderSettled {
+        _id: u64,
+        result: Result<(), TaskStoreError>,
+    },
+    ReminderNextDue {
+        _id: u64,
+        result: Result<Option<fastnote_core::DateTime<fastnote_core::Utc>>, TaskStoreError>,
+    },
+    ReminderResynced {
+        _id: u64,
+        result: Result<u64, TaskStoreError>,
     },
 }
 
@@ -316,6 +358,49 @@ impl DbWorker {
             entry_date,
             source,
         })
+    }
+
+    pub(super) fn dispatch_reminders(
+        &self,
+        id: u64,
+        now: fastnote_core::DateTime<fastnote_core::Utc>,
+    ) -> Result<(), SendError> {
+        self.send(Command::ReminderDispatch { id, now })
+    }
+
+    pub(super) fn validate_reminders(
+        &self,
+        id: u64,
+        intents: Vec<ReminderIntent>,
+    ) -> Result<(), SendError> {
+        self.send(Command::ReminderValidate { id, intents })
+    }
+
+    pub(super) fn settle_reminder(
+        &self,
+        id: u64,
+        delivery_id: String,
+        outcome: DeliveryOutcome,
+        now: fastnote_core::DateTime<fastnote_core::Utc>,
+    ) -> Result<(), SendError> {
+        self.send(Command::ReminderSettle {
+            id,
+            delivery_id,
+            outcome,
+            now,
+        })
+    }
+
+    pub(super) fn reminder_next_due(&self, id: u64) -> Result<(), SendError> {
+        self.send(Command::ReminderNextDue { id })
+    }
+
+    pub(super) fn resync_reminders(
+        &self,
+        id: u64,
+        now: fastnote_core::DateTime<fastnote_core::Utc>,
+    ) -> Result<(), SendError> {
+        self.send(Command::ReminderResync { id, now })
     }
 
     fn send(&self, command: Command) -> Result<(), SendError> {
