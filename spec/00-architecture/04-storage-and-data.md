@@ -491,14 +491,14 @@ CREATE INDEX idx_journal_date      ON journal_entries(entry_date DESC);
 | 键 | 类型 | 默认值 | 取值 | 归属 | 说明 |
 | --- | --- | --- | --- | --- | --- |
 | `appearance.theme` | enum | `system` | `system` / `light` / `dark` | SHELL | 既有明暗偏好（core `ThemeMode`），`system` 跟随系统；不改为主题身份。 |
-| `appearance.theme_id` | enum | `classic_blue` | `mint` / `navy` / `amber` / `coral` / `violet` / `graphite` / `classic_blue` | THEME | 七套内置主题风格（core `ThemeId`）；与明暗独立，THEME-01 已确认并接入。 |
+| `appearance.theme_id` | enum | `classic_blue` | `gray_green` / `ink_neon` / `warm_yellow` / `mint` / `navy` / `amber` / `violet` / `graphite` / `classic_blue` | THEME | 九套内置主题风格（core `ThemeId`）；与明暗独立，THEME-01 v1.3 已确认并接入。已移除的 `coral` 及撤下的七套参考配色不再解析，读取时回退默认主题。 |
 | `appearance.density` | enum | `comfortable` | `comfortable` / `compact` | SHELL | 全局信息密度；只调整行高、组件内间距和正文字号。 |
 | `appearance.ball_size` | int | `48` | 48–96（px），步长4 | ENTRY | 悬浮球直径；设置页示意预览，松开滑块后保存。 |
 | `appearance.ball_opacity` | int | `90` | 30–100（%），步长5 | ENTRY | 悬浮球闲置不透明度；交互立即 100%，闲置满 3s 后用 600ms 缓降至确认值；时长不新增存储键。 |
 | `appearance.ball_position` | json | 空 | `{x,y,monitor}` | ENTRY | 上次位置；恢复时按可见屏幕校正。 |
 | `appearance.week_starts_on` | enum | `monday` | `monday` / `sunday` | CAL | 日历周起始日。 |
 
-> **主题色扩展（2026-12-05 更新）：** 设置页已接入七张主题色卡，选择后写入 `appearance.theme_id`。七套独立 Light/Dark 风格，色板与扩展令牌唯一来源为 THEME-01；不持久化 RGB、最终颜色表或 `resolved_mode`，不新增 JSON 配置文件、表或 schema 版本。
+> **主题色扩展（2026-12-09 更新）：** 设置页已接入九张主题色卡，选择后写入 `appearance.theme_id`。九套独立 Light/Dark 风格，色板与扩展令牌唯一来源为 THEME-01 v1.3；不持久化 RGB、最终颜色表或 `resolved_mode`，不新增 JSON 配置文件、表或 schema 版本。移除的 `coral` 与撤下的七套参考配色不迁移旧库字符串，读取时按未知值回退。
 
 ### 7.4 任务与今日
 

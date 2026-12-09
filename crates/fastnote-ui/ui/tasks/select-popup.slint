@@ -71,7 +71,7 @@ export component TaskSelectPopup inherits PopupWindow {
                 accessible-action-default => { root.accept-selection(index); }
                 if index == root.selected-index: Image {
                     x: 8px; y: 8px; width: TaskStyle.icon-size; height: TaskStyle.icon-size;
-                    source: @image-url("../../../../ui/icons/check.svg"); colorize: ShellPalette.accent;
+                    source: @image-url("../../../../ui/icons/check.svg"); colorize: ShellPalette.primary-text;
                     accessible-role: none;
                 }
                 Text {

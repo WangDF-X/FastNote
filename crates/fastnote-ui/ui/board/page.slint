@@ -132,8 +132,8 @@ export component BoardPage inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             if root.plan-id != "": ActionButton { label: "返回计划列表"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/arrow-left.svg"); enabled: !root.busy; activated => { root.action("back", ""); } }
-            if root.plan-id == "": ActionButton { label: "进行中"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/plan.svg"); text-color: !root.archived ? ShellPalette.accent : ShellPalette.text-secondary; enabled: !root.busy; activated => { root.action("active", ""); } }
-            if root.plan-id == "": ActionButton { label: "已归档"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/folder.svg"); text-color: root.archived ? ShellPalette.accent : ShellPalette.text-secondary; enabled: !root.busy; activated => { root.action("archived", ""); } }
+            if root.plan-id == "": ActionButton { label: "进行中"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/plan.svg"); text-color: !root.archived ? ShellPalette.primary-text : ShellPalette.text-secondary; enabled: !root.busy; activated => { root.action("active", ""); } }
+            if root.plan-id == "": ActionButton { label: "已归档"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/folder.svg"); text-color: root.archived ? ShellPalette.primary-text : ShellPalette.text-secondary; enabled: !root.busy; activated => { root.action("archived", ""); } }
             Rectangle { horizontal-stretch: 1; }
             ActionButton { label: "刷新"; ghost: true; with-icon: true; icon: @image-url("../../../../ui/icons/refresh.svg"); enabled: !root.busy; activated => { root.action("load", ""); } }
             if root.plan-id == "" && !root.archived: ActionButton { label: "新建计划"; primary: true; with-icon: true; icon: @image-url("../../../../ui/icons/plus.svg"); focus-key: "board:plan-new"; shortcut-hint: root.new-shortcut; enabled: !root.busy; activated => { root.begin("plan-new", "", ""); } }
@@ -214,7 +214,7 @@ export component BoardPage inherits Rectangle {
             if root.drag-active && root.drag-target >= 0 && root.drag-target < root.rows.length: Rectangle { x: root.drag-child ? 80px + root.rows[root.drag-target].depth * 20px : 20px; y: root.drag-target * ShellDensity.board-row-pitch; width: parent.width - self.x; height: 2px; background: ShellPalette.accent; }
             }
         }
-        if root.drag-id != "": Text { text: root.drag-target == root.rows.length ? "移动到计划根末尾" : root.drag-target < 0 || root.drag-target > root.rows.length ? "无效位置 · 松开取消" : (root.drag-child ? "移入：" : "插入到前面：") + root.rows[root.drag-target].title; color: ShellPalette.accent; }
+        if root.drag-id != "": Text { text: root.drag-target == root.rows.length ? "移动到计划根末尾" : root.drag-target < 0 || root.drag-target > root.rows.length ? "无效位置 · 松开取消" : (root.drag-child ? "移入：" : "插入到前面：") + root.rows[root.drag-target].title; color: ShellPalette.primary-text; }
     }
     if root.confirm-kind != "": Rectangle {
         background: ShellPalette.overlay;

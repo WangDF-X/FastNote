@@ -109,10 +109,10 @@ fn test_missing_or_invalid_theme_style_falls_back_without_rewriting_unknown_rows
         assert_eq!(value(&path, "appearance.theme_id"), invalid);
     }
     store
-        .save_desktop(&[DesktopSetting::ThemeId(ThemeId::Coral)], now())
+        .save_desktop(&[DesktopSetting::ThemeId(ThemeId::GrayGreen)], now())
         .unwrap();
-    assert_eq!(store.load_desktop().unwrap().theme_id, ThemeId::Coral);
-    assert_eq!(value(&path, "appearance.theme_id"), "coral");
+    assert_eq!(store.load_desktop().unwrap().theme_id, ThemeId::GrayGreen);
+    assert_eq!(value(&path, "appearance.theme_id"), "gray_green");
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn test_theme_style_batches_are_atomic_and_duplicate_keys_are_rejected() {
         .save_desktop(
             &[
                 DesktopSetting::ThemeId(ThemeId::Mint),
-                DesktopSetting::ThemeId(ThemeId::Coral),
+                DesktopSetting::ThemeId(ThemeId::GrayGreen),
             ],
             now(),
         )

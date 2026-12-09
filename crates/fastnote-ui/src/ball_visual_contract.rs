@@ -64,7 +64,7 @@ fn test_ball_reveals_in_200ms_and_conceals_in_150ms_before_hiding() {
 }
 
 #[test]
-fn test_ball_and_settings_preview_share_theme_accent_without_recoloring_the_logo() {
+fn test_ball_and_settings_preview_use_the_second_theme_swatch_without_recoloring_the_logo() {
     let face = BALL
         .split_once("ball-face := Rectangle {")
         .unwrap()
@@ -81,7 +81,10 @@ fn test_ball_and_settings_preview_share_theme_accent_without_recoloring_the_logo
         .unwrap()
         .0;
     for source in [face, preview] {
-        assert!(source.contains("background: ShellPalette.accent;"));
+        // SET-02 §3.3：球体与设置预览都使用主题色卡的第二个颜色 primary-container。
+        assert!(source.contains("background: ShellPalette.primary-container;"));
+        assert!(!source.contains("background: ShellPalette.background;"));
+        assert!(!source.contains("background: ShellPalette.accent;"));
         assert!(source.contains("source: ShellPalette.brand-icon-small;"));
         assert!(!source.contains("colorize:"));
     }

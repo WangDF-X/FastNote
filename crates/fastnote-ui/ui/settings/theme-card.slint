@@ -19,7 +19,7 @@ export component ThemeCard inherits Rectangle {
     min-width: 150px;
     border-radius: 8px;
     border-width: root.selected ? 2px : 1px;
-    border-color: root.selected ? ShellPalette.primary : ShellPalette.divider;
+    border-color: root.selected ? ShellPalette.primary-text : ShellPalette.divider;
     background: mouse.has-hover && root.enabled ? ShellPalette.surface-hover : ShellPalette.surface;
     animate background { duration: 120ms; }
     opacity: root.enabled ? 1 : 0.45;

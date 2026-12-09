@@ -188,7 +188,7 @@ export component GeneralSettings inherits Rectangle {
                         Rectangle {
                             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
                             width: size-slider.draft-value * 1px; height: self.width; border-radius: self.width / 2;
-                            background: ShellPalette.accent; border-width: 1px; border-color: ShellPalette.border;
+                            background: ShellPalette.primary-container; border-width: 1px; border-color: ShellPalette.border;
                             opacity: opacity-slider.draft-value / 100;
                             Image { x: parent.width / 6; y: parent.height / 6; width: parent.width * 2 / 3; height: self.width; source: ShellPalette.brand-icon-small; }
                         }

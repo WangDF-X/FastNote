@@ -26,7 +26,7 @@ export component ThemeSwitch inherits Rectangle {
     Image {
         x: 8px; y: 8px; width: 20px; height: 20px;
         source: root.mode == "light" ? @image-url("../../../../ui/icons/theme-light.svg") : root.mode == "dark" ? @image-url("../../../../ui/icons/theme-dark.svg") : @image-url("../../../../ui/icons/theme-system.svg");
-        colorize: mouse.has-hover || (ShellFocus.show-indicators && keyboard.has-focus) ? ShellPalette.accent : ShellPalette.text-secondary;
+        colorize: mouse.has-hover || (ShellFocus.show-indicators && keyboard.has-focus) ? ShellPalette.primary-text : ShellPalette.text-secondary;
         accessible-role: none;
     }
     Rectangle {

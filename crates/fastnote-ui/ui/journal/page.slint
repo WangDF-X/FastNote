@@ -86,7 +86,7 @@ export component JournalPage inherits Rectangle {
                     label: ""; width: 40px; ghost: true;
                     with-icon: true;
                     icon: @image-url("../../../../ui/icons/arrow-left-solid.svg");
-                    text-color: ShellPalette.accent;
+                    text-color: ShellPalette.primary-text;
                     accent-hover: true;
                     accessible-label: root.week-mode ? "上一周" : "上一个月";
                     activated => { root.shift(-1); }
@@ -106,7 +106,7 @@ export component JournalPage inherits Rectangle {
                     with-icon: true;
                     icon: @image-url("../../../../ui/icons/arrow-left-solid.svg");
                     icon-rotation: 180deg;
-                    text-color: ShellPalette.accent;
+                    text-color: ShellPalette.primary-text;
                     accent-hover: true;
                     accessible-label: root.week-mode ? "下一周" : "下一个月";
                     activated => { root.shift(1); }
@@ -236,7 +236,7 @@ export component JournalPage inherits Rectangle {
                                         text: row.axis;
                                         font-size: root.week-mode ? 16px : 24px;
                                         font-weight: 600;
-                                        color: row.is-today ? ShellPalette.accent : row.openable ? ShellPalette.text-primary : ShellPalette.text-tertiary;
+                                        color: row.is-today ? ShellPalette.primary-text : row.openable ? ShellPalette.text-primary : ShellPalette.text-tertiary;
                                         horizontal-alignment: center;
                                     }
                                     Text {
@@ -250,7 +250,7 @@ export component JournalPage inherits Rectangle {
                                     text: row.excerpt;
                                     font-size: ShellDensity.body + (root.week-mode ? 1px : 0px);
                                     color: row.placeholder
-                                        ? (row.is-today ? ShellPalette.accent : ShellPalette.text-tertiary)
+                                        ? (row.is-today ? ShellPalette.primary-text : ShellPalette.text-tertiary)
                                         : ShellPalette.text-primary;
                                     vertical-alignment: center;
                                     overflow: elide;
@@ -386,7 +386,7 @@ export component JournalPage inherits Rectangle {
                                     StyledText {
                                         text: block.text;
                                         default-color: ShellPalette.text-primary;
-                                        link-color: ShellPalette.accent;
+                                        link-color: ShellPalette.primary-text;
                                         link-clicked(url) => { root.open-link(url); }
                                             default-font-size: block.kind == 1 ? 26px : block.kind == 2 ? 23px : block.kind == 3 ? 20px : block.kind == 4 ? 18px : block.kind == 5 ? 16px : block.kind == 6 ? 15px : ShellDensity.body;
                                         default-font-family: block.kind == 7 ? "Consolas" : block.kind >= 1 && block.kind <= 6 ? "SimHei" : "Microsoft YaHei UI";

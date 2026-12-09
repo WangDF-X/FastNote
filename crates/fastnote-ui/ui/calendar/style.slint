@@ -14,7 +14,7 @@ export global CalendarStyle {
 
     public pure function status-color(status: int, overdue: bool) -> color {
         return overdue ? TaskStyle.row-danger
-            : status == 1 ? ShellPalette.accent
+            : status == 1 ? ShellPalette.primary-text
             : status == 2 ? ShellPalette.success
             : ShellPalette.text-secondary;
     }

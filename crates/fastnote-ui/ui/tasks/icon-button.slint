@@ -39,7 +39,7 @@ export component TaskIconButton inherits Rectangle {
         if root.checked: Image {
             x: 2px; y: 2px; width: 14px; height: 14px;
             source: @image-url("../../../../ui/icons/check.svg");
-            colorize: ShellPalette.on-accent;
+            colorize: ShellPalette.on-success;
         }
     }
     if !root.checkbox && (root.glyph == "" || root.glyph-with-icon): Image {

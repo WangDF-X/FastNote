@@ -127,7 +127,7 @@ mod tests {
     fn test_value_reads_the_confirmed_snapshot_without_applying_the_incoming_request() {
         let mut confirmed = DesktopSettings::default();
         for change in [
-            DesktopSetting::ThemeId(ThemeId::Coral),
+            DesktopSetting::ThemeId(ThemeId::GrayGreen),
             DesktopSetting::TodaySort(TodaySort::CreatedDescending),
             DesktopSetting::TodayShowUnscheduled(false),
             DesktopSetting::TodayShowCompleted(false),
@@ -142,7 +142,7 @@ mod tests {
         for (request, expected) in [
             (
                 DesktopSetting::ThemeId(ThemeId::Mint),
-                DesktopSetting::ThemeId(ThemeId::Coral),
+                DesktopSetting::ThemeId(ThemeId::GrayGreen),
             ),
             (
                 DesktopSetting::TodaySort(TodaySort::Priority),

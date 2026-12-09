@@ -192,7 +192,7 @@ export component NotesPage inherits Rectangle {
                                         padding: block.kind == 7 ? 10px : 0px;
                                         StyledText {
                                             text: block.text; default-color: ShellPalette.text-primary;
-                                            link-color: ShellPalette.accent;
+                                            link-color: ShellPalette.primary-text;
                                             link-clicked(url) => { root.open-link(url); }
                                             default-font-size: block.kind == 1 ? 26px : block.kind == 2 ? 23px : block.kind == 3 ? 20px : block.kind == 4 ? 18px : block.kind == 5 ? 16px : block.kind == 6 ? 15px : ShellDensity.body;
                                             default-font-family: block.kind == 7 ? "Consolas" : block.kind >= 1 && block.kind <= 6 ? "SimHei" : "Microsoft YaHei UI";

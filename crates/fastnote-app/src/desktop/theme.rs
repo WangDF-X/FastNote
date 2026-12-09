@@ -252,9 +252,9 @@ mod tests {
             ..Default::default()
         };
         state.system_changed(Some(false));
-        let snapshot = state.snapshot(ThemeMode::Light, ThemeId::Coral);
+        let snapshot = state.snapshot(ThemeMode::Light, ThemeId::GrayGreen);
         assert!(snapshot.dark);
         assert_eq!(snapshot.mode, ThemeMode::Dark);
-        assert_eq!(snapshot.id, ThemeId::Coral);
+        assert_eq!(snapshot.id, ThemeId::GrayGreen);
     }
 }
