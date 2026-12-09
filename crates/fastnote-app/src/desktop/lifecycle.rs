@@ -207,6 +207,9 @@ impl Runtime {
             ui.shell.pause_timers();
         });
         self.hide_menu();
+        // 退出时不播放淡出，直接释放窗口并取消尚未触发的隐藏计时。
+        self.ball_fade_timer.stop();
+        self.ball_fading_out.set(false);
         if self.ball.hide().is_err() {
             tracing::warn!("floating ball hide failed during exit");
         }

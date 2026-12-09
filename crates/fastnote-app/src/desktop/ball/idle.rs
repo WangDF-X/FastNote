@@ -30,7 +30,7 @@ impl Runtime {
 
     /// SET-02 §3.3：一次性 3 秒计时，无轮询，不延长主窗热缓存。
     pub(in crate::desktop) fn start_ball_idle(&self) {
-        if !self.ball.window().is_visible() {
+        if self.ball_fading_out.get() || !self.ball.window().is_visible() {
             self.ball_idle_timer.stop();
             return;
         }
@@ -52,7 +52,7 @@ impl Runtime {
     pub(in crate::desktop) fn ball_hover_changed(&self, hovered: bool) {
         self.ball_interacted();
         // 隐藏时的输入清理也会产生 hover=false；不能因此重新启动后台计时。
-        if !hovered && self.ball.window().is_visible() {
+        if !hovered && !self.ball_fading_out.get() && self.ball.window().is_visible() {
             self.start_ball_idle();
         }
     }

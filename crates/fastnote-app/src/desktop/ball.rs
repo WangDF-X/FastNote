@@ -1,6 +1,7 @@
 mod idle;
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use fastnote_core::{restore_ball, snap_ball, DesktopSetting, EntryMode};
 use fastnote_platform::{
@@ -10,13 +11,17 @@ use fastnote_platform::{
 use fastnote_ui::ToastKind;
 use slint::winit_030::winit::{platform::windows::WindowExtWindows, window::WindowLevel};
 use slint::winit_030::WinitWindowAccessor;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, TimerMode};
 
 use super::gesture::BallDrag;
 use super::presentation::activation::native_configuration;
 use super::presentation::{entry_view, Presentation};
 use super::runtime::{Completion, Runtime};
 use super::window::native_handle;
+
+/// ENTRY-01 §3.1：淡出完成后等待的 150ms 与出现时让首帧先绘制的延迟。
+const BALL_FADE_OUT: Duration = Duration::from_millis(150);
+const BALL_REVEAL_TICK: Duration = Duration::from_millis(16);
 
 impl Runtime {
     pub(super) fn change_entry(&self, mode: EntryMode) -> Result<(), ()> {
@@ -50,9 +55,8 @@ impl Runtime {
                 }
             }
             EntryMode::Ball => {
-                if let Some(tray) = self.tray.borrow().as_ref() {
-                    tray.set_visible(false).map_err(|_| ())?;
-                }
+                // 不在 Drop 前手动隐藏图标：set_visible(false) 已删除一次，
+                // tray-icon 的 Drop 会再次删除并打印 “Error removing system tray icon”。
                 let target = entry_view(self.presentation.get(), mode);
                 self.switch_presentation(target).map_err(|_| ())
             }
@@ -70,15 +74,9 @@ impl Runtime {
             Some(EntryMode::Ball) => self
                 .switch_presentation(entry_view(self.presentation.get(), EntryMode::Ball))
                 .is_ok(),
-            Some(EntryMode::Tray) => {
-                self.switch_presentation(entry_view(self.presentation.get(), EntryMode::Tray))
-                    .is_ok()
-                    && self
-                        .tray
-                        .borrow()
-                        .as_ref()
-                        .is_some_and(|tray| tray.set_visible(true).is_ok())
-            }
+            Some(EntryMode::Tray) => self
+                .switch_presentation(entry_view(self.presentation.get(), EntryMode::Tray))
+                .is_ok(),
             None => false,
         };
         if !restored {
@@ -89,8 +87,17 @@ impl Runtime {
     }
 
     pub(super) fn show_ball_window(&self) -> Result<(), ()> {
+        self.ball_fade_timer.stop();
+        self.ball_fading_out.set(false);
         if !self.ball.window().is_visible() {
             self.reset_ball_interaction();
+            // 隐藏时先立即归零，show 后下一帧再按 200ms 升到 1，避免残留动画。
+            self.ball.set_reveal_mode(0);
+            self.ball.set_reveal(0.0);
+        } else if self.ball.get_reveal() < 1.0 {
+            // 淡出途中又被要求显示：从当前值直接反向淡入。
+            self.ball.set_reveal_mode(1);
+            self.ball.set_reveal(1.0);
         }
         self.refresh_system_theme();
         let diameter = self.settings.borrow().ball_size as f64;
@@ -126,6 +133,44 @@ impl Runtime {
         drop(saved);
         *self.ball_position.borrow_mut() = Some(position);
         self.start_ball_idle();
+        self.reveal_ball();
+        Ok(())
+    }
+
+    /// 等原生窗口绘制首帧后再升到 1，避免窗口创建开销吞掉淡入。
+    fn reveal_ball(&self) {
+        let target = self.ball.as_weak();
+        self.ball_fade_timer
+            .start(TimerMode::SingleShot, BALL_REVEAL_TICK, move || {
+                if let Some(ball) = target.upgrade() {
+                    if ball.window().is_visible() && ball.get_reveal_mode() == 0 {
+                        ball.set_reveal_mode(1);
+                        ball.set_reveal(1.0);
+                    }
+                }
+            });
+    }
+
+    /// ENTRY-01 §3.1：先淡出 150ms，再释放原生窗口；期间忽略指针。
+    pub(super) fn hide_ball_window(&self) -> Result<(), ()> {
+        // 用淡出标记而不是当前透明度判断：淡入首帧前透明时也必须能正常收起。
+        if !self.ball.window().is_visible() || self.ball_fading_out.get() {
+            return Ok(());
+        }
+        self.ball_idle_timer.stop();
+        self.ball_fading_out.set(true);
+        self.ball.set_reveal_mode(2);
+        self.ball.set_reveal(0.0);
+        let target = self.ball.as_weak();
+        self.ball_fade_timer
+            .start(TimerMode::SingleShot, BALL_FADE_OUT, move || {
+                let Some(ball) = target.upgrade() else {
+                    return;
+                };
+                if ball.hide().is_err() {
+                    tracing::warn!(phase = "ball_hide", "floating ball hide failed after fade");
+                }
+            });
         Ok(())
     }
 
@@ -187,6 +232,7 @@ impl Runtime {
         self.check_ui_lease();
         if self.presentation.get() != Presentation::Ball
             || !self.ball.window().is_visible()
+            || self.ball_fading_out.get()
             || self.finished.get()
             || self.closing.get()
         {

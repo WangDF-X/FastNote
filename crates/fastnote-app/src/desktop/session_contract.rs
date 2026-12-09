@@ -111,6 +111,22 @@ fn test_normal_hidden_runtime_starts_absent_and_only_initializes_ui_when_request
 }
 
 #[test]
+fn test_switching_to_ball_drops_the_tray_once_without_hiding_it_first() {
+    let ball = include_str!("ball.rs");
+    let branch = ball
+        .split_once("EntryMode::Ball => {")
+        .unwrap()
+        .1
+        .split_once("if result.is_ok()")
+        .unwrap()
+        .0;
+    // set_visible(false) 会先删除图标，随后 Drop 再删一次并打印
+    // “Error removing system tray icon”；切换只允许由 Drop 删除一次。
+    assert!(!branch.contains("tray.set_visible(false)"));
+    assert!(ball.contains("self.tray.borrow_mut().take();"));
+}
+
+#[test]
 fn test_restored_startup_builds_the_baseline_before_loaded_and_only_then_reports_success() {
     let dispatch = include_str!("worker/dispatch.rs");
     assert!(

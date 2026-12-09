@@ -1,6 +1,6 @@
 ﻿# ENTRY-01 悬浮球入口
 
-> 文档编号：ENTRY-01 ｜ 模块：02 桌面常驻入口 ｜ 状态：In Progress ｜ 更新日期：2026-11-22
+> 文档编号：ENTRY-01 ｜ 模块：02 桌面常驻入口 ｜ 状态：In Progress ｜ 更新日期：2026-12-09
 > 上游：[ARCH-06](../00-architecture/06-platform-integration.md)、[product §1.2–1.4](../../product.md) ｜ 下游：[SHELL-01](../01-app-shell/01-overview.md)、[ENTRY-02](02-tray-and-lifecycle.md)、[SET-02](../08-settings/02-general-and-appearance.md)
 
 ---
@@ -44,7 +44,7 @@
 | 图标 | Slint Image，居中；Windows v1 浅色使用现有小尺寸彩色 SVG，深色使用现有反色 SVG，不手工重新着色 |
 | 层级 | AlwaysOnTop / LevelAboveNormal；始终浮于普通窗口之上，但允许被全屏窗口覆盖 |
 | 交互 | 不提供鼠标穿透；球体始终正常接收点击、右键、悬停和拖拽事件 |
-| 动画 | 无持续动画；闲置满3秒后600ms ease-in-out缓降，交互立即恢复100%；出现 fade-in 200ms / 消失 fade-out 150ms 仍为未接入的后续项 |
+| 动画 | 无持续动画；闲置满3秒后600ms ease-in-out缓降，交互立即恢复100%；出现 fade-in 200ms / 消失 fade-out 150ms 已于 2026-12-09 接入：淡出结束后由应用层延迟释放原生窗口，期间忽略指针与闲置计时 |
 
 ### 3.2 渲染模式
 
@@ -154,7 +154,7 @@
 2. 检测平台能力：Windows/macOS 通过；Linux → 检查 X11/Wayland
 3. 创建无边框窗口，加载 Logo Image，设置 alpha/layer
 4. 注册鼠标事件：press + move(超过4px→drag), click, right_click
-5. 校验工作区位置 → 仅在主窗隐藏时显示，主窗可见时不显示球（不接入出现/消失 fade；闲置缓降按 SET-02 §3.3）
+5. 校验工作区位置 → 仅在主窗隐藏时显示，主窗可见时不显示球（出现/消失 fade 按 §3.1；闲置缓降按 SET-02 §3.3）
 ```
 
 ### 7.2 失败降级

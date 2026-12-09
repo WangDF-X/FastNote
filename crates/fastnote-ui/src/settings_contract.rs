@@ -216,7 +216,7 @@ fn test_ball_restore_clears_old_hover_and_grab_before_arming_a_fresh_idle_deadli
         .unwrap()
         .0;
     assert!(
-        hide.find("self.ball.hide()").unwrap()
+        hide.find("self.hide_ball_window()?;").unwrap()
             < hide.find("self.reset_ball_interaction();").unwrap()
     );
 }
@@ -225,12 +225,14 @@ fn test_ball_restore_clears_old_hover_and_grab_before_arming_a_fresh_idle_deadli
 fn test_hidden_ball_input_cleanup_cannot_rearm_the_idle_timer_or_finish_an_old_drag() {
     let idle = include_str!("../../fastnote-app/src/desktop/ball/idle.rs");
     let timer = idle.split_once("fn start_ball_idle(").unwrap().1;
-    assert!(timer.contains("if !self.ball.window().is_visible() {"));
+    assert!(timer.contains("if self.ball_fading_out.get() || !self.ball.window().is_visible() {"));
     assert!(
         timer.find("self.ball_idle_timer.stop();").unwrap() < timer.find("let target =").unwrap()
     );
     let hover = idle.split_once("fn ball_hover_changed(").unwrap().1;
-    assert!(hover.contains("if !hovered && self.ball.window().is_visible() {"));
+    assert!(hover.contains(
+        "if !hovered && !self.ball_fading_out.get() && self.ball.window().is_visible() {"
+    ));
     let ball = include_str!("../../fastnote-app/src/desktop/ball.rs");
     let pointer = ball
         .split_once("fn ball_pointer(")

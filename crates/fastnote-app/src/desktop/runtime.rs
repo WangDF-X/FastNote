@@ -94,6 +94,10 @@ pub(super) struct Runtime {
     pub ball_position: RefCell<Option<BallPosition>>,
     pub geometry_timer: Timer,
     pub ball_idle_timer: Timer,
+    /// ENTRY-01 §3.1：出现首帧延迟与淡出后的隐藏计时。
+    pub ball_fade_timer: Timer,
+    /// 淡出期间忽略指针与悬停，避免重新启动闲置计时。
+    pub ball_fading_out: Cell<bool>,
     /// 已设置过大图标的 HWND；窗口重建后 HWND 变化，用于避免每次 Resized 重复设置。
     pub main_icon: Cell<isize>,
     pub main_caption: Cell<isize>,
@@ -228,6 +232,8 @@ impl Runtime {
             ball_position: RefCell::new(None),
             geometry_timer: Timer::default(),
             ball_idle_timer: Timer::default(),
+            ball_fade_timer: Timer::default(),
+            ball_fading_out: Cell::new(false),
             main_icon: Cell::new(0),
             main_caption: Cell::new(0),
             main_frame: Cell::new(None),
