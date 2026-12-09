@@ -1,6 +1,7 @@
 //! SET-01–03：进程内设置会话与同一 DB worker 的即时保存闭环。
 
 mod actions;
+mod autostart;
 mod density;
 mod flow;
 mod global;
@@ -33,6 +34,8 @@ enum WritePhase {
 
 enum PreparedSetting {
     Entry(Option<EntryMode>),
+    /// 写入前的系统启动项原文；`None` 表示原先未注册。
+    Autostart(Option<String>),
     Hotkeys(Box<PreparedHotkeys<WindowsHotkey>>),
 }
 
@@ -105,7 +108,9 @@ fn is_binding(change: &DesktopSetting) -> bool {
 fn is_platform(change: &DesktopSetting) -> bool {
     matches!(
         change,
-        DesktopSetting::EntryMode(_) | DesktopSetting::HotkeysEnabled(_)
+        DesktopSetting::EntryMode(_)
+            | DesktopSetting::Autostart(_)
+            | DesktopSetting::HotkeysEnabled(_)
     ) || matches!(change, DesktopSetting::Shortcut(command, _) if command.is_global())
 }
 
@@ -168,10 +173,21 @@ impl Runtime {
         let hotkey_retry = changes.iter().any(|change| matches!(change, DesktopSetting::Shortcut(command, value)
             if command.is_global() && !value.is_empty() && self.settings.borrow().hotkeys_enabled
                 && self.hotkeys.borrow().status(*command) != hotkeys::RegistrationStatus::Registered));
+        // 系统项在会话内被外部改动时，再次点击同一状态也要重新写入。
+        let autostart_retry = changes.iter().any(|change| {
+            let DesktopSetting::Autostart(value) = change else {
+                return false;
+            };
+            matches!(
+                fastnote_platform::autostart_status(),
+                Ok(status) if (status == fastnote_platform::AutostartStatus::Enabled) != *value
+            )
+        });
         if unchanged
             && !reset
             && !entry_retry
             && !hotkey_retry
+            && !autostart_retry
             && !changes
                 .iter()
                 .any(|change| self.settings_session.borrow().flow.busy(change.key()))
@@ -278,6 +294,35 @@ impl Runtime {
                 self.change_entry(*mode)
                     .map(|()| Some(PreparedSetting::Entry(previous)))
                     .map_err(|()| "入口切换失败，已恢复原模式，请重试。".to_owned())
+            } else if let Some(DesktopSetting::Autostart(value)) = request.changes.first() {
+                if !fastnote_platform::autostart_available() {
+                    Err("当前为便携或未安装运行，安装后可用。".to_owned())
+                } else {
+                    // 读取原始命令既用于回滚，也保证状态不可读时不会盲写。
+                    fastnote_platform::autostart_command()
+                        .map_err(|error| {
+                            tracing::warn!(
+                                phase = "autostart_read",
+                                kind = error.diagnostic_kind(),
+                                native_code = error.native_code(),
+                                "autostart command unavailable"
+                            );
+                            "无法读取系统自启状态，暂不能修改开机启动。".to_owned()
+                        })
+                        .and_then(|previous| {
+                            fastnote_platform::set_autostart(*value)
+                                .map(|()| Some(PreparedSetting::Autostart(previous)))
+                                .map_err(|error| {
+                                    tracing::warn!(
+                                        phase = "autostart_write",
+                                        kind = error.diagnostic_kind(),
+                                        native_code = error.native_code(),
+                                        "autostart update failed"
+                                    );
+                                    "系统启动项写入失败，已恢复原设置，请重试。".to_owned()
+                                })
+                        })
+                }
             } else if request.changes.iter().any(is_platform) {
                 let mut after = before.clone();
                 for change in &request.changes {
@@ -342,6 +387,9 @@ impl Runtime {
             Some(PreparedSetting::Entry(None)) => {
                 self.show_recovery_main("settings_entry_rollback");
                 false
+            }
+            Some(PreparedSetting::Autostart(previous)) => {
+                fastnote_platform::restore_autostart(previous.as_deref()).is_ok()
             }
             Some(PreparedSetting::Hotkeys(prepared)) => {
                 self.hotkeys.borrow_mut().rollback(prepared).is_ok()

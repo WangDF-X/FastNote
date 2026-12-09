@@ -192,6 +192,8 @@ impl ThemeMode {
 pub struct DesktopSettings {
     /// 用户选择的入口模式。
     pub entry_mode: EntryMode,
+    /// 系统实际自启状态的持久化快照；读取时校准，变更需平台注册。
+    pub autostart: bool,
     /// 明暗偏好。
     pub theme: ThemeMode,
     /// 主题风格身份。
@@ -232,6 +234,7 @@ impl Default for DesktopSettings {
     fn default() -> Self {
         Self {
             entry_mode: EntryMode::Ball,
+            autostart: false,
             theme: ThemeMode::System,
             theme_id: ThemeId::ClassicBlue,
             week_start: WeekStart::default(),
@@ -262,6 +265,8 @@ impl Default for DesktopSettings {
 pub enum DesktopSetting {
     /// 入口形态。
     EntryMode(EntryMode),
+    /// 开机启动；修改需先完成平台注册或注销。
+    Autostart(bool),
     /// 明暗偏好三态。
     Theme(ThemeMode),
     /// 主题风格身份。
@@ -301,6 +306,7 @@ impl DesktopSetting {
     pub fn key(&self) -> &'static str {
         match self {
             Self::EntryMode(_) => "general.entry_mode",
+            Self::Autostart(_) => "general.autostart",
             Self::Theme(_) => "appearance.theme",
             Self::ThemeId(_) => "appearance.theme_id",
             Self::WeekStart(_) => "appearance.week_starts_on",
@@ -339,6 +345,17 @@ mod tests {
         assert!(!settings.first_run_done);
         assert_eq!(settings.today_preferences, TodayPreferences::default());
     }
+    #[test]
+    fn test_autostart_uses_the_confirmed_key_and_round_trips() {
+        let mut settings = DesktopSettings::default();
+        assert!(!settings.autostart);
+        let change = DesktopSetting::Autostart(true);
+        assert_eq!(change.key(), "general.autostart");
+        assert_eq!(settings.value(&change), DesktopSetting::Autostart(false));
+        settings.apply(&change);
+        assert!(settings.autostart);
+    }
+
     #[test]
     fn test_enum_values_round_trip_without_unknown_fallback() {
         for value in [EntryMode::Ball, EntryMode::Tray] {

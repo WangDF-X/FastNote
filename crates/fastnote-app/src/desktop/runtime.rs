@@ -72,6 +72,10 @@ pub(super) struct Runtime {
     pub tray: RefCell<Option<WindowsTray>>,
     pub hotkeys: RefCell<super::settings::hotkeys::GlobalHotkeys>,
     pub entry: Cell<Option<EntryMode>>,
+    /// 便携/未安装运行时禁用开机启动开关与托盘勾选项。
+    pub autostart_available: Cell<bool>,
+    /// 启动期系统自启修复每次运行最多一次。
+    pub autostart_checked: Cell<bool>,
     pub ready: Cell<bool>,
     pub initialized: Cell<bool>,
     pub hidden_start: bool,
@@ -204,6 +208,8 @@ impl Runtime {
             tray: RefCell::new(None),
             hotkeys: RefCell::new(super::settings::hotkeys::GlobalHotkeys::default()),
             entry: Cell::new(None),
+            autostart_available: Cell::new(false),
+            autostart_checked: Cell::new(false),
             ready: Cell::new(false),
             initialized: Cell::new(false),
             hidden_start: hidden,
@@ -420,6 +426,7 @@ impl Runtime {
         self.sync_setting_preview();
         self.sync_setting_view();
         self.sync_notification_status();
+        self.sync_autostart();
         self.sync_task_editor();
     }
 

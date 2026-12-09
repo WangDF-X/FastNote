@@ -6,7 +6,7 @@ use crossbeam_channel::{Sender, TrySendError};
 use fastnote_core::EntryMode;
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use tray_icon::{
-    menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
 };
 
@@ -59,6 +59,7 @@ pub struct WindowsTray {
     icon: TrayIcon,
     actions: HashMap<String, EntryAction>,
     shortcut_items: Vec<(&'static str, MenuItem)>,
+    autostart: CheckMenuItem,
 }
 
 impl WindowsTray {
@@ -83,6 +84,9 @@ impl WindowsTray {
         append("设置", EntryAction::Navigate("设置"))?;
         append("切换到悬浮球", EntryAction::Switch(EntryMode::Ball))?;
         menu.append(&PredefinedMenuItem::separator())?;
+        let autostart = CheckMenuItem::new("开机启动", false, false, None);
+        menu.append(&autostart)?;
+        menu.append(&PredefinedMenuItem::separator())?;
         append("退出 FastNote", EntryAction::Quit)?;
         let icon = TrayIconBuilder::new()
             .with_tooltip("FastNote")
@@ -94,6 +98,7 @@ impl WindowsTray {
             icon,
             actions,
             shortcut_items,
+            autostart,
         })
     }
 
@@ -102,9 +107,18 @@ impl WindowsTray {
         self.icon.id().as_ref() == id
     }
 
-    /// 解析当前菜单项，不接受已销毁入口的旧菜单事件。
+    /// 解析当前菜单项，不接受已销毁入口的旧菜单事件；勾选项按点击后的实际状态返回。
     pub fn menu_action(&self, id: &str) -> Option<EntryAction> {
+        if self.autostart.id().as_ref() == id {
+            return Some(EntryAction::SetAutostart(self.autostart.is_checked()));
+        }
         self.actions.get(id).copied()
+    }
+
+    /// 与设置页共用系统实际状态；便携/未安装运行时禁用勾选项。
+    pub fn set_autostart(&self, available: bool, checked: bool) {
+        self.autostart.set_enabled(available);
+        self.autostart.set_checked(available && checked);
     }
 
     /// 切换时先隐藏旧入口，目标入口成功后再销毁旧句柄，失败可恢复。

@@ -145,7 +145,10 @@ fn test_data_risks_actual_results_previews_and_capacity_warnings_remain_visible(
     assert!(storage.contains("value: root.view.available-size;"));
     let general = include_str!("../ui/components/general-settings.slint");
     assert!(general.contains("description: root.entry-available ? \"\" : \"桌面入口暂不可用"));
-    assert!(general.contains("title: \"开机启动\"; status: \"后续开放"));
+    assert!(general.contains("title: \"开机启动\""));
+    assert!(general.contains("status: \"安装后可用\""));
+    assert!(general.contains("checked: root.view.autostart.checked;"));
+    assert!(general.contains("settings:autostart:\" + (value ? \"true\" : \"false\")"));
     assert!(general.contains("title: \"主题风格\""));
     assert!(!general.contains("title: \"主题风格\"; status: \"后续开放"));
     let hotkeys = include_str!("../ui/settings/hotkeys.slint");
@@ -197,7 +200,7 @@ fn test_setting_helpers_and_data_segments_keep_palette_density_and_general_help_
 }
 
 #[test]
-fn test_four_general_binary_rows_bind_confirmed_values_original_actions_and_focus_keys() {
+fn test_general_binary_rows_bind_confirmed_values_original_actions_and_focus_keys() {
     let general = include_str!("../ui/components/general-settings.slint");
     let binary = include_str!("../ui/settings/binary.slint");
     let rows = component_blocks(general, "BinarySetting {");

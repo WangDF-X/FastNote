@@ -245,6 +245,8 @@ pub trait EntryPlatform: Send + Sync {
 - 便携版/未安装运行时不提供自启（路径不稳定）；UI 禁用并说明「安装后可用」。
 - 卸载程序删除 FastNote 自启项但默认保留 ARCH-04 数据目录；不得因移除自启删除数据库。
 
+> **Windows v1 实现（2026-12-09 接入，AC-PLAT-05 手工验证通过）：** 写入 HKCU `Software\Microsoft\Windows\CurrentVersion\Run` 的 `FastNote` 值，内容为带引号的当前可执行文件加 `--hidden`，写入后读回精确校验；失败按写入前原文恢复。启动时以系统实际项为权威校准 `general.autostart`，区分未注册、已启用、路径不匹配；安装路径变化后每次启动最多修复一次，修复失败删除失效项、将有效状态设为关闭并提示一次。仅当可执行文件位于 `FOLDERID_UserProgramFiles\FastNote` 时提供开关，便携/未安装运行显示「安装后可用」。托盘菜单「开机启动」勾选项与设置页共用同一系统状态。
+
 ---
 
 ## 8. 单实例、唤醒与退出

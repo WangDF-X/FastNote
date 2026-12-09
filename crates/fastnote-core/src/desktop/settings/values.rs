@@ -16,6 +16,7 @@ impl DesktopSettings {
     pub fn value(&self, change: &DesktopSetting) -> DesktopSetting {
         match change {
             DesktopSetting::EntryMode(_) => DesktopSetting::EntryMode(self.entry_mode),
+            DesktopSetting::Autostart(_) => DesktopSetting::Autostart(self.autostart),
             DesktopSetting::Theme(_) => DesktopSetting::Theme(self.theme),
             DesktopSetting::ThemeId(_) => DesktopSetting::ThemeId(self.theme_id),
             DesktopSetting::WeekStart(_) => DesktopSetting::WeekStart(self.week_start),
@@ -51,6 +52,7 @@ impl DesktopSettings {
     pub fn apply(&mut self, change: &DesktopSetting) {
         match change {
             DesktopSetting::EntryMode(value) => self.entry_mode = *value,
+            DesktopSetting::Autostart(value) => self.autostart = *value,
             DesktopSetting::Theme(value) => self.theme = *value,
             DesktopSetting::ThemeId(value) => self.theme_id = *value,
             DesktopSetting::WeekStart(value) => self.week_start = *value,

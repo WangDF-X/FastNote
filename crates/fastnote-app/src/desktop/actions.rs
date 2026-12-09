@@ -185,6 +185,17 @@ impl Runtime {
                     false,
                 );
             }
+            Some(EntryAction::SetAutostart(value)) => {
+                if !self.queue_setting(
+                    vec![DesktopSetting::Autostart(value)],
+                    "general.autostart",
+                    false,
+                    false,
+                ) {
+                    // 队列拒绝或正在保存时，把勾选项恢复为已确认状态。
+                    self.sync_autostart();
+                }
+            }
             Some(EntryAction::Quit) => self.request_close(true),
             None => {}
         }

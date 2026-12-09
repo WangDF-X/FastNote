@@ -32,6 +32,10 @@ impl Runtime {
                 }
                 match WindowsTray::new() {
                     Ok(tray) => {
+                        tray.set_autostart(
+                            self.autostart_available.get(),
+                            self.settings.borrow().autostart,
+                        );
                         *self.tray.borrow_mut() = Some(tray);
                         Ok(())
                     }

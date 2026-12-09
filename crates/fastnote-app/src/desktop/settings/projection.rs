@@ -39,6 +39,7 @@ fn field(
         DesktopSetting::TodayShowUnscheduled(v)
         | DesktopSetting::TodayShowCompleted(v)
         | DesktopSetting::TodayLaterCollapsed(v)
+        | DesktopSetting::Autostart(v)
         | DesktopSetting::HotkeysEnabled(v) => field.checked = v,
         _ => {}
     }
@@ -111,6 +112,8 @@ impl Runtime {
                     &settings,
                     DesktopSetting::EntryMode(Default::default()),
                 ),
+                autostart: field(&session, &settings, DesktopSetting::Autostart(false)),
+                autostart_available: self.autostart_available.get(),
                 close: field(
                     &session,
                     &settings,
