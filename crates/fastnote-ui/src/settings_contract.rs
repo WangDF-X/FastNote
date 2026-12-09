@@ -18,13 +18,15 @@ fn test_settings_keep_five_fixed_groups_data_subnavigation_and_about_page() {
     assert!(MAIN.contains("section == \"data\" ? \"settings:section:data\""));
     assert!(MAIN.contains("AboutPage {"));
     let general = include_str!("../ui/components/general-settings.slint");
-    assert!(general.contains("开机启动\"; status: \"后续开放"));
+    assert!(general.contains("title: \"开机启动\""));
+    assert!(general.contains("status: \"安装后可用\""));
+    assert!(general.contains("checked: root.view.autostart.checked;"));
+    assert!(general.contains("settings:autostart:\" + (value ? \"true\" : \"false\")"));
     assert!(general.contains("title: \"主题风格\""));
     assert!(general.contains("for option[index] in root.view.theme-options: ThemeCard {"));
     assert!(general.contains("settings:appearance:theme:\" + option.id"));
     assert!(!general.contains("七主题完整规格尚待最终确认"));
     assert!(!general.contains("title: \"主题风格\"; status: \"后续开放"));
-    assert!(!general.contains("settings:autostart"));
 }
 
 #[test]

@@ -5,6 +5,7 @@ import { SettingCard } from "../settings/card.slint";
 import { SettingSlider } from "../settings/slider.slint";
 import { SettingsHeading, HelpTip } from "../settings/help.slint";
 import { BinarySetting } from "../settings/binary.slint";
+import { VisibilitySwitch } from "../settings/visibility-switch.slint";
 import { SettingsStyle, SettingsInfoRow, SettingsBadge } from "../settings/style.slint";
 import { SettingsView } from "../settings/types.slint";
 import { ThemeCard } from "../settings/theme-card.slint";
@@ -60,7 +61,30 @@ export component GeneralSettings inherits Rectangle {
                     selected(value) => { root.action("desktop:close-behavior:" + value); }
                 }
                 Rectangle { height: 1px; background: ShellPalette.divider; }
-                SettingsInfoRow { title: "开机启动"; status: "后续开放"; help: "安装后可用。正式安装与自启能力将在独立开发阶段接入。"; }
+                if root.view.autostart-available: VerticalLayout {
+                    spacing: 2px;
+                    VisibilitySwitch {
+                        label: "开机启动";
+                        description: "登录系统后以 --hidden 冷驻留，只显示当前入口；写入当前用户的启动项。";
+                        checked: root.view.autostart.checked;
+                        checked-label: "已开启"; unchecked-label: "已关闭";
+                        enabled: root.enabled && !root.view.autostart.busy;
+                        focus-key: "settings:autostart";
+                        toggled(value) => { root.action("settings:autostart:" + (value ? "true" : "false")); }
+                    }
+                    if root.view.autostart.error != "": Text {
+                        text: root.view.autostart.error; wrap: word-wrap;
+                        font-size: ShellDensity.caption; color: ShellPalette.danger;
+                    }
+                    if root.view.autostart.busy: Text {
+                        text: "正在保存…"; font-size: ShellDensity.caption;
+                        color: ShellPalette.text-secondary;
+                    }
+                }
+                if !root.view.autostart-available: SettingsInfoRow {
+                    title: "开机启动"; status: "安装后可用";
+                    help: "便携或未安装运行不写入系统启动项；正式安装后可用。";
+                }
             }
             SettingCard {
                 title: "系统通知";

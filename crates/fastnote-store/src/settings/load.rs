@@ -15,7 +15,7 @@ pub(super) fn settings(connection: &Connection) -> Result<DesktopSettings, Store
     let mut statement = connection.prepare(
         "SELECT key, CASE WHEN length(CAST(value AS BLOB)) <= 4096 THEN value ELSE char(0) END
         FROM app_settings WHERE key IN (
-        'general.entry_mode','general.close_behavior','general.first_run_done',
+        'general.entry_mode','general.autostart','general.close_behavior','general.first_run_done',
         'hotkeys.enabled','hotkeys.show_app','hotkeys.new_task','hotkeys.new_note','hotkeys.new_journal',
         'shortcuts.open_today','shortcuts.open_calendar','shortcuts.open_notes',
         'shortcuts.open_journal','shortcuts.open_plans','shortcuts.open_settings',
@@ -53,6 +53,7 @@ pub(super) fn settings(connection: &Connection) -> Result<DesktopSettings, Store
         result.close_behavior,
         CloseBehavior::parse,
     );
+    result.autostart = read(&values, "general.autostart", result.autostart, parse_bool);
     result.density = read(
         &values,
         "appearance.density",

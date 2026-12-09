@@ -9,6 +9,8 @@ pub enum EntryAction {
     Navigate(&'static str),
     /// 切换互斥入口。
     Switch(EntryMode),
+    /// 写入或移除当前用户的开机启动项。
+    SetAutostart(bool),
     /// 完整退出。
     Quit,
 }

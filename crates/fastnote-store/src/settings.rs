@@ -159,6 +159,7 @@ fn encode(change: &DesktopSetting) -> Result<String, StoreError> {
         DesktopSetting::TodaySort(value) => value.as_str().to_owned(),
         DesktopSetting::CloseBehavior(value) => value.as_str().to_owned(),
         DesktopSetting::FirstRunDone(value)
+        | DesktopSetting::Autostart(value)
         | DesktopSetting::HotkeysEnabled(value)
         | DesktopSetting::TodayLaterCollapsed(value)
         | DesktopSetting::TodayShowUnscheduled(value)

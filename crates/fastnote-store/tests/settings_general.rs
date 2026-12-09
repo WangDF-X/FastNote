@@ -15,6 +15,7 @@ fn test_general_values_shortcuts_and_later_default_survive_reopen() {
     let mut store = SqliteSettings::open(&path, now()).unwrap();
     let changes = [
         DesktopSetting::Density(DisplayDensity::Compact),
+        DesktopSetting::Autostart(true),
         DesktopSetting::BallSize(96),
         DesktopSetting::BallOpacity(30),
         DesktopSetting::TodayLaterCollapsed(false),
@@ -49,6 +50,7 @@ fn test_missing_invalid_and_unknown_values_are_not_overwritten_on_read() {
         ("appearance.ball_size", "49"),
         ("appearance.ball_opacity", "31"),
         ("appearance.density", "dense"),
+        ("general.autostart", "yes"),
         ("shortcuts.save_current", "Primary+C"),
         ("hotkeys.new_note", "Shift+M"),
     ] {

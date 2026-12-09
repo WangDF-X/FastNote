@@ -26,6 +26,7 @@ impl Runtime {
                 let mode = settings.entry_mode;
                 *self.settings.borrow_mut() = settings;
                 self.sync_settings();
+                self.calibrate_autostart();
                 self.restore_settings_scroll(
                     &self.controller.borrow().shell_view().settings_section,
                 );

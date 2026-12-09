@@ -1,3 +1,4 @@
+mod autostart;
 mod caption;
 mod clipboard;
 mod data_dialog;
@@ -15,6 +16,10 @@ mod theme;
 mod tray;
 mod window;
 
+pub use autostart::{
+    autostart_available, autostart_command, autostart_status, repair_autostart, restore_autostart,
+    set_autostart, AutostartStatus, RepairOutcome,
+};
 pub use caption::configure_custom_caption;
 pub use clipboard::copy_path_text;
 pub use data_dialog::{pick_backup_directory, pick_backup_file, pick_fnzip_file, save_fnzip_file};

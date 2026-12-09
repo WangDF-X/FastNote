@@ -45,6 +45,7 @@ fn parse_change(action: &str, settings: &DesktopSettings) -> Option<DesktopSetti
             }
             DesktopSetting::BallOpacity(value)
         }
+        "settings:autostart" => DesktopSetting::Autostart(boolean(value)?),
         "settings:hotkeys:enabled" => DesktopSetting::HotkeysEnabled(boolean(value)?),
         "settings:tasks:sort" => DesktopSetting::TodaySort(TodaySort::parse(value)?),
         "settings:tasks:unscheduled" => DesktopSetting::TodayShowUnscheduled(boolean(value)?),
@@ -280,12 +281,20 @@ mod tests {
             parse_change("settings:appearance:ball-size:52", &settings),
             Some(DesktopSetting::BallSize(52))
         );
+        assert_eq!(
+            parse_change("settings:autostart:true", &settings),
+            Some(DesktopSetting::Autostart(true))
+        );
+        assert_eq!(
+            parse_change("settings:autostart:false", &settings),
+            Some(DesktopSetting::Autostart(false))
+        );
         for action in [
             "settings:appearance:ball-size:50",
             "settings:appearance:ball-opacity:99",
             "settings:tasks:completed:1",
             "settings:theme-id:mint",
-            "settings:autostart:true",
+            "settings:autostart:yes",
         ] {
             assert_eq!(parse_change(action, &settings), None);
         }

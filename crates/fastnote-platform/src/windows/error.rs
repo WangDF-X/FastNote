@@ -27,6 +27,12 @@ pub enum PlatformError {
     /// 选择器返回的路径不是有效 Unicode。
     #[error("Invalid local path")]
     InvalidPath,
+    /// 开机启动写入后读回校验失败。
+    #[error("Autostart verification failed")]
+    AutostartVerify,
+    /// 读取当前可执行文件或安装目录失败。
+    #[error("Autostart IO error")]
+    Io(#[from] std::io::Error),
 }
 
 impl PlatformError {
@@ -49,6 +55,8 @@ impl PlatformError {
             Self::Icon => "brand_icon",
             Self::InvalidTheme => "system_theme",
             Self::InvalidPath => "local_path",
+            Self::AutostartVerify => "autostart_verify",
+            Self::Io(_) => "autostart_io",
         }
     }
 }

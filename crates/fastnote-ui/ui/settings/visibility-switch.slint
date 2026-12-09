@@ -11,6 +11,9 @@ export component VisibilitySwitch inherits Rectangle {
     in property <string> focus-key;
     in property <bool> checked;
     in property <bool> enabled: true;
+    /// 无障碍状态词；默认用于显示/隐藏类开关，其它语义可覆盖。
+    in property <string> checked-label: "显示";
+    in property <string> unchecked-label: "隐藏";
     callback toggled(bool);
     height: ShellDensity.control-height + 8px;
     border-radius: TaskStyle.control-radius;
@@ -22,7 +25,7 @@ export component VisibilitySwitch inherits Rectangle {
     accessible-checkable: true;
     accessible-enabled: root.enabled;
     accessible-checked: root.checked;
-    accessible-label: root.label + (root.checked ? "，显示" : "，隐藏") + (root.description != "" ? "，说明：" + root.description : "");
+    accessible-label: root.label + (root.checked ? "，" + root.checked-label : "，" + root.unchecked-label) + (root.description != "" ? "，说明：" + root.description : "");
     accessible-action-default => { root.activate(); }
     private property <bool> focused: keyboard.has-focus;
     private property <int> focus-tick: ShellFocus.restore-tick;
