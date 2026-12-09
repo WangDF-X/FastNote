@@ -15,7 +15,7 @@ export component ShellControl inherits Rectangle {
     callback activated();
 
     private property <length> icon-size: navigation ? 18px : 16px;
-    private property <color> foreground: selected ? ShellPalette.accent : ShellPalette.text-secondary;
+    private property <color> foreground: selected ? ShellPalette.primary-text : ShellPalette.text-secondary;
     private property <int> focus-tick: ShellFocus.restore-tick;
     private property <bool> keyboard-focused: keyboard.has-focus;
 

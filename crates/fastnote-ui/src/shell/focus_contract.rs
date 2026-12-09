@@ -111,7 +111,7 @@ fn test_selection_menu_and_theme_do_not_leave_ungated_blue_focus_decoration() {
     assert!(select.contains("out property <bool> has-focus: keyboard.has-focus || menu.is-open;"));
     assert!(select.contains("changed popup-open => { if (!popup-open) { keyboard.focus(); } }"));
     let theme = include_str!("../../ui/components/theme-switch.slint");
-    assert!(theme.contains("colorize: mouse.has-hover || (ShellFocus.show-indicators && keyboard.has-focus) ? ShellPalette.accent : ShellPalette.text-secondary;"));
+    assert!(theme.contains("colorize: mouse.has-hover || (ShellFocus.show-indicators && keyboard.has-focus) ? ShellPalette.primary-text : ShellPalette.text-secondary;"));
     let menu = include_str!("../../ui/floating-ball.slint");
     assert!(menu.contains("border-width: ShellFocus.show-indicators && root.active-index == index && keyboard.has-focus ? 1px : 0px;"));
     assert!(menu.contains("root.active-index == index || mouse.has-hover ? ShellPalette.hover"));

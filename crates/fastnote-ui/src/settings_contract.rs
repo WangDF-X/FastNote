@@ -47,7 +47,7 @@ fn test_about_matches_brand_card_and_update_layout() {
     assert!(about.contains("VersionPill {"));
     assert!(about.contains("StatusPill {"));
     assert!(about.contains("root.update.state == 1 ? ShellPalette.success"));
-    assert!(about.contains("root.update.state == 2 ? ShellPalette.accent"));
+    assert!(about.contains("root.update.state == 2 ? ShellPalette.primary-text"));
     assert!(about.contains("root.update.state == 4 ? ShellPalette.warning"));
     assert!(about.contains("root.action(\"about:check\")"));
     assert!(about.contains("if root.update.banner-open"));

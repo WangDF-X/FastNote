@@ -24,7 +24,7 @@ component CaptionButton inherits Rectangle {
         y: (parent.height - self.height) / 2;
         width: 16px; height: 16px;
         source: root.icon;
-        colorize: root.close-button && (mouse.has-hover || mouse.pressed) ? ShellPalette.on-accent : ShellPalette.text-primary;
+        colorize: root.close-button && (mouse.has-hover || mouse.pressed) ? ShellPalette.on-danger : ShellPalette.text-primary;
         accessible-role: none;
     }
     Rectangle {

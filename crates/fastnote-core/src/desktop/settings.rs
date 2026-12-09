@@ -63,79 +63,9 @@ impl CloseBehavior {
     }
 }
 
-/// THEME-01 §9.1：七套内置主题身份；中文名称只用于界面。
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ThemeId {
-    /// 清新薄荷。
-    Mint,
-    /// 商务深蓝。
-    Navy,
-    /// 活力琥珀。
-    Amber,
-    /// 醒目珊瑚。
-    Coral,
-    /// 灵感紫罗兰。
-    Violet,
-    /// 极简石墨。
-    Graphite,
-    /// 经典亮蓝（默认，保留现有浅色品牌主色）。
-    #[default]
-    ClassicBlue,
-}
+mod theme;
 
-impl ThemeId {
-    /// 界面展示顺序。
-    pub const ALL: [Self; 7] = [
-        Self::Mint,
-        Self::Navy,
-        Self::Amber,
-        Self::Coral,
-        Self::Violet,
-        Self::Graphite,
-        Self::ClassicBlue,
-    ];
-
-    /// 稳定配置值。
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Mint => "mint",
-            Self::Navy => "navy",
-            Self::Amber => "amber",
-            Self::Coral => "coral",
-            Self::Violet => "violet",
-            Self::Graphite => "graphite",
-            Self::ClassicBlue => "classic_blue",
-        }
-    }
-
-    /// 仅用于界面的中文名称，不参与持久化。
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Mint => "清新薄荷",
-            Self::Navy => "商务深蓝",
-            Self::Amber => "活力琥珀",
-            Self::Coral => "醒目珊瑚",
-            Self::Violet => "灵感紫罗兰",
-            Self::Graphite => "极简石墨",
-            Self::ClassicBlue => "经典亮蓝",
-        }
-    }
-
-    /// 严格解析配置值，不接受中文名称、RGB 或未知别名。
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "mint" => Some(Self::Mint),
-            "navy" => Some(Self::Navy),
-            "amber" => Some(Self::Amber),
-            "coral" => Some(Self::Coral),
-            "violet" => Some(Self::Violet),
-            "graphite" => Some(Self::Graphite),
-            "classic_blue" => Some(Self::ClassicBlue),
-            _ => None,
-        }
-    }
-}
+pub use theme::ThemeId;
 
 /// ARCH-05 §7：主题三态；`system` 跟随 Windows 应用主题设置。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]

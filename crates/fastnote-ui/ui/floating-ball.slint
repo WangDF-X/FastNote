@@ -40,7 +40,9 @@ export component FloatingBall inherits Window {
         ball-face := Rectangle {
             width: root.diameter; height: root.diameter;
             border-radius: root.diameter / 2;
-            background: ShellPalette.accent;
+            // SET-02 §3.3（2026-12-09 二次修订）：球体底色使用主题色卡中的
+            // 第二个颜色 `primary-container`，既保留主题色又比主色更浅。
+            background: ShellPalette.primary-container;
             border-width: 1px;
             border-color: ShellPalette.border;
             opacity: root.idle-dimming ? root.idle-opacity : 1;

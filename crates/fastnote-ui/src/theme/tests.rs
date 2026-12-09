@@ -35,7 +35,7 @@ fn for_each_palette(mut check: impl FnMut(ThemeId, bool, &ResolvedPalette)) {
 }
 
 #[test]
-fn test_text_roles_meet_contrast_on_all_actual_surfaces_for_fourteen_palettes() {
+fn test_text_roles_meet_contrast_on_all_actual_surfaces_for_nine_palettes() {
     for_each_palette(|id, dark, resolved| {
         let p = &resolved.palette;
         let e = &resolved.extensions;
@@ -146,6 +146,13 @@ fn test_control_borders_and_task_state_marks_reach_three_to_one() {
             let label = format!("{} dark={dark} border/{name}", id.as_str());
             assert_contrast(&label, p.border, background, 3.0);
         }
+        // 任务行的进度标记改用 primary-text，保证亮黄/亮青主题也看得见。
+        assert_contrast(
+            &format!("{} dark={dark} primary-text/task-progress", id.as_str()),
+            e.primary_text,
+            e.task_progress,
+            3.0,
+        );
         assert_contrast(
             &format!("{} dark={dark} success/task-done", id.as_str()),
             s.success,
@@ -158,12 +165,6 @@ fn test_control_borders_and_task_state_marks_reach_three_to_one() {
             e.task_overdue,
             3.0,
         );
-        assert_contrast(
-            &format!("{} dark={dark} primary/task-progress", id.as_str()),
-            p.primary,
-            e.task_progress,
-            3.0,
-        );
     });
 }
 
@@ -172,7 +173,6 @@ fn test_control_borders_and_task_state_marks_reach_three_to_one() {
 #[test]
 fn test_task_auxiliary_text_meets_four_point_five_on_actual_row_backgrounds() {
     for_each_palette(|id, dark, resolved| {
-        let p = &resolved.palette;
         let s = &resolved.semantic;
         let e = &resolved.extensions;
         let danger = if dark {
@@ -190,11 +190,7 @@ fn test_task_auxiliary_text_meets_four_point_five_on_actual_row_backgrounds() {
         } else {
             s.success.darker(0.12)
         };
-        let accent = if dark {
-            p.primary.brighter(0.04)
-        } else {
-            p.primary.darker(0.12)
-        };
+        let accent = e.primary_text;
         for (name, background) in [
             ("task-todo", e.task_todo),
             ("task-progress", e.task_progress),
@@ -215,7 +211,7 @@ fn test_task_auxiliary_text_meets_four_point_five_on_actual_row_backgrounds() {
 }
 
 #[test]
-fn test_classic_blue_light_brand_color_and_all_seven_primary_colors_are_distinct() {
+fn test_classic_blue_light_brand_color_and_all_nine_primary_colors_are_distinct() {
     let classic = resolve(ThemeId::ClassicBlue, false);
     assert_eq!(
         classic.palette.primary,
@@ -230,7 +226,30 @@ fn test_classic_blue_light_brand_color_and_all_seven_primary_colors_are_distinct
         );
         colors.push(primary);
     }
-    assert_eq!(colors.len(), 7);
+    assert_eq!(colors.len(), 9);
+}
+
+/// 三套新增主题以参考图的中性底色、正文和语义角色为锚点，防止后续微调漂移。
+#[test]
+fn test_reference_palettes_keep_their_documenting_backgrounds_and_text() {
+    for (id, background, surface, text) in [
+        (ThemeId::GrayGreen, 0xED, 0xFF, 0x1A),
+        (ThemeId::WarmYellow, 0xF7, 0xFF, 0x11),
+    ] {
+        let palette = resolve(id, false).palette;
+        assert_eq!(palette.background.red(), background, "{id:?} background");
+        assert_eq!(palette.surface.red(), surface, "{id:?} surface");
+        assert_eq!(palette.text.red(), text, "{id:?} text");
+    }
+    // 墨黑霓虹的浅色版是推导出的浅底，深色版才使用参考图的 #161823。
+    let dark = resolve(ThemeId::InkNeon, true).palette;
+    assert_eq!(dark.background, Color::from_rgb_u8(0x16, 0x18, 0x23));
+    assert_eq!(dark.surface, Color::from_rgb_u8(0x25, 0x26, 0x32));
+    // 亮黄保留参考原色，靠 primary-text 承载文字可读性。
+    assert_eq!(
+        resolve(ThemeId::WarmYellow, false).palette.primary,
+        Color::from_rgb_u8(0xFF, 0xD1, 0x00)
+    );
 }
 
 #[test]

@@ -21,7 +21,7 @@ export component NoteModeButton inherits Rectangle {
     forward-focus: key;
     Image {
         width: 16px; height: 16px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-        source: root.icon; colorize: root.selected ? ShellPalette.accent : ShellPalette.text-secondary;
+        source: root.icon; colorize: root.selected ? ShellPalette.primary-text : ShellPalette.text-secondary;
         transform-rotation: root.icon-rotation;
         transform-origin: { x: self.width / 2, y: self.height / 2 };
         accessible-role: none;

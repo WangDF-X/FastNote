@@ -54,7 +54,7 @@ component BannerButton inherits Rectangle {
         text: root.label;
         font-size: glyph-only ? 15px : 13px;
         font-weight: glyph-only ? 400 : 500;
-        color: glyph-only ? (mouse-area.has-hover || mouse-area.pressed ? ShellPalette.danger : ShellPalette.text-secondary) : ShellPalette.accent;
+        color: glyph-only ? (mouse-area.has-hover || mouse-area.pressed ? ShellPalette.danger : ShellPalette.text-secondary) : ShellPalette.primary-text;
         vertical-alignment: center;
         accessible-role: none;
     }

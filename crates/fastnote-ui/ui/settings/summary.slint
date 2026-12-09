@@ -16,7 +16,7 @@ export component StatisticTile inherits Rectangle {
     accessible-label: root.label + "：" + root.value;
     Image {
         x: 12px; y: ShellDensity.compact ? 8px : 10px; width: 16px; height: 16px;
-        source: root.icon; colorize: ShellPalette.accent; accessible-role: none;
+        source: root.icon; colorize: ShellPalette.primary-text; accessible-role: none;
     }
     Text {
         x: 36px; y: ShellDensity.compact ? 6px : 8px;
