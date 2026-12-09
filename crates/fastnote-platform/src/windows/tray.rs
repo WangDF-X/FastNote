@@ -121,12 +121,6 @@ impl WindowsTray {
         self.autostart.set_checked(available && checked);
     }
 
-    /// 切换时先隐藏旧入口，目标入口成功后再销毁旧句柄，失败可恢复。
-    pub fn set_visible(&self, visible: bool) -> Result<(), PlatformError> {
-        self.icon.set_visible(visible)?;
-        Ok(())
-    }
-
     /// 更新菜单右侧的已确认组合文本，不创建系统级快捷键或改变菜单动作。
     pub fn set_shortcut_hints(&self, hints: &[(&str, &str)]) {
         for (label, item) in &self.shortcut_items {

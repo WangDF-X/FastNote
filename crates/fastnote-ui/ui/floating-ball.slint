@@ -6,6 +6,15 @@ export component FloatingBall inherits Window {
     in property <length> diameter: 48px;
     in property <float> idle-opacity: 0.9;
     in-out property <bool> idle: false;
+    /// ENTRY-01 §3.1：出现 200ms / 消失 150ms；app 负责淡出后的实际隐藏。
+    in-out property <float> reveal: 1;
+    /// 0 立即归零（隐藏时重置），1 出现，2 消失；由 app 在改 reveal 前设置。
+    in property <int> reveal-mode: 1;
+    animate reveal {
+        duration: root.reveal-mode == 0 ? 0ms : root.reveal-mode == 2 ? 150ms : 200ms;
+        easing: ease-in-out;
+        iteration-count: 1;
+    }
     out property <bool> hovered: ball-touch.has-hover;
     out property <bool> pressed: ball-touch.pressed;
     callback hover-changed(bool);
@@ -24,36 +33,41 @@ export component FloatingBall inherits Window {
 
     private property <bool> idle-dimming: root.idle && !root.hovered && !root.pressed;
 
-    ball-face := Rectangle {
+    reveal-layer := Rectangle {
         width: root.diameter; height: root.diameter;
-        border-radius: root.diameter / 2;
-        background: ShellPalette.accent;
-        border-width: 1px;
-        border-color: ShellPalette.border;
-        opacity: root.idle-dimming ? root.idle-opacity : 1;
-        // SET-02 §3.3：3 秒计时仍归 app；这里只执行有限缓降，交互立即中止并恢复。
-        animate opacity {
-            duration: root.idle-dimming ? 600ms : 0ms;
-            easing: ease-in-out;
-            iteration-count: 1;
-        }
-        Image {
-            x: parent.width / 6; y: parent.height / 6; width: parent.width * 2 / 3; height: self.width;
-            source: ShellPalette.brand-icon-small;
-            accessible-role: none;
-        }
-        ball-touch := TouchArea {
-            changed has-hover => { root.hover-changed(self.has-hover); }
-            mouse-cursor: pointer;
-            pointer-event(event) => {
-                if (event.button == PointerEventButton.left) {
-                    if (event.kind == PointerEventKind.down) { root.pointer-phase(0); }
-                    if (event.kind == PointerEventKind.up) { root.pointer-phase(2); }
-                }
-                if (event.kind == PointerEventKind.cancel) { root.pointer-phase(3); }
-                if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) { root.menu-requested(); }
+        // 外层只负责出现/消失透明度，内层继续负责闲置缓降，两者互不覆盖。
+        opacity: root.reveal;
+        ball-face := Rectangle {
+            width: root.diameter; height: root.diameter;
+            border-radius: root.diameter / 2;
+            background: ShellPalette.accent;
+            border-width: 1px;
+            border-color: ShellPalette.border;
+            opacity: root.idle-dimming ? root.idle-opacity : 1;
+            // SET-02 §3.3：3 秒计时仍归 app；这里只执行有限缓降，交互立即中止并恢复。
+            animate opacity {
+                duration: root.idle-dimming ? 600ms : 0ms;
+                easing: ease-in-out;
+                iteration-count: 1;
             }
-            moved => { if (self.pressed) { root.pointer-phase(1); } }
+            Image {
+                x: parent.width / 6; y: parent.height / 6; width: parent.width * 2 / 3; height: self.width;
+                source: ShellPalette.brand-icon-small;
+                accessible-role: none;
+            }
+            ball-touch := TouchArea {
+                changed has-hover => { root.hover-changed(self.has-hover); }
+                mouse-cursor: pointer;
+                pointer-event(event) => {
+                    if (event.button == PointerEventButton.left) {
+                        if (event.kind == PointerEventKind.down) { root.pointer-phase(0); }
+                        if (event.kind == PointerEventKind.up) { root.pointer-phase(2); }
+                    }
+                    if (event.kind == PointerEventKind.cancel) { root.pointer-phase(3); }
+                    if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) { root.menu-requested(); }
+                }
+                moved => { if (self.pressed) { root.pointer-phase(1); } }
+            }
         }
     }
 }

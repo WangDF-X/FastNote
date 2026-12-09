@@ -34,6 +34,36 @@ fn test_ball_idle_fades_once_for_600ms_and_interaction_restores_opacity_immediat
 }
 
 #[test]
+fn test_ball_reveals_in_200ms_and_conceals_in_150ms_before_hiding() {
+    let compact = BALL.split_whitespace().collect::<String>();
+    assert!(compact.contains("in-outproperty<float>reveal:1;"));
+    assert!(compact.contains("inproperty<int>reveal-mode:1;"));
+    assert!(compact.contains("reveal-layer:=Rectangle{"));
+    assert!(compact.contains("opacity:root.reveal;"));
+    let animation = compact
+        .split_once("animatereveal{")
+        .unwrap()
+        .1
+        .split_once('}')
+        .unwrap()
+        .0;
+    assert!(animation.contains("duration:root.reveal-mode==0?0ms:root.reveal-mode==2?150ms:200ms;"));
+    assert!(animation.contains("easing:ease-in-out;"));
+    let app = include_str!("../../fastnote-app/src/desktop/ball.rs");
+    assert!(app.contains("const BALL_FADE_OUT: Duration = Duration::from_millis(150);"));
+    assert!(app.contains("self.ball.set_reveal_mode(0);"));
+    assert!(app.contains("ball.set_reveal_mode(1);"));
+    assert!(app.contains("self.ball.set_reveal_mode(2);"));
+    assert!(app.contains("self.ball.set_reveal(0.0);"));
+    assert!(app.contains("ball.set_reveal(1.0);"));
+    assert!(app.contains("TimerMode::SingleShot, BALL_FADE_OUT"));
+    assert!(app.contains("BALL_REVEAL_TICK"));
+    assert!(app.contains("self.ball_fading_out.get()"));
+    let presentation = include_str!("../../fastnote-app/src/desktop/presentation/mod.rs");
+    assert!(presentation.contains("self.hide_ball_window()?;"));
+}
+
+#[test]
 fn test_ball_and_settings_preview_share_theme_accent_without_recoloring_the_logo() {
     let face = BALL
         .split_once("ball-face := Rectangle {")

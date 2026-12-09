@@ -167,6 +167,53 @@ fn test_control_borders_and_task_state_marks_reach_three_to_one() {
     });
 }
 
+/// D-UI-01 / AC-UI-13：任务行辅助文字必须在其实际底色上达到 4.5:1，
+/// 不只是图标标记的 3:1。派生规则与 `ui/tasks/task-style.slint` 保持一致。
+#[test]
+fn test_task_auxiliary_text_meets_four_point_five_on_actual_row_backgrounds() {
+    for_each_palette(|id, dark, resolved| {
+        let p = &resolved.palette;
+        let s = &resolved.semantic;
+        let e = &resolved.extensions;
+        let danger = if dark {
+            s.danger.brighter(0.04)
+        } else {
+            s.danger.darker(0.08)
+        };
+        let warning = if dark {
+            s.warning.brighter(0.04)
+        } else {
+            s.warning.darker(0.12)
+        };
+        let success = if dark {
+            s.success.brighter(0.04)
+        } else {
+            s.success.darker(0.12)
+        };
+        let accent = if dark {
+            p.primary.brighter(0.04)
+        } else {
+            p.primary.darker(0.12)
+        };
+        for (name, background) in [
+            ("task-todo", e.task_todo),
+            ("task-progress", e.task_progress),
+            ("task-done", e.task_done),
+            ("task-overdue", e.task_overdue),
+        ] {
+            for (kind, foreground) in [
+                ("danger", danger),
+                ("warning", warning),
+                ("success", success),
+                ("accent", accent),
+            ] {
+                let label = format!("{} dark={dark} {kind}/{name}", id.as_str());
+                assert_contrast(&label, foreground, background, 4.5);
+            }
+        }
+    });
+}
+
 #[test]
 fn test_classic_blue_light_brand_color_and_all_seven_primary_colors_are_distinct() {
     let classic = resolve(ThemeId::ClassicBlue, false);

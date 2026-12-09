@@ -266,7 +266,7 @@ impl Surfaces for Runtime {
             }
             Presentation::Ball => {
                 self.ball_idle_timer.stop();
-                self.ball.hide().map_err(|_| ())?;
+                self.hide_ball_window()?;
                 self.reset_ball_interaction();
                 self.ball_native_pending.set(false);
                 Ok(())
